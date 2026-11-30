@@ -37,7 +37,26 @@ export const WizardPayloadSchema = z.looseObject({
   Arbeitszeit: Section.optional(),
   duschwanne: Section.optional(),
   wandverkleidung: Section.optional(),
-  duschabtrennung: Section.optional(),
+  duschabtrennung: z.looseObject({
+    /** v2 only (owner 2026-11-30): the Einbauskizze of the first complete VIGOUR enclosure — made by the app
+     *  (apps/web …/duschabtrennung/einbauskizze-rules.ts), confirmed by the rep. `text` is the generated sentence;
+     *  the offer document prints it under the Duschabtrennung („Einbau: …“). `fp`: the articles and the tray
+     *  it was made for — another fingerprint drops the picks and the confirmation. No price input. */
+    einbauskizze: z.looseObject({
+      v: z.number().optional(),
+      /** nische | eck | eck-kurz | eckeinstieg | u | walkin */
+      kind: z.string().optional(),
+      /** the configurator's 4_AufbauDuschabtrennung */
+      aufbau: z.string().optional(),
+      /** links | rechts, as seen from the bathroom (back wall on top); null: symmetric */
+      side: z.union([z.string(), z.null()]).optional(),
+      /** rueckwand | seite: where the tray's long side lies; null: square tray */
+      trayLongOn: z.union([z.string(), z.null()]).optional(),
+      confirmed: z.boolean().optional(),
+      text: z.string().optional(),
+      fp: z.string().optional(),
+    }).optional(),
+  }).optional(),
   optional: Section.optional(),
   rabatt: Section.optional(),
   bwt: Section.optional(),

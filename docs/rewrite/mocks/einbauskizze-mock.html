@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einbauskizze Mock</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1b2430; --muted:#5d6878; --line:#cfd5de; --pri:#2f6f55; --pri-weak:#e4f1ea; --bad:#b00020; --tray:#e6edf4; --glass:#1565c0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12171d; --card:#1b232c; --ink:#e8edf3; --muted:#9aa7b6; --line:#384452; --pri:#6fc29c; --pri-weak:#1f3a30; --bad:#ff8a9a; --tray:#243040; --glass:#7ab8ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:20px 16px 60px; display:grid; gap:28px; }
+  h1 { font-size:1.35rem; margin:0; } h2 { font-size:1.05rem; margin:0; }
+  .lead, .muted { color:var(--muted); margin:4px 0 0; font-size:.94rem; }
+  .step { display:grid; gap:10px; }
+  .tag { font-size:.8rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--pri); }
+  .card { background:var(--card); border:2px solid var(--line); border-radius:14px; padding:16px; display:grid; gap:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  button.chip { min-height:44px; padding:0 14px; border:2px solid var(--line); border-radius:999px; background:var(--card); color:var(--ink); font:inherit; font-weight:600; cursor:pointer; }
+  button.chip[aria-pressed=true] { border-color:var(--pri); background:var(--pri-weak); }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  button.tile { border:3px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:6px; cursor:pointer; font:inherit; font-weight:700; }
+  button.tile[aria-pressed=true] { border-color:var(--pri); background:var(--pri-weak); }
+  svg { width:100%; height:auto; display:block; }
+  .answer { font-size:1.15rem; font-weight:800; border-left:6px solid var(--bad); padding:6px 12px; }
+  .paper .answer { border-color:#b00020; }
+  .draw { border:2px solid var(--line); border-radius:12px; padding:6px; max-width:480px; width:100%; margin:0 auto; }
+  .paper { background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:22px; display:grid; gap:12px; font-size:.92rem; }
+  .paper .small { color:#555; font-size:.82rem; } .paper .fig { max-width:420px; margin:0 auto; width:100%; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Einbauskizze Dusche – Entwurf 3</h1>
+    <p class="lead">Die Antwort steht in Worten über der Zeichnung und noch einmal an jedem Teil. Blick immer: Sie stehen im Bad vor der Dusche, die Rückwand ist oben.</p>
+  </header>
+
+  <section class="step">
+    <span class="tag">Beispiel wählen (nur im Entwurf)</span>
+    <div class="chips" id="ex">
+      <button class="chip" data-v="eck">Auftrag 65932: Gleittür Eckeinstieg</button>
+      <button class="chip" data-v="gleit">Nische: Gleittür</button>
+      <button class="chip" data-v="pendel">Nische: Pendeltür</button>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="tag">1 · Außendienst · nach Duschwanne und Duschabtrennung</span>
+    <div class="card">
+      <div><h2 id="q"></h2><p class="muted" id="what"></p></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="answer" id="a1"></div>
+      <div class="draw" id="live"></div>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="tag">2 · Angebot und Blatt für den Handwerker · dieselbe Zeichnung</span>
+    <div class="paper">
+      <div><strong>Einbauskizze Dusche</strong><div class="small">Auftrag 65932 · Blick aus dem Bad auf die Dusche, Rückwand oben</div></div>
+      <div class="answer" id="a2"></div>
+      <div class="fig" id="sheet"></div>
+      <div class="small">Maßgeblich ist diese Zeichnung. Bei Abweichung vor Ort: nicht einbauen, Büro anrufen.</div>
+    </div>
+  </section>
+</main>
+<script>
+const EX = {
+  eck: { name: "Gleittür 2-teilig, Eckeinstieg", tray: "100 × 90", left: 100, right: 90, opts: ["links", "rechts"], q: "Welches Bild passt zum Bad?", lab: (v) => `Wand ${v}` },
+  gleit: { name: "Gleittür für Nische, 140 cm", tray: "140 × 100", w: 140, d: 100, opts: ["links", "rechts"], q: "Auf welcher Seite steigt man ein?", lab: (v) => `Einstieg ${v}` },
+  pendel: { name: "Pendeltür für Nische, 90 cm", tray: "90 × 120", w: 90, d: 120, opts: ["links", "rechts"], q: "Auf welcher Seite sitzt das Scharnier?", lab: (v) => `Anschlag ${v}` },
+};
+let cur = "eck"; const pick = { eck: "links", gleit: "links", pendel: "links" };
+const SCREEN = { ink: "var(--ink)", tray: "var(--tray)", glass: "var(--glass)", acc: "var(--bad)", mut: "var(--muted)" };
+const PAPER = { ink: "#111", tray: "#e8eef4", glass: "#1565c0", acc: "#b00020", mut: "#555" };
+
+function answer(k, v) {
+  const e = EX[k], o = v === "links" ? "rechts" : "links";
+  if (k === "eck") return v === "links"
+    ? `Lange Seite (100 cm) an der Rückwand · Wand links · Einstieg an der Ecke vorn rechts`
+    : `Kurze Seite (90 cm) an der Rückwand · Wand rechts · Einstieg an der Ecke vorn links`;
+  if (k === "gleit") return `Einstieg ${v.toUpperCase()} · Tür schiebt nach ${o} · festes Glas ${o}`;
+  return `Anschlag ${v.toUpperCase()} · Griff ${o} · Tür öffnet nach außen`;
+}
+
+function draw(k, v, p, small) {
+  const e = EX[k], s = 2, fs = small ? 0 : 14;
+  const T = (x, y, txt, col = p.ink, rot = 0, size = fs) => size ? `<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" font-weight="700" style="fill:${col}" ${rot ? `transform="rotate(${rot} ${x} ${y})"` : ""}>${txt}</text>` : "";
+  const L = (a, b, col, w, dash = "") => `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" style="stroke:${col};stroke-width:${w};${dash ? "stroke-dasharray:" + dash : ""}"/>`;
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // sliding pane: fixed half at `fix`, moving half at `open`, drawn inside (n = inward)
+  const slide = (fix, open, n) => { const m = mix(fix, open, 0.5), a = mix(fix, open, 0.44), i = (q) => [q[0] + n[0] * 9, q[1] + n[1] * 9]; return L(fix, m, p.glass, 5) + L(i(a), i(open), p.glass, 5); };
+  const lv = k === "eck" ? (v === "links") : null;
+  const wcm = k === "eck" ? (lv ? e.left : e.right) : e.w, dcm = k === "eck" ? (lv ? e.right : e.left) : e.d;
+  const w = wcm * s, d = dcm * s, ox = 260 - w / 2, oy = 62, by = oy + d, rx = ox + w;
+  let o = `<rect x="${ox}" y="${oy}" width="${w}" height="${d}" style="fill:${p.tray};stroke:${p.ink};stroke-width:1.5"/>`;
+  const wallL = k !== "eck" || lv, wallR = k !== "eck" || !lv;
+  o += L([ox - 10, oy - 5], [rx + 10, oy - 5], p.ink, 10);
+  if (wallL) o += L([ox - 5, oy - 10], [ox - 5, by + 22], p.ink, 10);
+  if (wallR) o += L([rx + 5, oy - 10], [rx + 5, by + 22], p.ink, 10);
+  o += T(260, oy - 22, `RÜCKWAND · ${wcm} cm`);
+  const sideTxt = `${dcm} cm`;
+  if (wallL) o += T(ox - 26, oy + d / 2, `WAND LINKS · ${sideTxt}`, p.ink, -90);
+  if (wallR && k !== "eck") o += T(rx + 30, oy + d / 2, `WAND RECHTS · ${sideTxt}`, p.ink, 90);
+  if (wallR && k === "eck") o += T(rx + 30, oy + d / 2, `WAND RECHTS · ${sideTxt}`, p.ink, 90);
+  o += T(260, oy + d / 2, small ? "" : `Duschwanne ${e.tray}`, p.mut, 0, 12);
+  const arrow = (x, y, dx, dy) => { const ex = x + dx, ey = y + dy, l = Math.hypot(dx, dy), u = [dx / l, dy / l]; return L([x, y], [ex, ey], p.acc, 3.5) + L([ex, ey], [ex - u[0] * 12 - u[1] * 7, ey - u[1] * 12 + u[0] * 7], p.acc, 3.5) + L([ex, ey], [ex - u[0] * 12 + u[1] * 7, ey - u[1] * 12 - u[0] * 7], p.acc, 3.5); };
+  let H = by + 86;
+  if (k === "eck") {
+    const cx = lv ? rx : ox, sgn = lv ? 1 : -1, far = lv ? ox : rx;            // entry corner x, wall-side x of the front pane
+    o += slide([far, by], [cx, by], [0, -1]) + slide([cx, oy], [cx, by], [-sgn, 0]);
+    o += T((ox + rx) / 2, by + 42, `${lv ? "linke" : "rechte"} Türhälfte · ${wcm} cm`, p.glass);
+    o += T(cx + sgn * 26, oy + d / 2, `${lv ? "rechte" : "linke"} Türhälfte · ${dcm} cm`, p.glass, sgn * 90);
+    o += arrow(cx + sgn * 50, by + 50, -sgn * 36, -36) + T(cx + sgn * 20, by + 72, "EINSTIEG ÜBER ECK", p.acc);
+    H = by + 96;
+  } else if (k === "gleit") {
+    const inL = v === "links", open = inL ? [ox, by] : [rx, by], fix = inL ? [rx, by] : [ox, by];
+    o += slide(fix, open, [0, -1]);
+    const xo = inL ? ox + w * 0.25 : ox + w * 0.75, xf = inL ? ox + w * 0.75 : ox + w * 0.25;
+    o += arrow(xo, by + 62, 0, -38) + T(xo, by + 82, "EINSTIEG", p.acc) + T(xf, by + 24, "festes Glas", p.glass);
+    o += arrow(xo + (inL ? -20 : 20), by - 26, inL ? 44 : -44, 0).replaceAll(p.acc, p.glass) + T(xo, by - 38, "schiebt", p.glass, 0, small ? 0 : 12);
+  } else {
+    const hl = v === "links", hx = hl ? ox : rx, c = Math.cos(0.7) * w, sn = Math.sin(0.7) * w, ex = hl ? ox + c : rx - c;
+    o += L([ox, by], [rx, by], p.glass, 1.5, "5 4") + L([hx, by], [ex, by + sn], p.glass, 5);
+    o += `<path d="M${hl ? rx : ox} ${by} A${w} ${w} 0 0 ${hl ? 1 : 0} ${ex} ${by + sn}" style="fill:none;stroke:${p.glass};stroke-width:1.5;stroke-dasharray:3 4"/>`;
+    o += `<circle cx="${hx}" cy="${by}" r="9" style="fill:${p.acc}"/>` + T(hx + (hl ? -52 : 52), by + 30, "ANSCHLAG", p.acc) + T(hx + (hl ? -52 : 52), by + 46, "(Scharnier)", p.acc, 0, small ? 0 : 12);
+    o += T(hl ? rx + 34 : ox - 34, by + 30, "Griff", p.glass);
+    H = by + sn + 30;
+  }
+  return `<svg viewBox="0 0 520 ${H}" role="img" aria-label="${answer(k, v)}">${o}</svg>`;
+}
+
+function render() {
+  const e = EX[cur], v = pick[cur];
+  document.querySelectorAll("#ex button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === cur)));
+  document.getElementById("q").textContent = e.q;
+  document.getElementById("what").textContent = `Aus Ihrer Auswahl: Duschwanne ${e.tray} cm · ${e.name}. Tippen Sie das Bild an, das zum Bad passt.`;
+  document.getElementById("tiles").innerHTML = e.opts.map((o) => `<button class="tile" type="button" data-v="${o}" aria-pressed="${o === v}">${draw(cur, o, SCREEN, true)}${e.lab(o)}</button>`).join("");
+  document.getElementById("a1").textContent = document.getElementById("a2").textContent = answer(cur, v);
+  document.getElementById("live").innerHTML = draw(cur, v, SCREEN);
+  document.getElementById("sheet").innerHTML = draw(cur, v, PAPER);
+}
+document.getElementById("ex").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) { cur = b.dataset.v; render(); } });
+document.getElementById("tiles").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) { pick[cur] = b.dataset.v; render(); } });
+render();
+</script>
+</body>
+</html>

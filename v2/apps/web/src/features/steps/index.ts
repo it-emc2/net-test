@@ -29,6 +29,7 @@ import { setStepCheck, setStepStatuses } from "../offer/index.js";
 import { statuses } from "./status.js";
 import { installAhSettle } from "./ah/settle.js";
 import { installAhFundingDefaults } from "./ah/funding.js";
+import { installEinbauskizzeGuard } from "./duschabtrennung/einbauskizze-guard.js";
 import { useOfferStore } from "../offer/index.js";
 import { arbeitszeitProblem } from "./arbeitszeit/rules.js";
 import { bwtProblem } from "./bwt/rules.js";
@@ -46,4 +47,5 @@ setStepCheck("Fussboden", () => { const o = useOfferStore.getState().offer as Re
 
 setStepStatuses(statuses);
 installAhFundingDefaults(); // Alltagshilfe: the Entlastungsbetrag follows the Pflegegrad answer while the Finanzierung is untouched (ah/funding.ts)
+installEinbauskizzeGuard(); // Duschabtrennung: a new tray size drops the stored Einbauskizze sentence (duschabtrennung/einbauskizze-guard.ts)
 installAhSettle(); // Alltagshilfe budget mode follows price changes made on any step (ah/settle.ts) // step list: done / warning / open / not chosen (U-011 D2)

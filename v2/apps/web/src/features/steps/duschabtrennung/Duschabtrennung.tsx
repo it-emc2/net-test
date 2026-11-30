@@ -15,6 +15,8 @@ import * as w from "./engine.js";
 import type { Model, State } from "./engine.js";
 import { SUPPLIERS, addCard, cardsOf, fieldsOf, hassmannPicks, isOn, modelKey, removeCard, switched, type Card, type Supplier } from "./rules.js";
 import { sketchSVG, specFor, type Spec } from "./sketch.js";
+import { inputOf, recordOf, viewOf, type Stored, type View } from "./einbauskizze-rules.js";
+import { Einbauskizze } from "./Einbauskizze.js";
 import * as z from "./wizard.js";
 
 type Fields = Record<string, unknown>;
@@ -292,6 +294,24 @@ export function Duschabtrennung() {
     const fields = fieldsOf(now, remembered.map((c) => { const model = models[modelKey(c)]!; return { ...c, model, state: settled(c, model) }; }), isOn(now));
     if (JSON.stringify([fields.quickAdd, fields.configurator ?? null]) !== JSON.stringify([now.quickAdd ?? [], now.configurator ?? null])) useOfferStore.getState().patch("duschabtrennung" as never, fields as never);
   });
+  // Einbauskizze (owner 2026-11-30): the first complete VIGOUR card with a drawn construction, once the tray has a size
+  const dw = useOfferStore((s) => (s.offer as Record<string, any> | null)?.duschwanne) as Fields | undefined;
+  const stored = da.einbauskizze as Stored | undefined;
+  let skizze: { id: number; view: View } | null = null;
+  if (on && ready) for (const c of cards) {
+    const model = c.supplier === "vigour" ? models[modelKey(c)] : undefined;
+    const input = model ? inputOf(model, settled(c, model), dw) : null;
+    if (input) { skizze = { id: c.id, view: viewOf(input, stored) }; break; }
+  }
+  const saveSkizze = (next: Stored | undefined) => useOfferStore.getState().patch("duschabtrennung" as never, { einbauskizze: next } as never);
+  // a stored Einbauskizze follows the tray and the configuration (picks and confirmation go when they
+  // change, it goes when there is none); a new one is stored once the cards were changed here or by a tap.
+  // Opening an offer writes nothing.
+  useEffect(() => {
+    if (!on || !ready) return;
+    const now = daNow().einbauskizze as Stored | undefined, next = skizze ? recordOf(skizze.view) : undefined;
+    if (now ? JSON.stringify(now) !== JSON.stringify(next) : remembered && next?.text) saveSkizze(next);
+  });
   const toggle = (to: boolean) => useOfferStore.getState().patch("duschabtrennung" as never, switched(daNow(), to) as never);
   return (
     <Panel aria-labelledby="da-title">
@@ -318,6 +338,7 @@ export function Duschabtrennung() {
                 </div>
                 {model && ready ? <Wizard model={model} state={settled(c, model)} onChange={(next) => write(cards.map((x) => (x.id === c.id ? { ...x, state: next } : x)))} />
                   : <p className="m-0 text-muted-foreground" role="status">{failed ? "Konfigurator konnte nicht geladen werden." : "Konfigurator wird geladen …"}</p>}
+                {skizze?.id === c.id ? <Einbauskizze view={skizze.view} onChange={saveSkizze} /> : null}
               </section>
             );
           })}
