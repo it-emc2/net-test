@@ -5,7 +5,7 @@
 // same inputs). The rules are engine.ts (the wizard), wizard.ts (one card) and rules.ts (the offer).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, useEffect, useRef, useState, type ReactElement } from "react";
 import { call } from "../../../shared/api/index.js";
 import { Button, Card as Panel, CardTitle, Input, Lightbox, Switch, cn, IMG } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
@@ -103,6 +103,19 @@ function Sketch({ spec, play }: { spec: Spec; play: boolean }) {
   );
 }
 
+/** A size button with its Verstellbereich below it (wizard.ts `rangesOf`), readable before the size is picked.
+ *  The range is not part of the button's name (that stays the size); it describes the button. No range: the button alone. */
+function Sized({ id, ranges, children }: { id: string; ranges: string[]; children: ReactElement<{ "aria-describedby"?: string }> }) {
+  if (!ranges.length) return children;
+  const rid = id.replace(/[^\w-]/g, "_");
+  return (
+    <span className="grid max-w-44 content-start justify-items-center gap-0.5">
+      {cloneElement(children, { "aria-describedby": rid })}
+      <small id={rid} data-part="range" className="text-center text-[0.85rem] leading-snug text-muted-foreground">{ranges.map((r) => <span key={r} className="block">{r}</span>)}</small>
+    </span>
+  );
+}
+
 /** One enclosure: the answered questions, the open step, the sizes, the extras and "Ihre Auswahl". */
 function Wizard({ model, state, onChange }: { model: Model; state: State; onChange: (next: State) => void }) {
   const [last, setLast] = useState<{ id: string; n: number }>({ id: "", n: 0 }); // the last answer — the drawing plays the door once
@@ -177,9 +190,9 @@ function Wizard({ model, state, onChange }: { model: Model; state: State; onChan
                 <legend className="mb-1.5 p-0 font-semibold">{c.label}</legend>
                 <div className={cn(ROW, "flex-wrap")} data-part="row">
                   <span data-part="k" className="min-w-28">{model.sizeAxisLabel || "Breite (mm)"}</span>
-                  <span className="flex flex-wrap gap-2">
-                    {c.breite.map((n) => { const on = !cur.sondermass && cur.width === n; return <button key={String(n)} type="button" aria-pressed={on} onClick={() => set(w.setComponentSize(state, c.key, n, oneHeight != null ? oneHeight : cur.sondermass ? null : cur.height ?? null))} className={seg(on)}>{String(n)}</button>; })}
-                    {c.sondermass.map((sm) => { const on = cur.sondermass === sm; return <button key={sm} type="button" aria-pressed={on} onClick={() => set(w.setComponentSondermass(state, c.key, sm))} className={seg(on, true)}>{sm}</button>; })}
+                  <span className="flex flex-wrap items-start gap-2">
+                    {c.breite.map((n) => { const on = !cur.sondermass && cur.width === n; return <Sized key={String(n)} id={`da-r-${c.key}-${n}`} ranges={z.rangesOf(model, state, c, { width: n })}><button type="button" aria-pressed={on} onClick={() => set(w.setComponentSize(state, c.key, n, oneHeight != null ? oneHeight : cur.sondermass ? null : cur.height ?? null))} className={seg(on)}>{String(n)}</button></Sized>; })}
+                    {c.sondermass.map((sm) => { const on = cur.sondermass === sm; return <Sized key={sm} id={`da-r-${c.key}-${sm}`} ranges={z.rangesOf(model, state, c, { sondermass: sm })}><button type="button" aria-pressed={on} onClick={() => set(w.setComponentSondermass(state, c.key, sm))} className={seg(on, true)}>{sm}</button></Sized>; })}
                   </span>
                 </div>
                 {oneHeight == null && !cur.sondermass && c.hoehe.length ? (

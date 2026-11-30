@@ -1,9 +1,12 @@
 // The header while an offer is open (own chunk with the offer model): burger (opens the step list),
-// who/what is open (customer; type · deal · offer number). Outside an offer it shows the brand.
+// who/what is open (customer; type · deal · offer number) and, on a PC with room, the total.
+// Outside an offer it shows the brand.
 import { Menu } from "lucide-react";
 import { Brand } from "../../app/Brand.js";
 import { OFFER_TITLES } from "./steps.js";
-import { useNav, useWide } from "./model/nav.js";
+import { BarMoney } from "./EigenAnteil.js";
+import { useMoneyInHeader, useNav, useWide } from "./model/nav.js";
+import { Total } from "./Total.js";
 import { useOfferField, useOfferStore } from "./model/store.js";
 import { VariantSwitch } from "./VariantSwitch.js";
 
@@ -46,6 +49,23 @@ export function HeaderLeft() {
         {line2 ? <p className="m-0 truncate text-[0.8rem] text-muted-foreground" data-testid="header-deal">{line2}</p> : null}
       </div>
       <VariantSwitch />
+      <HeaderTotal />
+    </div>
+  );
+}
+
+/** Gesamt in the header (owner 2026-11-30): on a PC with room (`useMoneyInHeader`) the step bar's
+ *  money — the same components, so the same numbers, the same Eigenanteil with its breakdown, the
+ *  same „Zuschuss wählen“ and the Alltagshilfe's monthly total — moves up here; the bar and the
+ *  sidebar hide theirs under the same condition. Elsewhere (iPad, narrower screens) nothing here. */
+export function HeaderTotal() {
+  const inHeader = useMoneyInHeader();
+  const dealId = useOfferStore((s) => s.dealId);
+  const type = useOfferStore((s) => String(s.offer?.activeOffer ?? ""));
+  if (!inHeader || !dealId || !type) return null;
+  return (
+    <div data-testid="header-total" role="group" aria-label="Angebotssumme" className="ml-auto flex shrink-0 items-center pl-2">
+      <BarMoney base={`/deal/${dealId}/${type}`} place="header" popId="selfpay-breakdown-header" fallback={<Total place="header" />} />
     </div>
   );
 }

@@ -162,6 +162,39 @@ export function products(model: Model, state: State): NonNullable<Model["product
   return slugs.map((s) => model.products![s]!);
 }
 
+// ---- the Verstellbereich of a size, before it is picked (owner 2026-11-30) ----
+// "Ihre Auswahl" shows an article's `einbaumass` labels (lineMeta): VIGOUR has "1400 (Verstellbereich: 1396 - 1411)"
+// and "900 (Einbaumaß Duschwanne 877 - 926)". A size button of the door or a side wall shows the same label of the
+// articles that size leads to — the size's own number in front is left out ("Verstellbereich: 1396 - 1411").
+// Candidates as resolveConfiguration picks them: the size (and the height, once chosen), narrowed by the finish
+// answers where the part varies on them. An article without `einbaumass` (Badolux, most VIGOUR parts) shows nothing.
+/** the range texts of one size of a part; [] when the catalogue has none */
+export function rangesOf(model: Model, state: State, part: Leaf["components"][number], size: { width?: number | string; sondermass?: string }): string[] {
+  const height = state.sizes[part.key]?.height;
+  let cand = size.sondermass != null ? part.articles.filter((a) => a.sizeLabel === size.sondermass)
+    : part.articles.filter((a) => a.width === size.width && (height == null || a.height === height));
+  const leaf = w.resolvedLeaf(model, state);
+  for (const [dim, cat] of Object.entries(leaf ? w.selectedFinish(leaf, state) : {})) {
+    if (new Set(cand.map((a) => a.finish?.[dim]).filter((x) => x != null)).size <= 1) continue;
+    const narrowed = cand.filter((a) => a.finish?.[dim] === cat);
+    if (narrowed.length) cand = narrowed;
+  }
+  const own = String(size.sondermass ?? size.width ?? "");
+  const out: string[] = [];
+  for (const a of cand) for (const e of Array.isArray(a.einbaumass) ? a.einbaumass : []) {
+    const t = rangeText(String(e?.label ?? ""), own);
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+/** "1400 (Verstellbereich: 1396 - 1411)" on the button "1400" → "Verstellbereich: 1396 - 1411";
+ *  "800 (Einbaumaß Duschwanne 780 - 808) Radius 500" → "Einbaumaß Duschwanne 780 - 808 · Radius 500" */
+export function rangeText(label: string, own: string): string {
+  const rest = own && label.startsWith(own) ? label.slice(own.length).trim() : label.trim();
+  const m = /^\((.*)\)\s*(.*)$/.exec(rest);
+  return m ? [m[1]!.trim(), m[2]!.trim()].filter(Boolean).join(" · ") : rest;
+}
+
 /** The engine's result plus the picked extras and tray as ordinary lines; null until complete. */
 export function resolved(model: Model, state: State): Resolved | null {
   const cfg = w.resolveConfiguration(model, state);

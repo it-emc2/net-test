@@ -97,7 +97,8 @@ function finishDimKey(id: string): string | null {
   if (/Einzugsautomatik/i.test(id)) return "einzugsautomatik";
   return id === "Radius" ? "radius" : null;
 }
-function selectedFinish(leaf: Leaf, state: State): Record<string, string> {
+/** the finish answers as article dimensions (glasart → cat …) */
+export function selectedFinish(leaf: Leaf, state: Pick<State, "selections">): Record<string, string> {
   const want: Record<string, string> = {};
   for (const fp of leaf.finish ?? []) {
     const v = fp.values.find((x) => x.value === state.selections[fp.id]), key = finishDimKey(fp.id);

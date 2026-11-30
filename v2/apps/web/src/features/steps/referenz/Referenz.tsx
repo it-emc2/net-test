@@ -1,10 +1,11 @@
 // Referenzbilder (Vorher / Nachher): photos of finished and in-progress jobs to show the customer.
 // Display only — nothing is stored in the offer (rules and today's behaviour: rules.ts). The large
-// view is the shared Lightbox. Only the thumbnails of what is on screen are loaded (lazy).
+// view is the shared Lightbox, a thumbnail the shared PhotoThumb. Only the thumbnails of what is on screen are loaded (lazy).
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { Card, CardTitle, Lightbox, cn } from "../../../shared/ui/index.js";
+import { PhotoThumb } from "../../../shared/ui/photo-thumb.js";
 import { OFFER_TITLES, firstStep, useOfferStore } from "../../offer/index.js";
 import { MANIFEST } from "./manifest.js";
 import { KIND_OF_STEP, STEP_OF_KIND, TITLES, categories, emptyText, hasKind, photoLabel, photoUrl, projectsOf, shownProjects, splitLabel, subline, validFilter, type Kind, type Manifest } from "./rules.js";
@@ -102,11 +103,7 @@ function Page({ kind, manifest = MANIFEST }: { kind: Kind; manifest?: Manifest }
                       const { num, caption } = splitLabel(kind, b.label);
                       return (
                         <figure key={b.file} className="m-0 min-w-0">
-                          <button type="button" data-photo={i} aria-label={`${photoLabel(p, b)} – vergrößern`} onClick={() => setOpen(i)}
-                            className="relative block aspect-[3/4] w-full cursor-zoom-in overflow-hidden rounded-lg border-0 bg-muted p-0">
-                            <img src={photoUrl(type, kind, b.file, true)} alt={photoLabel(p, b)} loading="lazy" decoding="async" className="size-full object-cover" />
-                            {num ? <span aria-hidden className="absolute left-2 top-2 grid h-8 min-w-8 place-items-center rounded-full bg-black/60 px-2 text-[0.95rem] font-bold text-white">{num}</span> : null}
-                          </button>
+                          <PhotoThumb index={i} src={photoUrl(type, kind, b.file, true)} label={photoLabel(p, b)} num={num} onOpen={() => setOpen(i)} />
                           {kind === "vorher" ? <figcaption className="mt-1.5 text-[0.95rem] text-muted-foreground">{caption}</figcaption> : null}
                         </figure>
                       );

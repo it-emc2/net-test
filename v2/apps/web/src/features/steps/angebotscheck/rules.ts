@@ -9,6 +9,7 @@
 //  - stored by this step: `zusammenfassung.checkAck` ("Nicht nötig", and "Nein" on a Rückbau
 //    question); "Ja" ticks the removal task as if ticked by hand on the step Arbeiten
 import { markupView } from "../markup/rules.js";
+import { NONE_TEXT, isNone, type NoneCat } from "../optional/none.js";
 
 type Fields = Record<string, unknown>;
 export type Status = "gruen" | "gelb" | "rot";
@@ -51,6 +52,8 @@ export interface Selection {
   tasks: Set<string>;
   /** a product of an optional group is ticked (`optBasin[]` …) */
   opt(name: string): boolean;
+  /** „Kein Duschsystem“ / „Kein Thermostat“ chosen on Optionale Produkte (owner 2026-11-30) */
+  none(cat: NoneCat): boolean;
   wcPicked(): boolean;
   field(name: string): boolean;
   value(name: string): string;
@@ -173,15 +176,17 @@ export const RULES: readonly Rule[] = [
     test: ({ optionals }) => lines(optionals).filter((l) => Number(l?.qty) <= 0).map((l) => `Menge 0: ${nameOf(l)}`) },
 ];
 
-interface WorkRule { task: string; label: string; needs: string; group: GroupKey; target: string; severity: Status; has: (sel: Selection) => boolean; missingText?: (sel: Selection) => string | null; sharesWith?: string[]; noReverse?: boolean }
-const optional = (task: string, label: string, needs: string, has: WorkRule["has"], sharesWith?: string[]): WorkRule => ({ task, label, needs, group: "optional", target: "Optional", severity: "rot", has, ...(sharesWith ? { sharesWith } : {}) });
+/** `answered`: the user said explicitly that no product comes („Kein …“) — a ticked task without a
+ *  product is then answered (green, with that answer), not missing */
+interface WorkRule { task: string; label: string; needs: string; group: GroupKey; target: string; severity: Status; has: (sel: Selection) => boolean; missingText?: (sel: Selection) => string | null; sharesWith?: string[]; noReverse?: boolean; answered?: NoneCat }
+const optional = (task: string, label: string, needs: string, has: WorkRule["has"], sharesWith?: string[], answered?: NoneCat): WorkRule => ({ task, label, needs, group: "optional", target: "Optional", severity: "rot", has, ...(sharesWith ? { sharesWith } : {}), ...(answered ? { answered } : {}) });
 const wc = (sel: Selection) => sel.wcPicked() || [...WC_WALL, ...WC_FLOOR].some((p) => sel.priced(p));
 /** One work task and the selection it needs — checked both ways (task without product, product without task). */
 export const WORK_RULES: readonly WorkRule[] = [
-  optional("replace_thermostat", "Auswechseln eines Aufputz-Thermostats", "Produkt aus „Austausch eines Thermostates“", (s) => s.opt("optThermo[]")),
+  optional("replace_thermostat", "Auswechseln eines Aufputz-Thermostats", "Produkt aus „Austausch eines Thermostates“", (s) => s.opt("optThermo[]"), undefined, "THERMO"),
   // the two shower-system tasks share one product group: a product satisfies either
-  optional("replace_shower_no_thermo", "Auswechseln des Duschsystems ohne Thermostat", "Produkt aus „Auswechseln des Duschsystems“", (s) => s.opt("optShower[]"), ["replace_shower_with_thermo"]),
-  optional("replace_shower_with_thermo", "Auswechseln des Duschsystems inkl. Aufputz-Thermostat", "Produkt aus „Auswechseln des Duschsystems“", (s) => s.opt("optShower[]"), ["replace_shower_no_thermo"]),
+  optional("replace_shower_no_thermo", "Auswechseln des Duschsystems ohne Thermostat", "Produkt aus „Auswechseln des Duschsystems“", (s) => s.opt("optShower[]"), ["replace_shower_with_thermo"], "SHOWER"),
+  optional("replace_shower_with_thermo", "Auswechseln des Duschsystems inkl. Aufputz-Thermostat", "Produkt aus „Auswechseln des Duschsystems“", (s) => s.opt("optShower[]"), ["replace_shower_no_thermo"], "SHOWER"),
   optional("replace_sink_faucet", "Auswechseln einer Waschbecken-Armatur", "Produkt aus „Einhand-Waschtischbatterie“", (s) => s.opt("optBasinTap[]")),
   optional("install_sink", "Einbau eines Waschbeckens", "Produkt aus „Waschtisch ohne Unterschrank“", (s) => s.opt("optBasin[]") || BASINS.some((p) => s.priced(p))),
   optional("install_shower_basket", "Einbau eines Duschkorbes", "Produkt aus „Duschzubehör“", (s) => s.opt("optDuschzub[]")),
@@ -222,6 +227,7 @@ export function selectionOf(offer: Fields, price: Price | null | undefined): Sel
   return {
     tasks: new Set([...list(dw.workTasks), ...list(dw.extraTasks)].map(String)),
     opt: (name) => list(opt[name]).length > 0,
+    none: (cat) => isNone(opt, cat),
     wcPicked: () => [...WC_WALL, ...WC_FLOOR, ...WC_PARTS].some((p) => opt[`opt_${p}`] === true || Number(opt[`qty_${p}`]) > 0),
     field: (name) => !!text(opt[name] ?? dw[name]),
     value: (name) => text(values[name]),
@@ -259,7 +265,9 @@ function workRows(sel: Selection): Row[] {
   const rows: Row[] = [];
   for (const rule of WORK_RULES) {
     const ticked = sel.tasks.has(rule.task), picked = !!rule.has(sel);
-    if (ticked) {
+    if (ticked && !picked && rule.answered && sel.none(rule.answered)) {
+      rows.push({ id: `arbeit-${rule.task}`, group: rule.group, target: rule.target, title: rule.label, status: "gruen", details: [`„${NONE_TEXT[rule.answered]}“ gewählt.`] });
+    } else if (ticked) {
       rows.push({ id: `arbeit-${rule.task}`, group: rule.group, target: rule.target, title: rule.label, status: picked ? "gruen" : rule.severity, details: picked ? [] : [rule.missingText?.(sel) || `Es fehlt ${rule.needs}.`] });
     } else if (picked && !rule.noReverse && !(rule.sharesWith || []).some((t) => sel.tasks.has(t))) {
       if (rows.some((r) => r.title === rule.needs)) continue; // two tasks, one product group: one orphaned product

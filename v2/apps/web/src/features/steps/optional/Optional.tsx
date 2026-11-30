@@ -4,15 +4,18 @@
 // Optionen". The stored fields are exactly today's (test/optional.test.tsx and
 // test/optional-wanne-wc.test.tsx compare with what today's UI stores and shows for the same
 // inputs). The rules are rules.ts, wanne-rules.ts and wc-rules.ts; the products are catalog.ts.
-import { Plus, Trash2, X } from "lucide-react";
+// Beyond today (owner 2026-11-30, none.ts): „Kein Duschsystem“ / „Kein Thermostat“ as the first tile
+// of those two dialogs.
+import { Ban, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Button, Card, CardTitle, Choices, Input, Label, cn, IMG } from "../../../shared/ui/index.js";
 import { useOfferStore } from "../../offer/index.js";
 import { CATEGORIES, type Category, type Product } from "./catalog.js";
 import {
-  BASINS, FREE_BASIN, NO_UI, addRow, basinOf, cardOn, chips, closeCard, count, editBasin, editRow, fitsMount, hasQuantity, isLocked, isOn, leaveQty,
+  BASINS, FREE_BASIN, NO_UI, addRow, basinOf, cardOn, chips, chooseNone, closeCard, count, editBasin, editRow, fitsMount, hasQuantity, isLocked, isOn, leaveQty,
   openCard, qtyLabel, qtyOf, removeChip, removeRow, rowsOf, searchProducts, setMount, setQty, toggleProduct, type FreeBasin, type Mount, type Row, type State, type Ui,
 } from "./rules.js";
+import { NONE_TEXT, hasNoneAnswer, isNone, noneBlocked, type NoneCat } from "./none.js";
 import { act } from "./store.js";
 import { WannePanel } from "./Wanne.js";
 import { LAST as WC_LAST, WcPanel, useWcProducts } from "./Wc.js";
@@ -50,14 +53,35 @@ function Tile({ p, opt, children }: { p: Product; opt: Fields; children?: ReactN
     </div>
   );
 }
-const Tiles = ({ products, opt, extra }: { products: readonly Product[]; opt: Fields; extra?: (p: Product) => ReactNode }) => (
-  <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">{products.map((p) => <Tile key={p.id} p={p} opt={opt}>{extra?.(p)}</Tile>)}</div>
+const NONE_SUB: Record<NoneCat, string> = { SHOWER: "Das Duschsystem wird nicht ausgetauscht.", THERMO: "Es wird kein Thermostat ausgetauscht." };
+/** „Kein Duschsystem“ / „Kein Thermostat“: the explicit answer, a tile like a product's — a crossed-out
+ *  symbol instead of a photo; while it cannot be chosen it says why in one line. */
+function NoneTile({ cat, opt }: { cat: NoneCat; opt: Fields }) {
+  const on = isNone(opt, cat), why = on ? null : noneBlocked(opt, cat);
+  return (
+    <div data-testid="opt-none" data-id={cat} className="grid content-start gap-2">
+      <label className={cn("grid min-h-12 cursor-pointer grid-cols-[auto_1fr] items-center gap-3 rounded-lg border-2 bg-card p-2", on ? "border-primary bg-accent-weak font-bold" : "border-input border-dashed", why && "cursor-default opacity-50")}>
+        <input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={on} disabled={!!why} aria-describedby={why ? `opt-none-why-${cat}` : undefined} onChange={() => act((s) => chooseNone(s, cat))} />
+        <span className="grid min-w-0 grid-cols-[6rem_1fr] items-center gap-3">
+          <span aria-hidden data-part="symbol" className={cn("grid size-24 place-items-center rounded bg-muted", on ? "text-primary" : "text-muted-foreground")}><Ban className="size-12" strokeWidth={1.5} /></span>
+          <span className="grid min-w-0 gap-0.5">
+            <span data-part="name" className="break-words text-[0.95rem]">{NONE_TEXT[cat]}</span>
+            <span className="text-[0.85rem] font-normal text-muted-foreground">{NONE_SUB[cat]}</span>
+          </span>
+        </span>
+      </label>
+      {why ? <p id={`opt-none-why-${cat}`} data-part="none-why" className="m-0 text-[0.9rem] text-muted-foreground">{why}</p> : null}
+    </div>
+  );
+}
+const Tiles = ({ products, opt, extra, lead }: { products: readonly Product[]; opt: Fields; extra?: (p: Product) => ReactNode; lead?: ReactNode }) => (
+  <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">{lead}{products.map((p) => <Tile key={p.id} p={p} opt={opt}>{extra?.(p)}</Tile>)}</div>
 );
 /** A long list of products gets a search (today only the WC list has one; REHA has 45 products). */
-function SearchableTiles({ products, opt }: { products: readonly Product[]; opt: Fields }) {
+function SearchableTiles({ products, opt, lead }: { products: readonly Product[]; opt: Fields; lead?: ReactNode }) {
   const [query, setQuery] = useState("");
   const found = searchProducts(products, query);
-  if (products.length < SEARCH_FROM) return <Tiles products={products} opt={opt} />;
+  if (products.length < SEARCH_FROM) return <Tiles products={products} opt={opt} lead={lead} />;
   return (
     <>
       <Input type="search" aria-label="Produkte filtern" placeholder={`Suchen… (${products.length} Produkte)`} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -117,6 +141,7 @@ function Panel({ cat, s }: { cat: Category; s: State }) {
   if (cat.id === "SONDER") return <><div className="font-bold">Sonderprodukte (Freie Zusatzpositionen)</div><FreeItems rows={rowsOf(s)} /></>;
   if (cat.id === "SHOWER") return (
     <>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"><NoneTile cat="SHOWER" opt={opt} /></div>
       <Choices legend="Sitzt die Armatur auf passender Höhe direkt unter dem Duschgestänge (feste Verbindung möglich)?" name="showerMount" options={MOUNTS} value={opt.showerMount as string | undefined} required onChange={(v) => act((x) => setMount(x, v as Mount))} />
       {opt.showerMount === "versetzt" ? <p className={MUTED} data-part="mount-hint">Pflicht: separate Aufputz-Armatur (Kategorie „Austausch eines Thermostates“) + Verbindungsschlauch.</p> : null}
       <Tiles products={cat.products.filter((p) => fitsMount(opt, p))} opt={opt} />
@@ -146,7 +171,7 @@ function Panel({ cat, s }: { cat: Category; s: State }) {
   return (
     <>
       {cat.id === "WESGH" ? <h4 className={H4}>Wandeinbau-Waschgeräte-Siphon komplett DN 40/50</h4> : null}
-      <SearchableTiles products={main} opt={opt} />
+      <SearchableTiles products={main} opt={opt} lead={hasNoneAnswer(cat.id) ? <NoneTile cat={cat.id} opt={opt} /> : undefined} />
       {parts.length && isOn(opt, owner) ? (
         <div className="grid gap-3 rounded-lg border-2 border-border p-3">
           {cat.id === "BASIN_TAP" ? <h4 className={H4}>Erforderliches Zubehör</h4> : <div className="font-bold">Erforderliches Zubehör</div>}
@@ -214,13 +239,13 @@ export function Optional() {
         <legend className="mb-1.5 p-0 font-semibold">Auszuführende Arbeiten (Mehrfachauswahl)</legend>
         <div ref={cards} className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
           {CATEGORIES.map((c) => {
-            const on = cardOn(s, c.id), n = on ? count(s, c.id) : 0;
+            const on = cardOn(s, c.id), n = on ? count(s, c.id) : 0, none = isNone(opt, c.id);
             return (
               <button key={c.id} type="button" data-testid="opt-card" data-id={c.id} aria-pressed={on} onClick={() => show(c.id)}
                 className={cn("relative grid min-h-12 cursor-pointer content-start justify-items-center gap-2 rounded-lg border-2 bg-card p-3 text-center text-foreground", on ? "border-primary bg-accent-weak font-bold" : "border-input")}>
                 <img src={c.img} alt="" loading="lazy" className={cn(IMG.product, "w-full rounded object-contain")} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
                 <span data-part="name" lang="de" className="max-w-full hyphens-auto [overflow-wrap:anywhere]">{c.name}</span>
-                <span data-part="badge" data-counted={n > 0} className={cn("absolute right-2 top-2 rounded-full px-2 py-0.5 text-[0.85rem] font-bold", n > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{`✓ ${n}`}</span>
+                <span data-part="badge" data-counted={n > 0} className={cn("absolute right-2 top-2 rounded-full px-2 py-0.5 text-[0.85rem] font-bold", n > 0 ? "bg-primary text-primary-foreground" : none ? "border border-border bg-card text-foreground" : "bg-muted text-muted-foreground")}>{none ? "Kein" : `✓ ${n}`}</span>
               </button>
             );
           })}

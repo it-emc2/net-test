@@ -3,49 +3,21 @@
 import { isDraftKey } from "@oc/api-contract";
 import { isNewOfferType, type NewOfferType } from "@oc/domain";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
-import { euro } from "../../shared/lib/format.js";
 import { ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck, Minus, TriangleAlert } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { usePrefs } from "../../shared/lib/prefs.js";
 import { Alert, Button, ButtonLink, Card, CardTitle, Page, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
 import { BarMoney, SelfPayRows } from "./EigenAnteil.js";
+import { Total } from "./Total.js";
 import { flushDraft, legacyAddress, newTempKey, openInLegacy, useAutosave, useOpenOffer, useSaveStatus } from "./model/draft.js";
-import { useNav, useWide } from "./model/nav.js";
+import { MONEY_IN_HEADER_HIDES, useNav, useWide } from "./model/nav.js";
 import { useOfferStore } from "./model/store.js";
 import { StepDrawer } from "./StepDrawer.js";
 import { TEXT as VARIANT, variantInSearch, variantSearch } from "./model/variants.js";
 import { usePrice } from "./model/usePrice.js";
-import { useAhPrice } from "./model/ah-price.js";
 import { TEXT as SECOND } from "./model/second-offer.js";
 import { OFFER_TITLES, STEPS, askBeforeLeaving, checkStep, firstStep, flowSteps, groupStartingAt, isReferenzStep, isStepOf, stepLabel, stepStatuses, type StepStatus } from "./steps.js";
-
-function Total() {
-  const ah = useOfferStore((s) => s.offer?.activeOffer === "ah");
-  return ah ? <AhTotal /> : <ServerTotal />;
-}
-/** Alltagshilfe: monthly total (and Eigenanteil) computed in the browser — no price request (U-048);
- *  THE AH total (ADR 028): Selbstzahler gross incl. 7 % MwSt, Kassenkunde net and Eigenanteil */
-function AhTotal() {
-  const p = useAhPrice();
-  const part = "grid content-center";
-  return (
-    <div className="flex shrink-0 items-stretch gap-4 leading-tight" aria-live="polite" data-testid="ah-total">
-      <span className={part}><span className="text-[0.75rem] text-muted-foreground">Gesamt / Monat</span><strong className="tabular-nums" data-part="gesamt">{euro(p?.gross)}</strong></span>
-      {p && p.payer === "Kassenkunde" ? <span className={cn(part, "max-[479px]:hidden")}><span className="text-[0.75rem] text-muted-foreground">Eigenanteil</span><strong className="tabular-nums" data-part="eigenanteil">{euro(p.eigenanteil)}</strong></span> : null}
-    </div>
-  );
-}
-function ServerTotal() {
-  const { total, pending, error } = usePrice();
-  if (error) return <Alert kind="error">Der Preis kann gerade nicht berechnet werden.</Alert>;
-  return (
-    <p className={"m-0 whitespace-nowrap text-lg"} aria-live="polite">
-      <span>Gesamt</span> <strong>{euro(total)}</strong>
-      {pending ? <span className="hidden text-[0.95rem] text-muted-foreground lg:inline"> wird berechnet …</span> : null}
-    </p>
-  );
-}
 
 /** status of every step, derived from the offer (memoized; follows typing with a delay, never blocks it) */
 function useStatuses(type: NewOfferType): Record<string, StepStatus> {
@@ -263,7 +235,7 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
     // has the full width; a slim bar under the header names the step (‹ ›), shows the total, and
     // the burger opens the list as a drawer.
     <div className={cn("mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-16 lg:gap-6 lg:pt-6", sidebar && "lg:grid-cols-[minmax(240px,300px)_1fr]")}>
-      {/* the total shows once: in this bar, or (wide, sidebar shown) in the sidebar */}
+      {/* the total shows once: in this bar, or (wide, sidebar shown) in the sidebar, or (PC with room) in the header */}
       {!wide || !sidebar ? <div role="group" aria-label="Schrittleiste" className={cn("sticky top-16 z-30 -mx-4 flex items-center gap-2 border-b border-border bg-background px-4 py-2", sidebar && "lg:hidden")}>
         {prev ? <Link to={`${base}/${prev}${q}`} onClick={(e) => leaveTo(e, `${base}/${prev}${q}`)} aria-label="Vorheriger Schritt" className={barBtn}><ChevronLeft aria-hidden className="size-5" /></Link> : <span className={cn(barBtn, "opacity-40")} aria-hidden><ChevronLeft className="size-5" /></span>}
         {/* below 480 px the bar keeps one row (U-056) and leaves ~50 px for the text: „4/7“ instead of a cut „Sc…“; the full name stays for screen readers (U-059) */}
@@ -272,13 +244,14 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
           <span aria-hidden data-part="step-short" className="min-[480px]:hidden">{inFlow ? `${at + 1}/${steps.length}` : stepLabel(step)}</span>
         </p>
         {next ? <Link to={`${base}/${next}${q}`} aria-label="Nächster Schritt" onClick={(e) => forward(e, `${base}/${next}${q}`)} className={barBtn}><ChevronRight aria-hidden className="size-5" /></Link> : <span className={cn(barBtn, "opacity-40")} aria-hidden><ChevronRight className="size-5" /></span>}
-        <BarMoney base={base} fallback={<Total />} className="max-[479px]:min-w-0 max-[479px]:shrink" />
+        {/* on a PC with room the header shows the total instead (HeaderTotal) — never both */}
+        <div data-testid="bar-money" className={cn("contents", MONEY_IN_HEADER_HIDES)}><BarMoney base={base} fallback={<Total />} className="max-[479px]:min-w-0 max-[479px]:shrink" /></div>
       </div> : null}
       <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}><StepList type={type} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} /></StepDrawer>
       <nav aria-label="Schritte" className={cn("hidden content-start gap-4 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
         <p className="m-0 font-bold">{title}</p>
         <StepList type={type} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} />
-        {wide && sidebar ? <><Total /><SelfPayRows base={base} /></> : null}
+        {wide && sidebar ? <div data-testid="sidebar-money" className={cn("grid gap-4", MONEY_IN_HEADER_HIDES)}><Total /><SelfPayRows base={base} /></div> : null}
         {/* save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
         <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>
       </nav>

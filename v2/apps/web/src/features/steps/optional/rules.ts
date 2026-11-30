@@ -6,9 +6,14 @@
 //    order — not stored while none is ticked; REHA products also `opt_<article>: true`
 //  - `showerMount`: where the tap sits (decides which shower systems fit)
 //  - `quickAdd`: the complete free items, then the free wash basin (`source: "BASIN_SONDER"`)
+//  - v2 only (owner 2026-11-30, none.ts): `optShowerNone` / `optThermoNone` — „Kein Duschsystem“ /
+//    „Kein Thermostat“ chosen. Choosing it unticks every product of the category (accessories go
+//    with them) and, for the shower system, the answer about the tap (and the thermostat that
+//    answer brought); ticking a product of the category or answering where the tap sits takes it back
 // Not stored: which cards are ticked. A card is ticked while it has picks or was opened; leaving
 // its dialog without a pick unticks it and empties it (also the answer about the tap).
 import { CATEGORIES, type Product } from "./catalog.js";
+import { NONE_FIELD, NONE_TEXT, hasNoneAnswer, isNone, noneBlocked, type NoneCat } from "./none.js";
 import { clearPick } from "./wanne-rules.js";
 import { clearWc, toggleTile, wcItem, wcName, wcPicks } from "./wc-rules.js";
 
@@ -41,7 +46,8 @@ export type Mount = "versetzt" | "direkt";
 
 const BY_ID = new Map<string, Product>();
 const BY_GROUP = new Map<string, Product[]>();
-for (const c of CATEGORIES) for (const p of c.products) { BY_ID.set(p.id, p); BY_GROUP.set(p.group, [...(BY_GROUP.get(p.group) ?? []), p]); }
+const CAT_OF = new Map<string, string>();
+for (const c of CATEGORIES) for (const p of c.products) { BY_ID.set(p.id, p); BY_GROUP.set(p.group, [...(BY_GROUP.get(p.group) ?? []), p]); CAT_OF.set(p.id, c.id); }
 export const productOf = (id: string): Product | undefined => BY_ID.get(id);
 export const categoryOf = (id: string) => CATEGORIES.find((c) => c.id === id);
 
@@ -115,9 +121,16 @@ function follow(opt: Fields, id: string): Fields {
   for (const part of COMES_WITH[id] ?? []) out = { ...tick(out, part, true), [`qty_${part}`]: String(Number(qtyOf(opt, id)) || 1) };
   return out;
 }
+/** „Kein …“ of a category taken back (nothing when it is not chosen) */
+function dropNone(opt: Fields, cat: string | undefined): Fields {
+  if (!cat || !isNone(opt, cat)) return opt;
+  const { [NONE_FIELD[cat as NoneCat]]: _gone, ...rest } = opt;
+  return rest;
+}
 /** what follows once a product was ticked or unticked */
 function after(opt: Fields, id: string): Fields {
   const on = isOn(opt, id);
+  if (on) opt = dropNone(opt, CAT_OF.get(id)); // a product of the category: no longer „Kein …“
   if (on) for (const group of ONLY_ONE) if (group.includes(id)) for (const other of group) if (other !== id) opt = tick(opt, other, false);
   if (on && COMES_WITH[id]) opt = follow(opt, id);
   // unticked: its accessories go with it (owner 2026-11-27; today's UI leaves them ticked)
@@ -185,7 +198,7 @@ export function setQty(s: State, id: string, text: string): State {
  *  brings the hose and, while no thermostat is ticked, the first one — which "direkt" removes again. */
 export function setMount(s: State, mount: Mount): State {
   if (s.opt.showerMount === mount) return s;
-  let opt: Fields = { ...s.opt, showerMount: mount };
+  let opt: Fields = { ...dropNone(s.opt, "SHOWER"), showerMount: mount }; // answering where the tap sits means a shower system comes
   let autoThermo = s.ui.autoThermo;
   for (const p of categoryOf("SHOWER")!.products) if (p.mount !== mount) opt = set(opt, p.id, false);
   if (mount === "versetzt") {
@@ -212,7 +225,28 @@ export function count(s: State, cat: string): number {
   if (cat === "WC") return WC_LISTS.reduce((n, f) => n + list(s.opt[f]).length, 0);
   return (categoryOf(cat)?.products ?? []).filter((p) => isOn(s.opt, p.id)).length;
 }
-export const cardOn = (s: State, cat: string): boolean => s.ui.open.includes(cat) || count(s, cat) > 0;
+/** a card is on while opened, while it has picks, and while „Kein …“ is its answer (stored, so it stays on) */
+export const cardOn = (s: State, cat: string): boolean => s.ui.open.includes(cat) || count(s, cat) > 0 || isNone(s.opt, cat);
+
+/** „Kein Duschsystem“ / „Kein Thermostat“ chosen (or taken back when it is chosen). Choosing unticks
+ *  every product of the category through the usual untick path (accessories go with them, the
+ *  tasks follow in store.ts), and for the shower system the answer about the tap goes, with the
+ *  thermostat that answer had brought. Not while it is blocked (none.ts `noneBlocked`). */
+export function chooseNone(s: State, cat: string): State {
+  if (!hasNoneAnswer(cat)) return s;
+  if (isNone(s.opt, cat)) return done({ ...s, opt: dropNone(s.opt, cat) });
+  if (noneBlocked(s.opt, cat)) return s;
+  let opt: Fields = s.opt;
+  let autoThermo = s.ui.autoThermo;
+  for (const p of categoryOf(cat)!.products) opt = set(opt, p.id, false);
+  if (cat === "SHOWER") {
+    if (autoThermo) opt = set(opt, autoThermo, false); // it came only with "versetzt"
+    autoThermo = null;
+    const { showerMount: _mount, ...rest } = opt;
+    opt = rest;
+  }
+  return done({ opt: { ...opt, [NONE_FIELD[cat]]: true }, ui: { ...s.ui, autoThermo } });
+}
 /** Opening a card ticks it; the WC card is a field of today's form (`cat_WC: "on"`) and is stored. */
 export function openCard(s: State, cat: string): State {
   const opened = s.ui.open.includes(cat) ? s : { ...s, ui: { ...s.ui, open: [...s.ui.open, cat] } };
@@ -227,7 +261,7 @@ export function closeCard(s: State, cat: string, wc: WcProducts = {}): State {
   return done({ opt, ui: { ...s.ui, open: s.ui.open.filter((c) => c !== cat), ...(cat === "SONDER" ? { rows: [] } : {}) } });
 }
 
-export interface Chip { cat: string; text: string; title: string; product?: string; row?: number; fixed?: boolean; pick?: "tub" | "screen"; tile?: string }
+export interface Chip { cat: string; text: string; title: string; product?: string; row?: number; fixed?: boolean; pick?: "tub" | "screen"; tile?: string; none?: NoneCat }
 /** the bar "Ausgewählte Optionen": every pick of every ticked card, in page order */
 export function chips(s: State, wc: WcProducts = {}): Chip[] {
   const out: Chip[] = [];
@@ -237,6 +271,7 @@ export function chips(s: State, wc: WcProducts = {}): Chip[] {
     if (c.id === "SONDER") rowsOf(s).forEach((r, row) => { if (r.name.trim()) chip(r.name.trim(), { row }); });
     else if (c.id === "WANNE") BATHTUB_FIELDS.forEach((f, i) => { const art = String(s.opt[f] ?? "").trim(); if (art) chip(art, { pick: i ? "screen" : "tub" }); });
     else if (c.id === "WC") for (const t of wcPicks(s.opt, namesOf(wc))) chip(wcChipText(t, wc), { tile: t });
+    else if (isNone(s.opt, c.id)) chip(NONE_TEXT[c.id as NoneCat], { none: c.id as NoneCat });
     else for (const p of c.products) if (isOn(s.opt, p.id)) chip(p.name, { product: p.id });
   }
   return out;
@@ -282,7 +317,7 @@ export const editBasin = (s: State, field: keyof FreeBasin, text: string): State
 
 /** a pick removed in the bar */
 export const removeChip = (s: State, chip: Chip, wc: WcProducts = {}): State =>
-  chip.tile ? done({ ...s, opt: toggleTile(s.opt, namesOf(wc), chip.tile) }) : chip.pick ? done({ ...s, opt: clearPick(s.opt, chip.pick) }) : chip.product ? (isOn(s.opt, chip.product) ? toggleProduct(s, chip.product) : s) : chip.row != null ? removeRow(s, chip.row) : s;
+  chip.none ? (isNone(s.opt, chip.none) ? chooseNone(s, chip.none) : s) : chip.tile ? done({ ...s, opt: toggleTile(s.opt, namesOf(wc), chip.tile) }) : chip.pick ? done({ ...s, opt: clearPick(s.opt, chip.pick) }) : chip.product ? (isOn(s.opt, chip.product) ? toggleProduct(s, chip.product) : s) : chip.row != null ? removeRow(s, chip.row) : s;
 
 /** the fields of `optional` that differ (`undefined`: removed) — one change of the offer */
 export function changedFields(before: Fields, now: Fields): Fields {
@@ -295,4 +330,4 @@ export function changedFields(before: Fields, now: Fields): Fields {
  *  "Weiter" but never does (its check is wired to a step name that does not exist), so this rule
  *  is not registered as the step's check either. */
 export const optionalProblem = (s: State): { message: string } | null =>
-  cardOn(s, "SHOWER") && !s.opt.showerMount ? { message: "Duschsystem: Bitte angeben, ob die Armatur direkt unter dem Gestänge sitzt oder versetzt ist." } : null;
+  cardOn(s, "SHOWER") && !s.opt.showerMount && !isNone(s.opt, "SHOWER") ? { message: "Duschsystem: Bitte angeben, ob die Armatur direkt unter dem Gestänge sitzt oder versetzt ist." } : null;

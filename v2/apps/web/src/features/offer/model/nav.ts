@@ -18,17 +18,30 @@ export const useNav = create<NavState>((set, get) => ({
   },
 }));
 
-/** is the screen wide enough (lg, 1024 px) for the pinned sidebar? */
-export function useWide(): boolean {
-  const mq = () => (typeof matchMedia === "function" ? matchMedia("(min-width: 1024px)") : undefined);
-  const [wide, setWide] = useState(() => mq()?.matches ?? false);
+/** does the screen match this media query? (false without matchMedia: tests, server) */
+const mediaOf = (query: string) => (typeof matchMedia === "function" ? matchMedia(query) : undefined);
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => mediaOf(query)?.matches ?? false);
   useEffect(() => {
-    const m = mq();
+    const m = mediaOf(query);
     if (!m?.addEventListener) return;
-    const on = () => setWide(m.matches);
-    on();
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return wide;
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, [query]);
+  return on;
 }
+
+/** is the screen wide enough (lg, 1024 px) for the pinned sidebar? */
+export const useWide = (): boolean => useMedia("(min-width: 1024px)");
+
+/** Gesamt in the header (owner 2026-11-30): a mouse (`pointer: fine`, a PC — never the iPad) and
+ *  room beside the title, the variant switch, the saving state and the user button. Below 1280 px
+ *  the header has no room for the Kassenkunde's Gesamt | Eigenanteil block, so the total stays where
+ *  it is today (step bar / sidebar). The CSS class and the JS query are the same condition: the
+ *  places that hide the total there (`MONEY_IN_HEADER_HIDES`) and the header block that shows it
+ *  (`useMoneyInHeader`) always agree, so the amount is never shown twice nor missing. */
+export const MONEY_IN_HEADER_QUERY = "(pointer: fine) and (min-width: 1280px)";
+export const MONEY_IN_HEADER_HIDES = "[@media(pointer:fine)_and_(min-width:1280px)]:hidden";
+export const useMoneyInHeader = (): boolean => useMedia(MONEY_IN_HEADER_QUERY);
