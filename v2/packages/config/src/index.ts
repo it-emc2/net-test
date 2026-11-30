@@ -73,6 +73,16 @@ const EnvSchema = z.object({
   SECOND_OFFER_TITLE: z.string().trim().min(1).default("Neuanfrage"),
   /** optional JSON override of SECOND_OFFER_DEAL_VALUES (merged per key), e.g. {"byType":{"bl":{"taetigkeiten":["4158"]}}} */
   SECOND_OFFER_VALUES_JSON: z.string().trim().optional().transform((v) => v || undefined),
+  /** Kassenantrag vor Ort (KASSENANTRAG-PLAN §13): "on" = the Kundendaten card, its routes and both
+   *  triggers (signature complete, deal stage „[VI] Antrag an Kasse stellen“) exist; anything else: absent. */
+  KASSENANTRAG: z.string().optional().transform((v) => String(v ?? "").trim().toLowerCase() === "on"),
+  /** Bitrix user who gets the office task instead of Controlling (248) — the test app points it at a tester until go-live */
+  KASSENANTRAG_TASK_RESPONSIBLE: z.string().optional().transform((v, ctx) => {
+    const s = String(v ?? "").trim();
+    if (!s) return undefined;
+    if (!/^\d{1,9}$/.test(s) || Number(s) <= 0) { ctx.addIssue({ code: "custom", message: "must be a Bitrix user id" }); return z.NEVER; }
+    return Number(s);
+  }),
   /** Optional deal field for "Material-Kürzel" (legacy: skipped until set). */
   BITRIX_FIELD_MATERIAL_CODES: z.string().trim().optional(),
   /** Base of the deal field "Angebotslink-oc" (not a secret; legacy default kept). */

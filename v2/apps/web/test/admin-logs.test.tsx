@@ -26,7 +26,8 @@ function server(extra: Record<string, Reply> = {}, user: Record<string, unknown>
   });
 }
 /** the requests besides the settings list every admin page loads (today: on opening the panel) */
-const own = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key.includes("/admin/api/") && c.key !== "GET /admin/api/config").map((c) => {
+// the menu's own loads (settings; the public switches, e.g. KASSENANTRAG) are not part of the page's requests
+const own = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key.includes("/admin/api/") && c.key !== "GET /admin/api/config" && c.key !== "GET /admin/api/config/public").map((c) => {
   const [method, path] = c.key.split(" ");
   return { method, path, ...(c.body === undefined ? {} : { body: c.body }) };
 });

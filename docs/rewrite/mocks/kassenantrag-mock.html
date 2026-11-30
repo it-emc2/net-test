@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kassenantrag Mock</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1b2430; --muted:#5d6878; --line:#cfd5de; --pri:#2f6f55; --pri-weak:#e4f1ea; --warn:#b4530a; --warn-weak:#fdf0e1; --plate:#eef1f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12171d; --card:#1b232c; --ink:#e8edf3; --muted:#9aa7b6; --line:#384452; --pri:#6fc29c; --pri-weak:#1f3a30; --warn:#f0a35a; --warn-weak:#3a2a17; --plate:#243040; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; display:grid; gap:28px; }
+  h1 { font-size:1.35rem; margin:0; } h2 { font-size:1.05rem; margin:0 0 4px; } h3 { font-size:1rem; margin:0; }
+  .lead { color:var(--muted); margin:4px 0 0; }
+  .step { display:grid; gap:10px; }
+  .tag { display:inline-block; font-size:.8rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--pri); }
+  .card { background:var(--card); border:2px solid var(--line); border-radius:14px; padding:16px; display:grid; gap:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .switch { width:46px; height:26px; border-radius:20px; background:var(--pri); position:relative; flex:none; }
+  .switch::after { content:""; position:absolute; right:3px; top:3px; width:20px; height:20px; border-radius:50%; background:#fff; }
+  .muted { color:var(--muted); font-size:.92rem; margin:0; }
+  .block { border:2px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { min-height:44px; display:inline-flex; align-items:center; padding:0 14px; border:2px solid var(--line); border-radius:999px; background:var(--card); font-weight:600; }
+  .chip.on { border-color:var(--pri); background:var(--pri-weak); }
+  .field { min-height:48px; border:2px solid var(--line); border-radius:10px; padding:0 12px; display:flex; align-items:center; background:var(--card); min-width:90px; font-weight:600; }
+  .field.auto { background:var(--pri-weak); border-color:var(--pri); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .thumb { aspect-ratio:4/3; border-radius:10px; background:var(--plate); border:2px dashed var(--line); display:grid; place-items:center; color:var(--muted); font-size:.9rem; text-align:center; padding:6px; }
+  .thumb.has { border-style:solid; }
+  .status { background:var(--pri-weak); border-radius:10px; padding:10px 12px; font-weight:600; }
+  .status.warn { background:var(--warn-weak); color:var(--warn); }
+  .paper { background:#fff; color:#111; border:1px solid #bbb; border-radius:4px; padding:22px; display:grid; gap:12px; font-size:.92rem; }
+  .paper h3 { font-size:1rem; } .paper .small { color:#555; font-size:.82rem; }
+  .task { border-left:5px solid var(--pri); }
+  .task pre { margin:0; white-space:pre-wrap; font:inherit; background:var(--plate); border-radius:8px; padding:10px; font-size:.9rem; }
+  ul { margin:0; padding-left:20px; } li { margin:2px 0; }
+  .btn { min-height:44px; display:inline-flex; align-items:center; padding:0 14px; border-radius:10px; border:2px solid var(--line); font-weight:600; background:var(--card); }
+  @media (max-width:560px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kassenantrag vor Ort – Entwurf zur Abstimmung</h1>
+    <p class="lead">Drei Ansichten: was der Außendienst sieht, was daraus entsteht, was das Büro bekommt. Nichts geht direkt an die Kasse.</p>
+  </header>
+
+  <section class="step">
+    <span class="tag">1 · Außendienst · Kundendaten (Badumbau, Kassenkunde)</span>
+    <div class="card">
+      <div class="row">
+        <span class="switch" aria-hidden="true"></span>
+        <div>
+          <h2>Antrag an die Pflegekasse vorbereiten</h2>
+          <p class="muted">Geht ans Büro, nicht an die Kasse. Jede Angabe ist freiwillig – was fehlt, klärt das Büro.</p>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Was fällt Ihnen im Bad heute schwer?</h3>
+        <div class="chips">
+          <span class="chip on">In die Wanne einsteigen</span><span class="chip">Aus der Wanne aussteigen</span>
+          <span class="chip on">Sicher stehen beim Duschen</span><span class="chip">Hinsetzen / Aufstehen</span>
+          <span class="chip on">Sturz oder Beinahe-Sturz</span><span class="chip">Angst vor dem Ausrutschen</span>
+          <span class="chip">Pflegeperson muss helfen</span><span class="chip">+ Eigener Punkt</span>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Einstieg heute</h3>
+        <div class="row">
+          <span class="field">55 cm</span>
+          <span class="chip">45</span><span class="chip">50</span><span class="chip on">55</span><span class="chip">60</span>
+          <span class="muted">→ danach</span>
+          <span class="field auto">2,6 cm</span>
+        </div>
+        <p class="muted">„Danach“ kommt automatisch aus der gewählten Duschwanne (Badolux Riviera).</p>
+      </div>
+
+      <div class="block">
+        <h3>Bilder für die Kasse <span class="muted" style="font-weight:400">(freiwillig)</span></h3>
+        <div class="grid2">
+          <div class="thumb has">Foto: Bad heute ✓</div>
+          <div class="thumb">+ magicplan-Skizze hinzufügen</div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div><p class="muted">Pflegekasse (aus Liste)</p><div class="field">AOK Plus</div></div>
+        <div><p class="muted">Versichertennummer (falls zur Hand)</p><div class="field" style="color:var(--muted);font-weight:400">noch leer</div></div>
+      </div>
+
+      <div class="status warn">Antrag: 3 von 5 Angaben · fehlt: magicplan-Skizze, Versichertennummer – kein Hindernis, das Büro wird informiert.</div>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="tag">2 · Entsteht automatisch nach der Unterschrift · Nachweisblatt (Seite 2 der Antragsmappe)</span>
+    <div class="paper">
+      <div>
+        <h3>Nachweis zur wohnumfeldverbessernden Maßnahme</h3>
+        <div class="small">Versicherte/r: Muster, Erika · Pflegegrad 2 · Angebot ANG2026-…</div>
+      </div>
+      <svg viewBox="0 0 640 210" role="img" aria-label="Einstieg vorher 55 cm, nachher 2,6 cm" style="width:100%;height:auto">
+        <rect x="0" y="0" width="640" height="210" fill="#f6f7f9"/>
+        <text x="150" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#111">Vorher: Badewanne</text>
+        <text x="490" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#111">Nachher: bodengleiche Dusche</text>
+        <line x1="20" y1="180" x2="290" y2="180" stroke="#111" stroke-width="2"/>
+        <rect x="70" y="92" width="170" height="88" fill="#fff" stroke="#111" stroke-width="2"/>
+        <rect x="82" y="104" width="146" height="76" fill="#dfe9f3" stroke="#111" stroke-width="1"/>
+        <line x1="48" y1="92" x2="48" y2="180" stroke="#b00020" stroke-width="2"/>
+        <path d="M42 100 l6 -8 l6 8 M42 172 l6 8 l6 -8" fill="none" stroke="#b00020" stroke-width="2"/>
+        <text x="40" y="140" text-anchor="end" font-size="16" font-weight="700" fill="#b00020">55 cm</text>
+        <line x1="350" y1="180" x2="620" y2="180" stroke="#111" stroke-width="2"/>
+        <rect x="400" y="175" width="170" height="5" fill="#fff" stroke="#111" stroke-width="1.5"/>
+        <path d="M400 40 V175" stroke="#111" stroke-width="2"/>
+        <path d="M430 60 h18 M439 60 v18" stroke="#111" stroke-width="2"/>
+        <line x1="592" y1="170" x2="592" y2="180" stroke="#1b6b45" stroke-width="2"/>
+        <text x="600" y="168" font-size="16" font-weight="700" fill="#1b6b45">2,6 cm</text>
+        <text x="320" y="204" text-anchor="middle" font-size="13" fill="#333">Einstiegshöhe um 52,4 cm verringert</text>
+      </svg>
+      <div><strong>Begründung</strong><br>Der Einstieg in die vorhandene Badewanne (ca. 55 cm) ist für die Versicherte nicht mehr sicher möglich; beim Duschen kann sie nicht sicher stehen, im Bad kam es bereits zu einem Sturz bzw. Beinahe-Sturz. Durch den Umbau zu einer bodengleichen Dusche (Einstieg ca. 2,6 cm) mit Haltegriff kann sie das Bad wieder selbstständig und sicher nutzen.</div>
+      <div class="grid2">
+        <div class="thumb has" style="background:#eef1f4;color:#555">Foto: Bad heute</div>
+        <div class="thumb has" style="background:#eef1f4;color:#555">magicplan-Skizze mit Maßen</div>
+      </div>
+      <div class="small">Seite 1 der Mappe: Anschreiben an die Kasse (Entwurf). Vollmacht, Abtretungserklärung und Angebot liegen wie heute als eigene PDFs bei.</div>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="tag">3 · Büro · Aufgabe in Bitrix (ohne Konfigurator)</span>
+    <div class="card task">
+      <h2>Antrag Pflegekasse: Muster Erika (AOK Plus) – ANG2026-…</h2>
+      <p class="muted">Verknüpft mit dem Auftrag · fällig nächster Werktag 17:00 · Beobachter: SW</p>
+      <div class="status warn">Es fehlt: Versichertennummer · magicplan-Skizze</div>
+      <div>
+        <strong>So möchte es diese Kasse</strong>
+        <ul>
+          <li>per E-Mail an service@plus.aok.de</li>
+          <li>eigenes Formular vorhanden: Link zum Formular</li>
+        </ul>
+      </div>
+      <div>
+        <strong>Betreff und Text zum Kopieren</strong>
+        <pre>Wohnumfeldverbesserung – Muster Erika – KVNR: (fehlt)
+
+Sehr geehrte Damen und Herren,
+wir wenden uns im Auftrag unserer Kundin Muster, Erika, geb. …, an Sie. …</pre>
+      </div>
+      <div class="row">
+        <span class="btn">📎 Antragsmappe.pdf</span><span class="btn">📎 Vollmacht.pdf</span><span class="btn">📎 Abtretung.pdf</span><span class="btn">📎 Angebot.pdf</span>
+      </div>
+      <p class="muted">Das Büro prüft, ergänzt und versendet wie heute aus dem eigenen Postfach.</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

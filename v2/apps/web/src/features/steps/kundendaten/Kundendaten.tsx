@@ -20,6 +20,8 @@ import { hasContactData, hasDeploymentData, hasInsuranceData, showLandlordAnswer
 import { useAutoRoute } from "../arbeitszeit/auto-route.js";
 import { CustomerSources } from "./CustomerSources.js";
 import { MainContactQuestionHost } from "./MainContact.js";
+import { KasseNameField, KassenantragCard } from "./Kassenantrag.js";
+import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
 import { AhHints, AhLiving, AhPreparation, AhTwoPersons } from "./AhBlocks.js";
 import { ahFollowNames } from "./ah.js";
 import { ACCEPT, UPLOADS, dealNumber, failed, fileName, idle, landlordAnswer, refusal, running, showKasse, showVermieter, toBase64, uploaded, type Box, type UploadKind, type Uploads } from "./uploads.js";
@@ -122,6 +124,8 @@ function ContactPerson() {
 
 /** The insurance details of a Kassenkunde — on the page after "Kunde hat Pflegegrad?" = Ja (B3), see follow-ups.ts. */
 function InsuranceFields({ type }: { type: string | null }) {
+  // Kassenantrag (switch on, Badumbau): the Kasse is suggested from the Pflegekassen list while typing
+  const picker = useKassenantragOn() && type === "bu";
   return (
     <>
       {/* birth date and insurance number are not asked for a Badumbau (as today) */}
@@ -132,7 +136,7 @@ function InsuranceFields({ type }: { type: string | null }) {
         </div>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        <OfferText section={KD} name="kassenkundeName" label="Name der Krankenkasse" placeholder="z. B. AOK Nord" autoComplete="off" />
+        {picker ? <KasseNameField /> : <OfferText section={KD} name="kassenkundeName" label="Name der Krankenkasse" placeholder="z. B. AOK Nord" autoComplete="off" />}
         <OfferText section={KD} name="kk_krankenkasseAdresse" label="Adresse der Krankenkasse" placeholder="Straße, PLZ Ort" autoComplete="off" />
       </div>
       <OfferText section={KD} name="kk_pflegegradSeit" label="Pflegegrad seit" type="month" />
@@ -457,6 +461,8 @@ export function Kundendaten() {
       {markupTextSection(type) === "Kundendaten" ? <Markup /> : null}
       <CareLevel />
       {ah ? <AhTwoPersons /> : <SecondPerson />}
+      {/* Kassenantrag vor Ort: only while the server's switch is on, Badumbau of a Kassenkunde */}
+      <KassenantragCard />
       {ah ? <AhHints /> : null}
       <Wohnumfeld />
       <Property />

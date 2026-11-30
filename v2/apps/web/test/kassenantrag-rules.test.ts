@@ -1,0 +1,158 @@
+// Kassenantrag vor Ort — the pure rules of the Kundendaten card (src/features/steps/kundendaten/
+// kassenantrag-rules.ts), the photo reducer's sizes and the admin chip lists. KASSENANTRAG-PLAN §15/§16.
+import { DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, PFLEGEKASSEN, findKasse } from "@oc/domain";
+import { describe, expect, it } from "vitest";
+import { addChip, confirmChip, discardChip, removeChip } from "../src/features/admin/kassenantrag-chips.js";
+import {
+  addOwnPoint, answersOf, chipsOf, entryAfterCm, kasseSuggestions, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
+  showCard, statusLine, statusOf, toggleExisting, toggleHard,
+} from "../src/features/steps/kundendaten/kassenantrag-rules.js";
+import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
+import { flagOn } from "../src/shared/lib/feature-flags.js";
+
+const kasse = (id: string) => PFLEGEKASSEN.find((k) => k.id === id)!;
+
+describe("Kassenantrag: when the card is shown", () => {
+  it("only with the switch on, for a Badumbau of a Kassenkunde", () => {
+    expect(showCard(true, "bu", "Kassenkunde")).toBe(true);
+    expect(showCard(false, "bu", "Kassenkunde")).toBe(false);
+    expect(showCard(true, "bu", "Selbstzahler")).toBe(false);
+    expect(showCard(true, "bwt", "Kassenkunde")).toBe(false);
+  });
+  it("the switch is on only for exactly `true` in the public config", () => {
+    expect(flagOn({ KASSENANTRAG: true }, "KASSENANTRAG")).toBe(true);
+    expect(flagOn({ KASSENANTRAG: "on" }, "KASSENANTRAG")).toBe(false);
+    expect(flagOn({}, "KASSENANTRAG")).toBe(false);
+    expect(flagOn(undefined, "KASSENANTRAG")).toBe(false);
+  });
+});
+
+describe("Kassenantrag: the answers", () => {
+  it("reads a missing or partly stored object as empty answers", () => {
+    expect(answersOf(undefined)).toEqual({ on: false, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
+    expect(answersOf({ on: true, helper: "jemand", existing: ["haltegriffe", "x"], files: [{ id: "a1", name: "f.jpg" }, { name: "ohne id" }] }))
+      .toMatchObject({ on: true, helper: "", existing: ["haltegriffe"], files: [{ id: "a1", name: "f.jpg" }] });
+  });
+
+  it("chips: the defaults while the list loads or failed; the loaded list otherwise (also an empty one)", () => {
+    expect(chipsOf(undefined)).toBe(DEFAULT_KASSENANTRAG_CHIPS);
+    expect(chipsOf(["A"])).toEqual(["A"]);
+    expect(chipsOf([])).toEqual([]);
+  });
+
+  it("a chip is ticked and unticked once, regardless of case", () => {
+    let hard = toggleHard([], "Toilette zu niedrig", true);
+    hard = toggleHard(hard, "toilette zu niedrig", true);
+    expect(hard).toEqual(["Toilette zu niedrig"]);
+    expect(toggleHard(hard, "TOILETTE ZU NIEDRIG", false)).toEqual([]);
+  });
+
+  it("an own point: trimmed and cut, selected at once and proposed; one that is a chip selects that chip and proposes nothing", () => {
+    const chips = ["In die Wanne einsteigen"];
+    expect(addOwnPoint([], chips, "  Treppe   zum Bad  ")).toEqual({ hard: ["Treppe zum Bad"], text: "Treppe zum Bad" });
+    expect(addOwnPoint([], chips, "in die wanne einsteigen")).toEqual({ hard: ["In die Wanne einsteigen"], text: null });
+    expect(addOwnPoint(["x"], chips, "   ")).toEqual({ hard: ["x"], text: null });
+    expect(addOwnPoint([], chips, "a".repeat(80)).text).toHaveLength(KASSENANTRAG_CHIP_MAX);
+    // own points not in the confirmed list stay as chips
+    expect(ownPoints(["In die Wanne einsteigen", "Treppe zum Bad"], chips)).toEqual(["Treppe zum Bad"]);
+  });
+
+  it("„Wer hilft?“: tapped again → cleared", () => {
+    expect(pickHelper("", "angehoerige")).toBe("angehoerige");
+    expect(pickHelper("angehoerige", "pflegedienst")).toBe("pflegedienst");
+    expect(pickHelper("pflegedienst", "pflegedienst")).toBe("");
+  });
+
+  it("„Nichts davon“ and the others exclude each other", () => {
+    let e = toggleExisting([], "haltegriffe", true);
+    e = toggleExisting(e, "wannenlift", true);
+    expect(e).toEqual(["haltegriffe", "wannenlift"]);
+    e = toggleExisting(e, "nichts", true);
+    expect(e).toEqual(["nichts"]);
+    e = toggleExisting(e, "ebenerdige-dusche", true);
+    expect(e).toEqual(["ebenerdige-dusche"]);
+    expect(toggleExisting(e, "ebenerdige-dusche", false)).toEqual([]);
+  });
+});
+
+describe("Kassenantrag: the entry height after the work", () => {
+  it("Slate 3 cm, Badolux 2,6 cm, else the height of the size label; none chosen or switched off → null", () => {
+    expect(entryAfterCm({ chosenTrayProductId: "SLA1209", traySize: "120 x 90 x 3 cm" })).toBe(3);
+    expect(entryAfterCm({ chosenTrayProductId: "DW12090", traySize: "120 x 90 x 2,6 cm" })).toBe(2.6);
+    expect(entryAfterCm({ chosenTrayProductId: "XYZ1", traySize: "100 x 80 x 4,5 cm" })).toBe(4.5);
+    expect(entryAfterCm({ chosenTrayProductId: "XYZ1", traySize: "100 x 80 cm" })).toBeNull();
+    expect(entryAfterCm({ chosenTrayProductId: null, traySize: "" })).toBeNull();
+    expect(entryAfterCm({ chosenTrayProductId: "SLA1209", trayEnabled: false })).toBeNull();
+    expect(entryAfterCm(undefined)).toBeNull();
+  });
+});
+
+describe("Kassenantrag: the status „X von 7“", () => {
+  it("counts the seven answers and names what is missing; consent separately", () => {
+    const empty = statusOf(answersOf({ on: true }), {});
+    expect(statusLine(empty)).toBe("Antrag: 0 von 7 Angaben");
+    expect(missingLine(empty)).toBe("fehlt: schwerfällt, wer hilft, vorhanden, Einstieg heute, Foto, Versichertennummer, Geburtsdatum – kein Hindernis, das Büro wird informiert.");
+    expect(empty.consent).toBe(false);
+    const some = statusOf(answersOf({ on: true, hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "55", consent: true }), { kk_versichertennr: "A1" });
+    expect(statusLine(some)).toBe("Antrag: 5 von 7 Angaben");
+    expect(some.missing).toEqual(["Foto", "Geburtsdatum"]);
+    const all = statusOf(answersOf({ hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "52,5", files: [{ id: "f1" }], consent: true }), { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02" });
+    expect(statusLine(all)).toBe("Antrag: 7 von 7 Angaben");
+    expect(missingLine(all)).toBe("");
+  });
+});
+
+describe("Kassenantrag: the Kasse", () => {
+  it("suggests by name and alias from 2 characters on; a full name asks nothing more", () => {
+    expect(kasseSuggestions("a", PFLEGEKASSEN)).toEqual([]);
+    expect(kasseSuggestions("Techniker", PFLEGEKASSEN).map((k) => k.id)).toEqual(["tk"]);
+    expect(kasseSuggestions("ikk", PFLEGEKASSEN).map((k) => k.id)).toEqual(["ikk-classic", "ikk-gesund-plus"]);
+    expect(kasseSuggestions("Knappschaft-Bahn", PFLEGEKASSEN).map((k) => k.id)).toEqual(["knappschaft"]);
+    expect(kasseSuggestions("BARMER", PFLEGEKASSEN)).toEqual([]);
+    expect(kasseSuggestions("Unbekannte Kasse", PFLEGEKASSEN)).toEqual([]);
+    expect(findKasse("tk")?.id).toBe("tk");
+  });
+  it("a picked Kasse fills the address only into an empty field and only with a full list address", () => {
+    expect(pickKasse(kasse("barmer"), "")).toEqual({ kassenkundeName: "BARMER", kk_krankenkasseAdresse: "73524 Schwäbisch Gmünd" });
+    expect(pickKasse(kasse("knappschaft"), "  ")).toEqual({ kassenkundeName: "KNAPPSCHAFT", kk_krankenkasseAdresse: "Fachzentrum für Hilfsmittel, 45095 Essen" });
+    expect(pickKasse(kasse("barmer"), "Postfach 1, 12345 Ort")).toEqual({ kassenkundeName: "BARMER" });
+    // „Pflegeabteilung“ only: never prefilled
+    expect(pickKasse(kasse("dak"), "")).toEqual({ kassenkundeName: "DAK" });
+  });
+});
+
+describe("Kassenantrag: photos", () => {
+  it("the key: the deal number, else the key the offer was opened under; none → \"\"", () => {
+    expect(photoKey({ auftragId: "4711" }, "t-0123456789abcdef01234567")).toBe("4711");
+    expect(photoKey({}, "t-0123456789abcdef01234567")).toBe("t-0123456789abcdef01234567");
+    expect(photoKey({}, "4712")).toBe("4712");
+    expect(photoKey({}, null)).toBe("");
+  });
+  it("reduces to at most 1600 px on the longest side, never enlarges; names it .jpg", () => {
+    expect(fitSize(4032, 3024)).toEqual({ w: 1600, h: 1200 });
+    expect(fitSize(3024, 4032)).toEqual({ w: 1200, h: 1600 });
+    expect(fitSize(800, 600)).toEqual({ w: 800, h: 600 });
+    expect(jpegName("IMG_0001.HEIC")).toBe("IMG_0001.jpg");
+    expect(jpegName("")).toBe("bad-heute.jpg");
+  });
+  it("the original goes up only as JPEG / PNG within 8 MB", () => {
+    expect(asIs(new File(["x"], "a.jpg", { type: "image/jpeg" }))?.mime).toBe("image/jpeg");
+    expect(asIs(new File(["x"], "a.heic", { type: "image/heic" }))).toBeNull();
+    expect(asIs(new File([new Uint8Array(8 * 1024 * 1024 + 1)], "a.png", { type: "image/png" }))).toBeNull();
+  });
+});
+
+describe("Kassenantrag admin: the chip lists", () => {
+  const l = { confirmed: ["A", "B"], proposed: ["Neu", "Alt"] };
+  it("„Übernehmen“ moves a proposal to the confirmed list; „Verwerfen“ drops it", () => {
+    expect(confirmChip(l, "Neu")).toEqual({ confirmed: ["A", "B", "Neu"], proposed: ["Alt"] });
+    expect(discardChip(l, "Alt")).toEqual({ confirmed: ["A", "B"], proposed: ["Neu"] });
+  });
+  it("removing and adding a confirmed entry; a known or empty one is not added", () => {
+    expect(removeChip(l, "a")).toEqual({ confirmed: ["B"], proposed: ["Neu", "Alt"] });
+    expect(addChip(l, "  C ")).toEqual({ confirmed: ["A", "B", "C"], proposed: ["Neu", "Alt"] });
+    expect(addChip(l, "neu")).toEqual({ confirmed: ["A", "B", "neu"], proposed: ["Alt"] });
+    expect(addChip(l, "b")).toBeNull();
+    expect(addChip(l, " ")).toBeNull();
+  });
+});

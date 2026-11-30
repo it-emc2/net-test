@@ -7,3 +7,4 @@ export { BitrixLogsPage, PdfStatsPage, UserLogsPage } from "./Logs.js";
 export { SigningPage } from "./Signing.js";
 export { CatalogPage } from "./Catalog.js";
 export { PlanningDebugPage } from "./PlanningDebug.js";
+export { KassenantragChipsPage } from "./KassenantragChips.js";
