@@ -14,6 +14,7 @@ import { trayOn } from "./duschwanne/rules.js";
 import { hasContent as ahHasContent } from "./ah/rules.js";
 import { finOf, touched as finTouched, vpValue, warningsOf as finWarnings } from "./ah/fin-rules.js";
 import { isOn as isDv } from "./duschvorhang/rules.js";
+import { anyNone } from "./optional/none.js";
 import { hasContent as blHasContent } from "./bl/rules.js";
 import { bwtMissing } from "./bwt/rules.js";
 import { hasContent as serviceHasContent } from "./wd/rules.js";
@@ -56,7 +57,8 @@ function content(step: string, o: F): boolean | undefined {
     case "bwtArbeiten": { const b = obj(o.bwt); return arr(b.workTasks).length > 0 || arr(b.extraTasks).length > 0; }
     case "bwt": { const m = bwtMissing(obj(o.bwt)); return !m.shape || !m.door; }
     case "hlk": return arr(obj(o.hl).quickAdd).length > 0;
-    case "Optional": { const op = obj(o.optional); return Object.keys(op).some((k) => (k.startsWith("qty_") && pos(op[k])) || (k.startsWith("opt_") && op[k] === true)); }
+    // „Kein Duschsystem“ / „Kein Thermostat“ is an answer on this step like a ticked product (owner 2026-11-30)
+    case "Optional": { const op = obj(o.optional); return anyNone(op) || Object.keys(op).some((k) => (k.startsWith("qty_") && pos(op[k])) || (k.startsWith("opt_") && op[k] === true)); }
     default: return undefined;
   }
 }

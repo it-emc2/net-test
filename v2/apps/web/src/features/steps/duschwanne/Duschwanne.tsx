@@ -3,12 +3,12 @@
 // exactly today's (test/duschwanne.test.tsx compares with what today's UI stores and shows
 // for the same inputs). The trays are cards with a big picture on top, "Ihre Auswahl" a hero picture above
 // the name (owner 2026-11-25); the picture: rules.ts `trayImage` — Products.image, else the series picture,
-// else an outline to scale.
+// else an outline to scale. A card's picture opens large without choosing the tray; „Auswählen“ chooses (owner 2026-11-30).
 import { useQuery } from "@tanstack/react-query";
-import { Check as Tick, Minus, Plus } from "lucide-react";
+import { Check as Tick, Minus, Plus, ZoomIn } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../../../shared/api/index.js";
-import { Button, Card, CardTitle, Field, Input, Switch, cn, IMG } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Field, Input, Lightbox, Switch, cn, IMG } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore } from "../../offer/index.js";
 import { arbeitenChanges } from "../arbeiten/rules.js";
@@ -53,14 +53,22 @@ function TrayOutline({ size }: { size: { w: number; l: number } | null }) {
 }
 /** The picture of a tray, the whole tray visible on the photo plate: `card` in a tray card (IMG.product),
  *  `hero` in „Ihre Auswahl“ (IMG.hero). A missing file falls back to the outline (no broken-image icon).
- *  `on`: the chosen card — a filled tick badge in the picture's corner (the look of shared/ui/swatch.tsx). */
-function TrayPicture({ src, size, big, on }: { src: string | null; size: { w: number; l: number } | null; big?: boolean; on?: boolean }) {
+ *  `on`: the chosen card — a filled tick badge in the picture's corner (the look of shared/ui/swatch.tsx).
+ *  `onZoom`: a real picture is a button of its own that shows it large — WITHOUT choosing the tray (owner
+ *  2026-11-30: show the customer the tray before adding it). The outline is no button. */
+function TrayPicture({ src, size, big, on, onZoom, name }: { src: string | null; size: { w: number; l: number } | null; big?: boolean; on?: boolean; onZoom?: () => void; name?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const show = src && failed !== src ? src : null;
+  const img = show ? <img src={show} alt="" loading="lazy" decoding="async" className={cn(big ? IMG.hero : IMG.product, "mx-auto block w-auto max-w-full rounded-lg object-contain")} onError={() => setFailed(show)} /> : null;
   return (
     <span data-part="picture" data-src={show ?? ""} className="relative block w-full">
-      {show ? <img src={show} alt="" loading="lazy" decoding="async" className={cn(big ? IMG.hero : IMG.product, "mx-auto block w-auto max-w-full rounded-lg object-contain")} onError={() => setFailed(show)} />
-        : <span className={cn("grid w-full place-items-center rounded-lg bg-muted", big ? "h-52 p-4" : "h-32 p-3")}><TrayOutline size={size} /></span>}
+      {img && onZoom ? (
+        <button type="button" data-part="zoom" aria-label={`Bild vergrößern: ${name ?? "Duschwanne"}`} onClick={onZoom}
+          className="relative block w-full cursor-zoom-in rounded-lg border-0 bg-transparent p-0">
+          {img}
+          <span aria-hidden className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-full bg-card/90 text-foreground shadow ring-1 ring-border"><ZoomIn className="size-5" /></span>
+        </button>
+      ) : img ?? <span className={cn("grid w-full place-items-center rounded-lg bg-muted", big ? "h-52 p-4" : "h-32 p-3")}><TrayOutline size={size} /></span>}
       {on ? (
         <span aria-hidden data-part="check" className="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-md ring-2 ring-card">
           <Tick className="size-5" strokeWidth={3} />
@@ -77,23 +85,39 @@ function TrayCard({ tray, line, best, selected, pinned, onPick }: { tray: Tray; 
   const title = trayTitle(tray, line);
   const stock = stockText(tray);
   const extras = trayExtras(tray, title);
+  const src = trayImage(tray, tray.productId, line);
+  const [zoom, setZoom] = useState(false);
+  const picture = <TrayPicture src={src} size={trayFootprint(tray)} on={selected} onZoom={src ? () => setZoom(true) : undefined} name={title} />;
+  // a tray with a picture: the picture (large view) above the label (the choice), side by side in one card;
+  // a tray without one: the outline is part of the label and chooses, as before
   return (
-    <label data-testid="tray-card" data-id={tray.productId} data-selected={selected} data-pinned={!!pinned} title={tray.name ?? ""}
-      className={cn("relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border-2 p-1.5 pb-3 text-foreground transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+    <div data-testid="tray-card" data-id={tray.productId} data-selected={selected} data-pinned={!!pinned} title={tray.name ?? ""}
+      className={cn("relative flex min-w-0 flex-col gap-2 rounded-xl border-2 p-1.5 pb-3 text-foreground transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
         selected ? "border-primary bg-primary/10 ring-1 ring-primary dark:bg-primary/25" : "border-border bg-card hover:border-input")}>
-      <input type="radio" name="traySuggestion" className="sr-only" value={tray.productId} checked={selected} onChange={onPick} />
-      <TrayPicture src={trayImage(tray, tray.productId, line)} size={trayFootprint(tray)} on={selected} />
-      <span className="grid min-w-0 gap-1 px-1.5 hyphens-auto [overflow-wrap:break-word]">
-        <span data-part="title" className={cn("leading-snug", selected ? "font-bold" : "font-semibold")}>{title}</span>
-        <span data-part="sub" className="flex flex-wrap gap-x-2 text-[0.9rem] leading-snug text-muted-foreground">
-          {best ? <span className="w-full font-semibold text-foreground">Beste Übereinstimmung</span> : null}
-          {stock ? <span className={cn(stock.kind === "in" && "text-success", stock.kind === "out" && "text-destructive")} title={tray.stockText ?? ""}>{stock.text}</span> : null}
-          {extras ? <span>{extras}</span> : null}
-          <span>{line === "standard" ? "Badolux" : "Hassmann"}</span>
+      {src ? picture : null}
+      <label className="flex min-w-0 flex-1 cursor-pointer flex-col gap-2">
+        <input type="radio" name="traySuggestion" className="sr-only" value={tray.productId} checked={selected} onChange={onPick} />
+        {src ? null : picture}
+        <span className="grid min-w-0 gap-1 px-1.5 hyphens-auto [overflow-wrap:break-word]">
+          <span data-part="title" className={cn("leading-snug", selected ? "font-bold" : "font-semibold")}>{title}</span>
+          <span data-part="sub" className="flex flex-wrap gap-x-2 text-[0.9rem] leading-snug text-muted-foreground">
+            {best ? <span className="w-full font-semibold text-foreground">Beste Übereinstimmung</span> : null}
+            {stock ? <span className={cn(stock.kind === "in" && "text-success", stock.kind === "out" && "text-destructive")} title={tray.stockText ?? ""}>{stock.text}</span> : null}
+            {extras ? <span>{extras}</span> : null}
+            <span>{line === "standard" ? "Badolux" : "Hassmann"}</span>
+          </span>
         </span>
-      </span>
-      <Internal><span data-part="price" className="mt-auto px-1.5 text-lg font-bold">{priceText(tray)}</span></Internal>
-    </label>
+        <span className="mt-auto grid gap-2">
+          <Internal><span data-part="price" className="px-1.5 text-lg font-bold">{priceText(tray)}</span></Internal>
+          {/* the choice, visible as such: the label around it is the radio button's */}
+          <span aria-hidden data-part="choose" className={cn("mx-1.5 flex min-h-12 items-center justify-center gap-1.5 rounded-lg border-2 px-3 font-semibold",
+            selected ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-[var(--primary-text)]")}>
+            {selected ? <><Tick className="size-5" strokeWidth={3} />Ausgewählt</> : "Auswählen"}
+          </span>
+        </span>
+      </label>
+      {zoom && src ? <Lightbox images={[{ src, label: title }]} start={0} onClose={() => setZoom(false)} testId="tray-lightbox" /> : null}
+    </div>
   );
 }
 

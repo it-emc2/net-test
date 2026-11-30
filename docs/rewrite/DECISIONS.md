@@ -590,3 +590,18 @@ Only the sections Fußboden, Wandverkleidung, Duschwanne, Duschabtrennung; only 
 **Differences to the recorded documents** (`tests/golden/deliberate-differences.mjs`, „Kürzel je Produkt“): five offer snapshots — headings lose the Kürzel, coded lines gain it; one gains „Qualität und Normen: Brandklasse B2“ under FUSSBODEN (VIGOUR leftover plate). A locked offer printed again shows the new form. The old app on `main` is unchanged; today's UI served by v2 shows no Kürzel on its Kosten page, its documents come from the v2 server and carry them.
 
 Tests: `packages/pricing/test/line-supplier-code.test.ts`, `apps/server/test/line-codes-docs.test.ts`, `apps/web/test/kosten-kuerzel.test.tsx`.
+
+## ADR 035 — „Kein Duschsystem“ / „Kein Thermostat“: an explicit „none“ answer in Optionale Produkte (owner, 2026-11-30; built 2026-11-30)
+
+**Decision.** Two fields known only to the React app, present only while chosen: `optional.optShowerNone: true`, `optional.optThermoNone: true` (same pattern as ADR 032's `wvWcPlate`).
+
+| Topic | How |
+|---|---|
+| Exclusive | Choosing „Kein …“ unticks every product of the category through the normal untick path (accessories and automatic work tasks follow; tasks ticked by hand stay). Shower system: also clears `showerMount`, the hose and a thermostat that „versetzt“ had auto-picked. Ticking a product, or answering the fitting question, clears „Kein …“ |
+| „Versetzt“ | A thermostat stays mandatory: „Kein Thermostat“ is disabled with the reason; choosing „versetzt“ after „Kein Thermostat“ auto-picks the thermostat and clears the answer |
+| Card state | A category card is „on“ while its dialog was opened or it has picks (not stored). „Kein …“ is stored and keeps the card on, with a „Kein“ badge and a removable chip. Both „card off“ and „Kein …“ mean no products and no `showerMount` |
+| Checks | Angebotscheck: a hand-ticked task without a product is satisfied by the matching „Kein …“. Step status: Optional counts as done with only a „Kein“ answer. No new mandatory check |
+| Not read by | Pricing core (reads `optional` only through `opt_…` / `qty_…` and the product lists), server, documents, customer copy. No pricing change, goldens untouched |
+| Old app / today's UI | Ignores the fields and drops them on its next save; the offer is then simply unanswered again, which it accepts |
+
+Tests: `apps/web/test/optional-kein.test.tsx`.

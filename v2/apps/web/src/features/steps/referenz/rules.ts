@@ -56,3 +56,15 @@ export const subline = (kind: Kind, projects: Project[]): string =>
   `${projects.length} ${projects.length === 1 ? "Projekt" : "Projekte"} · ${photoCount(projects)} Fotos${kind === "vorher" ? " · Ablauf in Schritten" : ""}`;
 export const emptyText = (offerTitle: string, kind: Kind): string =>
   `Für ${offerTitle} sind noch keine ${kind === "vorher" ? "Vorher-" : "Nachher-"}Bilder hinterlegt.`;
+
+/** One photo of the index, picked by project, kind and position (1 = the first of the project). */
+export interface PhotoRef { projekt: string; kind: Kind; pos: number }
+export interface Picked { src: string; thumb: string; label: string; caption: string }
+/** The photos asked for, in the order asked, for a few photos shown outside the two pages (Wandverkleidung).
+ *  A photo the index does not have (project, kind or position gone) is left out — never a broken picture. */
+export function pickPhotos(m: Manifest, type: string, refs: readonly PhotoRef[]): Picked[] {
+  return refs.flatMap(({ projekt, kind, pos }) => {
+    const p = projectsOf(m, type, kind).find((x) => x.projekt === projekt), b = p?.bilder[pos - 1];
+    return p && b ? [{ src: photoUrl(type, kind, b.file, false), thumb: photoUrl(type, kind, b.file, true), label: photoLabel(p, b), caption: b.label }] : [];
+  });
+}

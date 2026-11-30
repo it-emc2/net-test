@@ -33,18 +33,24 @@ const GREEN = "text-green-800 dark:text-green-300";
 const BOX = "flex h-11 shrink-0 items-stretch overflow-hidden rounded-lg border border-input bg-card text-left leading-tight";
 
 /** step bar, Kassenkunde: ONE money button — Gesamt | Eigenanteil | ⌄ (tap → breakdown). Without a
- *  subsidy option the tinted part is the amber chip that leads to Kundendaten. Others: `fallback`. */
-export function BarMoney({ base, fallback, className }: { base: string; fallback: ReactNode; className?: string }) {
+ *  subsidy option the tinted part is the amber chip that leads to Kundendaten. Others: `fallback`.
+ *  In the header (PC, owner 2026-11-30) the same button, a little roomier, with its own breakdown
+ *  (`popId`: the bar's copy may still be in the page, hidden by CSS). */
+export function BarMoney({ base, fallback, className, place = "bar", popId = "selfpay-breakdown" }: { base: string; fallback: ReactNode; className?: string; place?: "bar" | "header"; popId?: string }) {
   const s = useSelfPay();
   if (!s) return <>{fallback}</>;
+  const header = place === "header";
+  const box = cn(BOX, header && "h-12");
+  const pad = header ? "px-4" : "px-3 max-[479px]:px-2";
+  const amount = header ? "text-[1.05rem] font-semibold" : "text-[0.95rem] font-medium";
   const gesamt = (
-    <span className="grid content-center px-3 max-[479px]:px-2">
+    <span className={cn("grid content-center", pad)}>
       <span className="text-[0.75rem] text-foreground/75">Gesamt</span>
-      <span className="text-[0.95rem] font-medium tabular-nums text-foreground/80">{euro(s.total)}</span>
+      <span className={cn(amount, "tabular-nums text-foreground/80")}>{euro(s.total)}</span>
     </span>
   );
   if (!s.hasOption) return (
-    <div className={cn(BOX, className)}>{gesamt}
+    <div className={cn(box, className)}>{gesamt}
       <Link to={`${base}/Kundendaten`} className="flex flex-1 items-center gap-1.5 border-l border-amber-500 bg-amber-500/15 px-3 text-[0.9rem] max-[479px]:min-w-12 max-[479px]:justify-center max-[479px]:px-0 font-semibold text-amber-800 no-underline dark:text-amber-300">
         <TriangleAlert aria-hidden className="size-4" /><span className="max-[479px]:sr-only">Zuschuss wählen</span>
       </Link>
@@ -52,15 +58,15 @@ export function BarMoney({ base, fallback, className }: { base: string; fallback
   );
   return (
     <>
-      <button type="button" popoverTarget="selfpay-breakdown" aria-haspopup="true" aria-label={`Gesamt ${euro(s.total)}, ${label(s, true)} ${euro(s.selfPay)} – Aufschlüsselung`} className={cn(BOX, "cursor-pointer p-0", className)}>
+      <button type="button" popoverTarget={popId} aria-haspopup="true" aria-label={`Gesamt ${euro(s.total)}, ${label(s, true)} ${euro(s.selfPay)} – Aufschlüsselung`} className={cn(box, "cursor-pointer p-0", className)}>
         {gesamt}
-        <span className="grid flex-1 content-center border-l border-success/50 bg-success/15 px-3 max-[479px]:px-2">
+        <span className={cn("grid flex-1 content-center border-l border-success/50 bg-success/15", pad)}>
           <span className={cn("text-[0.75rem]", GREEN)}>Eigenanteil{s.twoPersons ? <span className="max-[479px]:hidden"> · 2 Pers.</span> : null}</span>
-          <strong data-testid="selfpay-amount" className={cn("text-[0.95rem] font-medium tabular-nums", GREEN)}>{euro(s.selfPay)}</strong>
+          <strong data-testid="selfpay-amount" className={cn(amount, "tabular-nums", GREEN)}>{euro(s.selfPay)}</strong>
         </span>
         <span aria-hidden className="grid place-items-center border-l border-input px-2 text-foreground/75 max-[479px]:hidden"><ChevronDown className="size-4" /></span>
       </button>
-      <div id="selfpay-breakdown" popover="auto" aria-label="Eigenanteil Aufschlüsselung" className="fixed inset-auto right-3 top-32 m-0 w-[min(340px,calc(100vw-24px))] rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-xl">
+      <div id={popId} popover="auto" aria-label="Eigenanteil Aufschlüsselung" className={cn("fixed inset-auto right-3 m-0", header ? "top-[4.5rem]" : "top-32", "w-[min(340px,calc(100vw-24px))] rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-xl")}>
         <dl className="m-0 grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-2 tabular-nums">
           <dt className="text-foreground/75">Gesamt</dt><dd className="m-0 whitespace-nowrap text-right">{euro(s.total)}</dd>
           <dt className="text-foreground/75">Zuschuss Pflegekasse</dt><dd className="m-0 whitespace-nowrap text-right">−{euro(s.subsidy)}</dd>

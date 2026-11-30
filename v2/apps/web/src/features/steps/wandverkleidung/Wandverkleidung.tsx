@@ -3,7 +3,8 @@
 // exactly today's (test/wandverkleidung.test.tsx compares with what today's UI stores and shows
 // for the same inputs). Also the wall calculator of the line winwall (calc.ts, Drawing.tsx).
 // The lines VIGOUR (vigour.ts) and Badolux (keramico.ts) use the same calculator.
-// Sketch and note use the shared sketch pad (shared/ui/sketch-pad.tsx).
+// Sketch and note use the shared sketch pad (shared/ui/sketch-pad.tsx). Three reference photos under
+// the switch while it is on (RefPhotos.tsx, photos.ts).
 import { CornerUpRight, Minus, Plus, Scissors, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -17,6 +18,7 @@ import { SwatchFace, SwatchGrid, swatchTile } from "../../../shared/ui/swatch.js
 import { ChoiceTiles } from "../../../shared/ui/choice-tiles.js";
 import { KIND_TILES } from "./KindSketch.js";
 import { WcPlateNote } from "./WcPlateNote.js";
+import { RefPhotos } from "./RefPhotos.js";
 import { toast } from "../../../shared/ui/toaster.js";
 import * as sv from "./simple.js";
 import * as pv from "./panels.js";
@@ -815,6 +817,7 @@ export function Wandverkleidung() {
       </div>
       {on ? (
         <>
+          <RefPhotos />
           {simple ? (
             <button type="button" aria-expanded={lineOpen} aria-controls="wv-line" onClick={() => remember("wvLineOpen", !lineOpen)} data-testid="wv-line-row" className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 border-border bg-card px-3 py-2 text-left text-foreground">
               <span className="grid"><strong>Produktlinie</strong><small className="text-muted-foreground" data-part="text">{sv.lineLabel(line)}</small></span><span aria-hidden className={cn("text-xl text-muted-foreground transition-transform", lineOpen && "rotate-90")}>›</span>
