@@ -618,6 +618,7 @@ Full plan, the owner's decisions round by round and the open points: `docs/rewri
 | Stored | Offer, top level: `kassenantrag = { on, hard, helper, existing, entryBeforeCm, consent, files }` — outside Kundendaten, so it reaches no document, price, customer record or customer copy, and is not carried to another offer type. Photos: `kassenantrag_files`. Chip lists (confirmed / proposed): `appconfigs`, key `KASSENANTRAG_CHIPS`. All v2-only. |
 | Reason text | Fixed sentence parts from the answers (no AI call) + the standard § 40 sentence + one sentence that separates the measure from a modernisation. An existing level shower adds a sentence with a marker for the office and an entry in the list of gaps. |
 | Evidence sheet | Goes to the Kasse as it is: unanswered parts are left out, not marked. |
+| Photos | Kept in `kassenantrag_files` only until the Antragsmappe is stored in the deal: after the timeline comment with the PDF succeeded, the Mappe's photos are deleted from the app's database (the PDF holds them; pictures of a customer's home are not kept in two places). A failed comment keeps them. The card then shows „Foto liegt in der Antragsmappe“. |
 | magicplan | The plan shows the bathroom as it is today; phase 1 only links it (deal fields `UF_CRM_1789651509769`, `UF_CRM_1781085449077`). |
 | Switches | `KASSENANTRAG=on` (absent: no route, no trigger, public config unchanged) · `KASSENANTRAG_TASK_RESPONSIBLE` (test app: 2586, so no test task reaches the office). |
 

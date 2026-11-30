@@ -1,7 +1,7 @@
 // Kassenantrag vor Ort (KASSENANTRAG-PLAN §15/§16): the card „Antrag an die Pflegekasse vorbereiten“
 // in Kundendaten, the Kasse suggestions and the admin chip list. A NEW feature — no recording of
 // today's UI; the stored shape is the contract's (@oc/domain WizardPayloadSchema `kassenantrag`).
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
@@ -187,6 +187,10 @@ describe("Kassenantrag card: the photos", () => {
     expect(up).toMatchObject({ key: KEY, name: "bad.jpg", mime: "image/jpeg" });
     expect(typeof up.base64).toBe("string");
     expect(screen.getAllByTestId("ka-photo")).toHaveLength(1);
+    // after the package is filed the server has deleted its copy: a note instead of a broken picture
+    fireEvent.error(screen.getByTestId("ka-photo").querySelector("img")!);
+    expect(screen.getByTestId("ka-photo").querySelector('[data-part="filed"]')?.textContent).toBe("Foto liegt in der Antragsmappe");
+    expect(screen.getByTestId("ka-photo").querySelector("img")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Foto 1 entfernen" }));
     await waitFor(() => expect(ka().files).toEqual([]));
     expect(server.count(`DELETE /api/kassenantrag/files/${"a".repeat(24)}`)).toBe(1);

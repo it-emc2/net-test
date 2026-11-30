@@ -148,8 +148,19 @@ export function kassenantragService(d: KassenantragDeps) {
       out.taskError = msg(err);
       d.log.warn({ err: out.taskError, dealId: r.dealId }, "kassenantrag: office task failed");
     }
+    // Owner 2026-11-30: once the Antragsmappe is in the deal, its photos leave the app's database
+    // (the PDF in Bitrix holds them; pictures of a customer's home are not kept in two places).
+    // Only after the comment with the PDF was stored — otherwise the photos exist nowhere else.
+    let photosDeleted = 0;
+    if (!out.commentError) {
+      const ids = f.files.map((x) => x.id).filter((id) => /^[0-9a-f]{24}$/i.test(id));
+      if (ids.length) {
+        try { photosDeleted = (await KassenantragFile.deleteMany({ _id: { $in: ids } })).deletedCount ?? 0; }
+        catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: photos could not be deleted after filing"); }
+      }
+    }
     const status = out.commentError || out.taskError ? "partial" : "filed";
-    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: f.gaps, ...out, finishedAt: now() } })
+    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: f.gaps, ...out, photosDeleted, finishedAt: now() } })
       .catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update failed"));
     return { ok: true, already: false, status, gaps: f.gaps, taskId: out.taskId, commentId: out.commentId };
   }

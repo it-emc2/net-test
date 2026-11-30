@@ -138,6 +138,7 @@ function Photos({ a }: { a: Answers }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const id = useId();
+  const [gone, setGone] = useState<string[]>([]);
   const full = a.files.length >= PHOTO_LIMIT;
   const add = async (file: File) => {
     const st = useOfferStore.getState(), opened = st.dealId;
@@ -168,7 +169,10 @@ function Photos({ a }: { a: Answers }) {
           {a.files.map((f, i) => (
             <li key={f.id} className="relative aspect-[3/4] overflow-hidden rounded-lg border border-border bg-muted" data-testid="ka-photo">
               {/* a photo of the bath, not a product picture: it fills its box (like the before/after photos) */}
-              <img src={pathOf("kassenantragFile", { id: f.id })} alt={`Foto ${i + 1}: ${f.name}`} loading="lazy" decoding="async" className="size-full object-cover" />
+              {/* after the package is filed the photo is only in the Antragsmappe (the server deletes its copy): say so instead of a broken picture */}
+              {gone.includes(f.id)
+                ? <span className="grid size-full place-items-center p-2 text-center text-[0.9rem] text-muted-foreground" data-part="filed">Foto liegt in der Antragsmappe</span>
+                : <img src={pathOf("kassenantragFile", { id: f.id })} alt={`Foto ${i + 1}: ${f.name}`} loading="lazy" decoding="async" className="size-full object-cover" onError={() => setGone((g) => (g.includes(f.id) ? g : [...g, f.id]))} />}
               <Button variant="secondary" size="icon" className="absolute right-1 top-1" aria-label={`Foto ${i + 1} entfernen`} onClick={() => void remove(f.id)}><X aria-hidden /></Button>
             </li>
           ))}

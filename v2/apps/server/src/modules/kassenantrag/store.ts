@@ -31,6 +31,8 @@ export const KassenantragRecord = model("KassenantragRecord", new Schema({
   commentError: { type: String, default: null },
   taskError: { type: String, default: null },
   createdAt: { type: Date, default: Date.now },
+  /** photos removed from kassenantrag_files after the Mappe was stored in the deal */
+  photosDeleted: { type: Number, default: 0 },
   finishedAt: { type: Date, default: null },
   by: { type: String, default: "" },
 }, { collection: "kassenantraege", versionKey: false }));

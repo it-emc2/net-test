@@ -276,6 +276,30 @@ describe("filing", () => {
 });
 
 // ---------------- trigger (b) ----------------
+describe("photos after filing (owner 2026-11-30)", () => {
+  const twoPhotos = async () => {
+    const ids: string[] = [];
+    for (const name of ["a.jpg", "b.jpg"]) ids.push((await upload({ key: "4711", name })).json().id);
+    return ids;
+  };
+  it("stored in the deal → the Mappe's photos leave the app's database; another deal's photo stays", async () => {
+    const ids = await twoPhotos();
+    const other = (await upload({ key: "4999", name: "c.jpg" })).json().id;
+    await file(PAYLOAD({ on: true, files: ids.map((id) => ({ id, name: "x.jpg" })) }));
+    expect(htmls.at(-1)).toContain("data:image/jpeg;base64,"); // they are in the PDF
+    const left = (await db().collection("kassenantrag_files").find({}).toArray()).map((x) => String(x._id));
+    expect(left).toEqual([other]);
+    expect((await db().collection("kassenantraege").findOne({ _id: "4711" as any }))?.photosDeleted).toBe(2);
+  });
+  it("the comment with the PDF failed → the photos stay (they exist nowhere else)", async () => {
+    const ids = await twoPhotos();
+    state.commentFails = true;
+    await file(PAYLOAD({ on: true, files: ids.map((id) => ({ id, name: "x.jpg" })) }));
+    state.commentFails = false;
+    expect(await db().collection("kassenantrag_files").countDocuments({})).toBe(2);
+  });
+});
+
 const ext = (dealId: string, method: "GET" | "POST" = "POST", key = KEY) =>
   app.inject({ method, url: `/api/external/kassenantrag/deal/${dealId}?apiKey=${key}`, ...(method === "POST" ? { headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "document_id%5B%5D=crm&auth%5Bdomain%5D=x" } : {}) });
 const storeOffer = (offerNumber: string, payload: any, createdAt: Date, offerType = "bu") =>
