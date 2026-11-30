@@ -6,7 +6,7 @@ import { registerAdminLogs } from "./logs.js";
 import { registerAdminSettings } from "./settings.js";
 import { registerUsers } from "./users.js";
 
-export async function registerAdmin(app: FastifyInstance, deps: { businessConfig: BusinessConfig; authSecret: string; secureCookie: boolean }) {
+export async function registerAdmin(app: FastifyInstance, deps: { businessConfig: BusinessConfig; authSecret: string; secureCookie: boolean; publicFlags?: Record<string, unknown> }) {
   registerAdminGuard(app);
   await registerUsers(app);
   await registerAdminSettings(app, deps);

@@ -109,6 +109,18 @@ export const ERROR_CODES = {
   MAIN_CONTACT_AMBIGUOUS: "MAIN_CONTACT_AMBIGUOUS",
   /** main contact: Bitrix refused or did not answer a call of the change (502) */
   MAIN_CONTACT_FAILED: "MAIN_CONTACT_FAILED",
+  /** Kassenantrag photo: not a JPEG / PNG (or the content does not match the type) (400) */
+  KASSENANTRAG_FILE_INVALID: "KASSENANTRAG_FILE_INVALID",
+  /** Kassenantrag photo: larger than 8 MB (413) */
+  KASSENANTRAG_FILE_TOO_LARGE: "KASSENANTRAG_FILE_TOO_LARGE",
+  /** Kassenantrag photo: the offer has 4 photos already (409) */
+  KASSENANTRAG_FILE_LIMIT: "KASSENANTRAG_FILE_LIMIT",
+  /** Kassenantrag (stage trigger): the deal is not in „[VI] Antrag an Kasse stellen“ (409, `stageId` in the answer) */
+  KASSENANTRAG_WRONG_STAGE: "KASSENANTRAG_WRONG_STAGE",
+  /** Kassenantrag (stage trigger): no stored Badumbau offer of a Kassenkunde for the deal (404, nothing created) */
+  KASSENANTRAG_NO_OFFER: "KASSENANTRAG_NO_OFFER",
+  /** Kassenantrag: the Antragsmappe PDF could not be built — nothing was filed, a later trigger retries (502) */
+  KASSENANTRAG_PDF_FAILED: "KASSENANTRAG_PDF_FAILED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 /** the areas a recorded failure belongs to (where in the app it happened) */
@@ -188,6 +200,34 @@ export const MainContactResponseSchema = z.object({
   commentFailed: z.boolean().optional(),
 });
 export type MainContactResponse = z.infer<typeof MainContactResponseSchema>;
+
+// ---------- Kassenantrag vor Ort (KASSENANTRAG-PLAN §15; only while the server's KASSENANTRAG = on) ----------
+// Every route below answers 404 while the feature is off; the public config then has no key
+// `KASSENANTRAG` (on: `KASSENANTRAG: true`). The card's answers are stored by the web in the offer,
+// top level `kassenantrag` (@oc/domain WizardPayloadSchema) — the server only reads them.
+export const PflegekasseSchema = z.object({
+  id: z.string(), name: z.string(), aliases: z.array(z.string()), address: z.array(z.string()),
+  email: z.string(), channel: z.enum(["mail", "post", "both"]), form: z.string(),
+});
+export type PflegekasseDto = z.infer<typeof PflegekasseSchema>;
+export const PflegekassenResponseSchema = z.object({ kassen: z.array(PflegekasseSchema) });
+/** „Was fällt schwer?“ chips offered to every rep (confirmed ones only) */
+export const KassenantragChipsResponseSchema = z.object({ chips: z.array(z.string()) });
+/** admin: both lists; PUT replaces both (an admin confirms an own point by moving it to `confirmed`, removes by leaving it out) */
+export const KassenantragChipListsSchema = z.object({ confirmed: z.array(z.string().trim().min(1).max(60)).max(200), proposed: z.array(z.string().trim().min(1).max(60)).max(60) });
+export type KassenantragChipLists = z.infer<typeof KassenantragChipListsSchema>;
+/** an own point typed by a rep: trimmed, ≤ 60 characters; ignored when it is in either list already (case-insensitive) or 60 wait already */
+export const KassenantragProposeRequestSchema = z.object({ text: z.string().trim().min(1).max(60) });
+export const KassenantragProposeResponseSchema = z.object({ ok: z.literal(true), added: z.boolean() });
+/** a photo of the bath today: `key` = the offer's deal-draft key (deal number or "t-…"), base64 with or without data-URL prefix */
+export const KassenantragFileUploadRequestSchema = z.object({
+  key: z.string(), name: z.string().trim().min(1).max(200), mime: z.enum(["image/jpeg", "image/png"]), base64: z.string().min(1),
+});
+export const KassenantragFileSchema = z.object({ id: z.string(), name: z.string(), mime: z.string(), size: z.number().int(), createdAt: z.union([z.string(), z.date()]).optional() });
+export type KassenantragFile = z.infer<typeof KassenantragFileSchema>;
+export const KassenantragFilesResponseSchema = z.object({ files: z.array(KassenantragFileSchema) });
+/** machine route for the Bitrix automation rule on „[VI] Antrag an Kasse stellen“ */
+export const KassenantragExternalResponseSchema = z.object({ ok: z.literal(true), already: z.boolean().optional(), gaps: z.array(z.string()).optional(), taskId: z.string().nullish() });
 
 // ---------- auth ----------
 export const PublicUserSchema = z.object({
@@ -637,6 +677,24 @@ export const endpoints = {
   productsBulk: { method: "POST", path: "/api/products/bulk", response: z.looseObject({ ok: z.boolean().nullish() }) },
   /** admins only (ADR 018): body = array of services, upserted by serviceId */
   servicesBulk: { method: "POST", path: "/api/services/bulk", response: z.looseObject({ ok: z.boolean().nullish() }) },
+  // ---------- Kassenantrag vor Ort (404 while KASSENANTRAG is off) ----------
+  /** the Pflegekassen list (picker in Kundendaten) */
+  pflegekassen: { method: "GET", path: "/api/pflegekassen", response: PflegekassenResponseSchema },
+  /** the confirmed „Was fällt schwer?“ chips */
+  kassenantragChips: { method: "GET", path: "/api/kassenantrag/chips", response: KassenantragChipsResponseSchema },
+  /** an own point joins the waiting list (not offered to others until an admin confirms it) */
+  kassenantragProposeChip: { method: "POST", path: "/api/kassenantrag/chips/propose", request: KassenantragProposeRequestSchema, response: KassenantragProposeResponseSchema },
+  /** admin: both chip lists */
+  adminKassenantragChips: { method: "GET", path: "/api/kassenantrag/admin/chips", response: KassenantragChipListsSchema },
+  /** admin: replace both chip lists (answer: the stored lists, trimmed and without duplicates) */
+  adminKassenantragChipsSave: { method: "PUT", path: "/api/kassenantrag/admin/chips", request: KassenantragChipListsSchema, response: KassenantragChipListsSchema },
+  /** photo of the bath today (8 MB, 4 per key, JPEG/PNG) → 201 */
+  kassenantragFileUpload: { method: "POST", path: "/api/kassenantrag/files", request: KassenantragFileUploadRequestSchema, response: KassenantragFileSchema },
+  /** query: key → the photos of an offer (oldest first) */
+  kassenantragFiles: { method: "GET", path: "/api/kassenantrag/files", response: KassenantragFilesResponseSchema },
+  /** the photo itself (image/jpeg | image/png) — for the thumbnail */
+  kassenantragFile: { method: "GET", path: "/api/kassenantrag/files/:id", response: z.unknown() },
+  kassenantragFileDelete: { method: "DELETE", path: "/api/kassenantrag/files/:id", response: z.object({ ok: z.literal(true) }) },
 } as const;
 export type EndpointName = keyof typeof endpoints;
 

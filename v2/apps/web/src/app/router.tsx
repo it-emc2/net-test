@@ -64,6 +64,7 @@ const adminPdf = () => import("../features/admin/index.js").then((m) => ({ Compo
 const adminSigning = () => import("../features/admin/index.js").then((m) => ({ Component: m.SigningPage }));
 const adminCatalog = () => import("../features/admin/index.js").then((m) => ({ Component: m.CatalogPage }));
 const adminPlanning = () => import("../features/admin/index.js").then((m) => ({ Component: m.PlanningDebugPage }));
+const adminKassenantrag = () => import("../features/admin/index.js").then((m) => ({ Component: m.KassenantragChipsPage }));
 
 export const routes: RouteObject[] = [
   {
@@ -119,6 +120,7 @@ export const routes: RouteObject[] = [
           { path: "bitrix-fehler", lazy: adminBitrix },
           { path: "aktivitaet", lazy: adminUserLogs },
           { path: "planung", lazy: adminPlanning },
+          { path: "kassenantrag", lazy: adminKassenantrag }, // only while the server's switch KASSENANTRAG is on (the page says so otherwise)
         ],
       },
       { path: "home", element: <Navigate to="/" replace /> },

@@ -55,6 +55,9 @@ export interface SigningDeps {
   log: { warn(o: object, m: string): void; error(o: object, m: string): void };
   /** makes the locked offer (pinned price) exist when an offer is handed over for signature */
   ensureSentOffer?: EnsureSentOffer | undefined;
+  /** runs after a completion has done everything else (Kassenantrag, KASSENANTRAG-PLAN §15); awaited,
+   *  a failure is logged and never changes the signing answer */
+  afterCompletion?: ((sr: any) => Promise<unknown>) | undefined;
 }
 
 const SIGN_LINK_INTRO =
@@ -429,6 +432,10 @@ export function signingService(d: SigningDeps) {
         report(ERROR_CODES.SIGNING_DEAL_UPDATE_FAILED, "error", `deal update after signing failed: ${msg(err)}`.slice(0, 300), dealId);
         result.dealMove = "failed";
       }
+    }
+    if (d.afterCompletion) {
+      try { await d.afterCompletion(sr); }
+      catch (err) { d.log.error({ err: msg(err) }, "signing: after-completion step (Kassenantrag) failed"); }
     }
     return result;
   }

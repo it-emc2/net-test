@@ -7,6 +7,14 @@ import { Alert, ButtonLink, Page, cn } from "../../shared/ui/index.js";
 import { PAGES, SETTINGS_SECTIONS, isAdmin } from "./rules.js";
 import { useSettingsDraft } from "./settings-store.js";
 import { useAdminConfig } from "./queries.js";
+import { useKassenantragOn } from "../../shared/lib/feature-flags.js";
+
+/** the pages of „Verwaltung und Protokolle“; the Kassenantrag list only while its switch is on */
+function usePages(): readonly { path: string; label: string }[] {
+  const ka = useKassenantragOn();
+  return ka ? [...PAGES, KA_PAGE] : PAGES;
+}
+const KA_PAGE = { path: "kassenantrag", label: "Kassenantrag-Auswahl" } as const;
 
 const PILL = "inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-[0.95rem] font-semibold no-underline transition-colors";
 const pill = ({ isActive }: { isActive: boolean }) =>
@@ -15,6 +23,7 @@ const pill = ({ isActive }: { isActive: boolean }) =>
 function Nav() {
   const changes = useSettingsDraft((s) => s.changes);
   const items = useAdminConfig().data ?? [];
+  const pages = usePages();
   const pending = (section: string) => items.filter((i) => i.section === section && i.key in changes).length;
   return (
     <nav aria-label="Verwaltung" className="grid gap-3" data-testid="admin-nav">
@@ -36,7 +45,7 @@ function Nav() {
       <div className="max-sm:hidden">
         <p className="m-0 mb-1.5 text-[0.8rem] font-bold uppercase tracking-wider text-muted-foreground">Verwaltung und Protokolle</p>
         <div className="flex flex-wrap gap-2">
-          {PAGES.map((p) => <NavLink key={p.path} to={p.path} className={pill}>{p.label}</NavLink>)}
+          {pages.map((p) => <NavLink key={p.path} to={p.path} className={pill}>{p.label}</NavLink>)}
         </div>
       </div>
     </nav>
@@ -48,6 +57,7 @@ function PhonePicker({ pending }: { pending: (section: string) => number }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const here = pathname.replace(/^.*\/admin\/?/, "");
+  const pages = usePages();
   return (
     <label htmlFor="admin-page" className="grid gap-1.5 sm:hidden">
       <span className="font-semibold">Bereich</span>
@@ -56,7 +66,7 @@ function PhonePicker({ pending }: { pending: (section: string) => number }) {
           {SETTINGS_SECTIONS.map((s) => { const n = pending(s.id); return <option key={s.id} value={`einstellungen/${s.id}`}>{s.label}{n ? ` (${n} ungespeichert)` : ""}</option>; })}
         </optgroup>
         <optgroup label="Verwaltung und Protokolle">
-          {PAGES.map((p) => <option key={p.path} value={p.path}>{p.label}</option>)}
+          {pages.map((p) => <option key={p.path} value={p.path}>{p.label}</option>)}
         </optgroup>
       </select>
     </label>

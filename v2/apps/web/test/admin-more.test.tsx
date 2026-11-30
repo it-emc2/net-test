@@ -29,7 +29,8 @@ function server(extra: Record<string, Reply> = {}, user: Record<string, unknown>
     ...extra,
   });
 }
-const own = (calls: { key: string; body: unknown }[], part: string) => calls.filter((c) => c.key.includes(part) && c.key !== "GET /admin/api/config").map((c) => {
+// the menu's own loads (settings; the public switches, e.g. KASSENANTRAG) are not part of the page's requests
+const own = (calls: { key: string; body: unknown }[], part: string) => calls.filter((c) => c.key.includes(part) && c.key !== "GET /admin/api/config" && c.key !== "GET /admin/api/config/public").map((c) => {
   const [method, path] = c.key.split(" ");
   return { method, path, ...(c.body === undefined ? {} : { body: c.body }) };
 });

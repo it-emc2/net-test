@@ -17,7 +17,7 @@ const PUBLIC_CONFIG_KEYS = [
 
 export async function registerAdminSettings(
   app: FastifyInstance,
-  deps: { businessConfig: BusinessConfig; authSecret: string; secureCookie: boolean },
+  deps: { businessConfig: BusinessConfig; authSecret: string; secureCookie: boolean; publicFlags?: Record<string, unknown> },
 ) {
   const { businessConfig, authSecret, secureCookie } = deps;
   const writeConfig = async (key: string, value: unknown) => {
@@ -44,6 +44,8 @@ export async function registerAdminSettings(
     const result: Record<string, unknown> = {};
     for (const key of PUBLIC_CONFIG_KEYS) result[key] = businessConfig.get(key);
     for (const { key } of CONFIG_SCHEMA) if (key.startsWith("AZ_MIN_")) result[key] = businessConfig.get(key);
+    // v2-only feature switches the web needs (e.g. KASSENANTRAG: true); none set → the legacy answer exactly
+    Object.assign(result, deps.publicFlags ?? {});
     return result;
   });
 

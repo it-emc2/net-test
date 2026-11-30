@@ -28,6 +28,7 @@ import { registerPost } from "./modules/post/index.js";
 import { registerRouting, registerTodaysCustomers } from "./modules/planning/index.js";
 import { registerMagic } from "./modules/catalog/index.js";
 import { registerSigning } from "./modules/signing/index.js";
+import { registerKassenantrag, type KassenantragService } from "./modules/kassenantrag/index.js";
 import { registerCatalog, registerCatalogBulk, registerProductsRead, registerVigorPrices } from "./modules/catalog/index.js";
 import { ahTotalsOfPayload, registerDocuments } from "./modules/documents/index.js";
 import { registerRetired } from "./modules/web/index.js";
@@ -129,14 +130,22 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
     },
   });
   await registerCustomers(app);
-  await registerAdmin(app, { businessConfig, authSecret: cfg.AUTH_SECRET, secureCookie });
+  // the public config tells the web app the feature exists (KASSENANTRAG-PLAN §13); absent = off
+  await registerAdmin(app, { businessConfig, authSecret: cfg.AUTH_SECRET, secureCookie, publicFlags: cfg.KASSENANTRAG ? { KASSENANTRAG: true } : {} });
   await registerBitrixRead(app, bitrix);
   const dealCustomer = await registerDealCustomer(app, bitrix);
   await registerMainContact(app, { deals, forgetDealCustomer: (id) => dealCustomer.forget(id) });
   await registerSends(app, { deals });
   await registerOfferNumbers(app);
   const ensureSentOffer = sentOfferRecorder(unpinnedPricing, app.log);
+  // Kassenantrag vor Ort: routes + both triggers only while KASSENANTRAG = on (off: every route 404, no trigger)
+  const signingRendererInUse = deps.signingRenderer ?? ownSigningRenderer;
+  const kassenantrag: KassenantragService | null = cfg.KASSENANTRAG ? await registerKassenantrag(app, {
+    bx: bitrix, deals, renderData: (p) => signingRendererInUse.renderData(p), pdf: pdfEngine,
+    responsibleId: cfg.KASSENANTRAG_TASK_RESPONSIBLE, companyName: cfg.COMPANY_NAME, externalApiKey: cfg.EXTERNAL_API_KEY, log: app.log,
+  }) : null;
   const signingSvc = await registerSigning(app, {
+    ...(kassenantrag ? { afterCompletion: (sr: any) => kassenantrag.onSigningCompleted(sr) } : {}),
     ensureSentOffer,
     deals, renderer: deps.signingRenderer ?? ownSigningRenderer,
     mailer: new Mailer({

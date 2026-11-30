@@ -605,3 +605,23 @@ Tests: `packages/pricing/test/line-supplier-code.test.ts`, `apps/server/test/lin
 | Old app / today's UI | Ignores the fields and drops them on its next save; the offer is then simply unanswered again, which it accepts |
 
 Tests: `apps/web/test/optional-kein.test.tsx`.
+
+## ADR 036 — Kassenantrag: the app prepares the application to the Pflegekasse, the office sends it (owner, 2026-11-30; phase 1 built 2026-11-30)
+
+Full plan, the owner's decisions round by round and the open points: `docs/rewrite/KASSENANTRAG-PLAN.md` (sections 15 and 16 are final). In short:
+
+| Topic | Decision |
+|---|---|
+| Never to the Kasse | The app sends nothing to a Pflegekasse. It files an **Antragsmappe** (one PDF: letter draft + evidence sheet with a before/after drawing of the entry height) in the deal's timeline and creates a **task for the office** (responsible Bitrix user 248, observers 6 and 2586; due next working day 17:00) that lists what is missing, how the Kasse wants the application, the magicplan link, and subject + mail text to copy. The office does not need OC. |
+| Who | Every Badumbau offer of a Kassenkunde — with or without answers on the card (U-110). Badewannentür and the second insured person later. |
+| When, once per deal | (a) the signature in OC is complete (hook at the end of the signing completion, non-fatal); (b) `GET/POST /api/external/kassenantrag/deal/:dealId` for deals that reach `C38:UC_ON3GS1` another way (paper signature, scan, automation) — called by a Bitrix automation rule the owner sets up; it takes the newest Badumbau offer of a Kassenkunde for the deal and says so in the task. One record per deal (`kassenantraege`, the deal number is the `_id`): the second trigger does nothing. A failed PDF releases the record; a failed comment or task is stored, never thrown. |
+| Stored | Offer, top level: `kassenantrag = { on, hard, helper, existing, entryBeforeCm, consent, files }` — outside Kundendaten, so it reaches no document, price, customer record or customer copy, and is not carried to another offer type. Photos: `kassenantrag_files`. Chip lists (confirmed / proposed): `appconfigs`, key `KASSENANTRAG_CHIPS`. All v2-only. |
+| Reason text | Fixed sentence parts from the answers (no AI call) + the standard § 40 sentence + one sentence that separates the measure from a modernisation. An existing level shower adds a sentence with a marker for the office and an entry in the list of gaps. |
+| Evidence sheet | Goes to the Kasse as it is: unanswered parts are left out, not marked. |
+| Photos | Kept in `kassenantrag_files` only until the Antragsmappe is stored in the deal: after the timeline comment with the PDF succeeded, the Mappe's photos are deleted from the app's database (the PDF holds them; pictures of a customer's home are not kept in two places). A failed comment keeps them. The card then shows „Foto liegt in der Antragsmappe“. |
+| magicplan | The plan shows the bathroom as it is today; phase 1 only links it (deal fields `UF_CRM_1789651509769`, `UF_CRM_1781085449077`). |
+| Switches | `KASSENANTRAG=on` (absent: no route, no trigger, public config unchanged) · `KASSENANTRAG_TASK_RESPONSIBLE` (test app: 2586, so no test task reaches the office). |
+
+**Not verified at build time:** the PDF through the real engine (page breaks, window position), any real Bitrix call, what a Bitrix automation rule actually sends. **Open:** consent wording (Finance/Legal); the automation rule in Bitrix (owner); official Kasse forms (phase 2); a „Büro“ role with a page reading the Kasse stages live from Bitrix (recommended next, SW to agree).
+
+Tests: `packages/domain` (kassenantrag), `apps/server/test/kassenantrag-core|server|signing.test.ts`, `apps/web/test/kassenantrag-rules.test.ts`, `kundendaten-kassenantrag.test.tsx`.

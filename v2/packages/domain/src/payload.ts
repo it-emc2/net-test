@@ -54,7 +54,26 @@ export const WizardPayloadSchema = z.looseObject({
    *  contact, for this Bitrix contact and this typed name — page memory only: read by no document,
    *  no price, not copied into another offer (customer-copy.ts takes Kundendaten only) */
   mainContactKept: z.looseObject({ contactId: LooseScalar.optional(), firstName: LooseScalar.optional(), lastName: LooseScalar.optional() }).optional(),
+  /** v2 only, Kundendaten card „Antrag an die Pflegekasse vorbereiten“ (KASSENANTRAG-PLAN §15, Badumbau
+   *  of a Kassenkunde): read ONLY by the Antragsmappe and the office task (server modules/kassenantrag) —
+   *  by no document, no price, no customer record, not copied into another offer (customer-copy.ts
+   *  takes Kundendaten only). Every answer may be missing. */
+  kassenantrag: z.looseObject({
+    on: z.boolean().optional(),
+    /** „Was fällt schwer?“: the chip TEXTS (confirmed chips and own points alike) */
+    hard: z.array(z.string()).optional(),
+    /** Einstieg heute in cm, as typed ("55", "52,5", "") */
+    entryBeforeCm: LooseScalar.optional(),
+    consent: z.boolean().optional(),
+    /** photos of the bath today (collection kassenantrag_files) */
+    files: z.array(z.looseObject({ id: z.string(), name: z.string().optional() })).optional(),
+    /** „Wer hilft heute beim Waschen?“: "" | niemand | angehoerige | pflegedienst (KASSENANTRAG_HELPERS) */
+    helper: z.string().optional(),
+    /** „Was ist schon vorhanden?“: ebenerdige-dusche | haltegriffe | wannenlift | nichts (KASSENANTRAG_EXISTING) */
+    existing: z.array(z.string()).optional(),
+  }).optional(),
 });
+export type KassenantragAnswers = NonNullable<WizardPayload["kassenantrag"]>;
 
 export type WizardPayload = z.infer<typeof WizardPayloadSchema>;
 
