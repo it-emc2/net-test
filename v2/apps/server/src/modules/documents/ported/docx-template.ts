@@ -1398,6 +1398,11 @@ async function mapData(body = {}, computed = {}) {
       for (const code of codes)
         if (SUPPLIER_QUALITY[code])
           MaterialsLines.push({ MaterialLine: `Qualität und Normen: ${SUPPLIER_QUALITY[code]}`, IsSub: false });
+      // Einbauskizze (owner 2026-11-30): the sentence the app made from the tray and the VIGOUR
+      // configuration, under the Duschabtrennung. Offers without it: nothing changes.
+      const einbau = isBuOffer && cat === "Duschabtrennung" ? String(body?.duschabtrennung?.einbauskizze?.text || "").trim() : "";
+      if (einbau)
+        MaterialsLines.push({ MaterialLine: `Einbau: ${einbau} (Blick aus dem Bad auf die Dusche, Rückwand oben)`, IsSub: false });
     }
   } else {
     MaterialsLines = renderedMaterialRows.map(({ MaterialLine }) => ({

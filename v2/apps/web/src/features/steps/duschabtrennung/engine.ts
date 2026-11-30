@@ -8,7 +8,7 @@ export interface Param { id: string; label: string; values: Value[] }
 export interface Article {
   articleNumber: string; width: number | string | null; height: number | string | null; sizeLabel: string | null; net: number; gros: number; currency?: string;
   displayName?: string; finishText?: string; finish?: Record<string, string | null>; image?: string; product?: string; sourceUrl?: string;
-  stockQuantity?: number | null; stockText?: string | null; einbaumass?: { label?: string }[];
+  stockQuantity?: number | null; stockText?: string | null; einbaumass?: { label?: string; type?: string; min?: number; max?: number }[];
 }
 export interface Part { key: string; label: string; breite: (number | string)[]; hoehe: (number | string)[]; sondermass: string[]; articles: Article[] }
 export interface Leaf { selections: Record<string, string>; finish?: Param[]; components: Part[] }
