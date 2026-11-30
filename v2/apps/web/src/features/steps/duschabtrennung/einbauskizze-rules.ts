@@ -54,6 +54,7 @@ export const AUFBAU: Readonly<Record<string, Type>> = {
   "330_Gleittuere_3tlg._Eck_SWk": { kind: "eck-kurz", door: "gleit" },
   "420_Falt-Pendeltuere_Eck_SWk": { kind: "eck-kurz", door: "falt" },
   // Eckeinstieg: two halves meeting at the free corner, each fixed at its wall
+  "035_Pendeltuere_1tlg._mit_2_Festfeldern_Eckeinstieg": { kind: "eckeinstieg", door: "pendel" }, // two halves „Pendeltür mit Festfeld Eckhälfte links / rechts“
   "315_Gleittuere_2tlg._Eckeinstieg": { kind: "eckeinstieg", door: "gleit" },
   "335_Gleittuere_3tlg._Eckeinstieg": { kind: "eckeinstieg", door: "gleit" },
   "425_Falt-Pendeltuere_Eckeinstieg": { kind: "eckeinstieg", door: "falt" },

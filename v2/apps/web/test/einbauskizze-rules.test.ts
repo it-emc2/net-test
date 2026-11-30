@@ -27,7 +27,7 @@ const ALL = [
 describe("Einbauskizze — what is drawn", () => {
   it("every Aufbau of the catalogue except Badewanne, Viertelkreis and the Eckeinstieg Pendeltür with 2 Festfeldern", () => {
     expect(ALL).toHaveLength(39);
-    expect(ALL.filter((v) => !AUFBAU[v])).toEqual(["035_Pendeltuere_1tlg._mit_2_Festfeldern_Eckeinstieg", "405_Faltpendeltuer_Badewanne", "505_Faltwand_2tlg._Badewanne",
+    expect(ALL.filter((v) => !AUFBAU[v])).toEqual(["405_Faltpendeltuer_Badewanne", "505_Faltwand_2tlg._Badewanne",
       "510_Faltwand_2tlg._mit_Seitenwand_Badewanne", "515_Faltwand_3tlg._Badewanne", "520_Faltwand_3tlg._mit_Seitenwand_Badewanne", "095_Pendeltuere_2tlg._Eck_Rund", "345_Gleittuere_4tlg._Eck_Rund"]);
     expect(Object.keys(AUFBAU).every((k) => ALL.includes(k))).toBe(true);
   });

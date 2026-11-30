@@ -632,7 +632,7 @@ Tests: `packages/domain` (kassenantrag), `apps/server/test/kassenantrag-core|ser
 
 | Point | Decision |
 |---|---|
-| Scope, step 1 | VIGOUR configurator only (U-111). Drawing types: Nische, Ecke mit Seitenwand, Ecke mit verkürzter Seitenwand, Eckeinstieg, U-Kabine, Walk-In / freistehend (607: the Seitenwand is fixed to the wall and meets the sliding door; one side open). No drawing: Badewannenlösung, Viertelkreis, `035_…_Eckeinstieg` (not mapped yet), Badolux, hand-added lines. |
+| Scope, step 1 | VIGOUR configurator only (U-111). Drawing types: Nische, Ecke mit Seitenwand, Ecke mit verkürzter Seitenwand, Eckeinstieg, U-Kabine, Walk-In / freistehend (607: the Seitenwand is fixed to the wall and meets the sliding door; one side open). No drawing: Badewannenlösung, Viertelkreis, Badolux, hand-added lines. |
 | Viewpoint | Always: standing in the bathroom in front of the shower, the back wall on top. Printed with the sentence. |
 | Who answers | Nobody types. The sentence and the drawing come from tray size, articles and Einbaumaß ranges. Where VIGOUR's „Ausführung“ (`C-35238`) or the article fixes the side, one tile is preselected; a real choice remains only for Eckeinstieg (which corner) and where more than one tray position fits (typically Walk-In). One tap confirms. |
 | Blocking | Nothing blocks: a misfit shows a message, a missing confirmation a hint. The rep's workflow is not slowed (owner's rule for new cards). |
