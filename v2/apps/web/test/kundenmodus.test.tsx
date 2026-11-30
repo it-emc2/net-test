@@ -253,7 +253,7 @@ describe("price hints in the steps (on-mode)", () => {
     await screen.findByRole("heading", { name: "Duschwanne" });
     await userEvent.click(screen.getByRole("switch", { name: "Duschwanne" }));
     fireEvent.change(screen.getByLabelText("Breite in cm"), { target: { value: "90" } });
-    fireEvent.change(screen.getByLabelText("Länge in cm"), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText("Tiefe in cm"), { target: { value: "120" } });
     await waitFor(() => expect(screen.getAllByTestId("tray-card").length).toBeGreaterThan(0));
     await userEvent.click(screen.getAllByTestId("tray-card")[0]!.querySelector("input")!);
     const prices = () => document.querySelectorAll('[data-testid="tray-card"] [data-part="price"]').length;

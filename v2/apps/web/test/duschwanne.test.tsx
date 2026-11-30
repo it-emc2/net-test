@@ -42,7 +42,7 @@ async function play(steps: unknown[][]) {
     else if (kind === "task") useOfferStore.getState().patchAll(arbeitenChanges(o, toggleTask(o.duschwanne, String(a), !(o.duschwanne.workTasks ?? []).includes(a))));
     else if (kind === "on" || kind === "off") await user.click(screen.getByRole("switch", { name: "Duschwanne" }));
     else if (kind === "tier") await user.click(within(screen.getByRole("group", { name: "Produktlinie wählen" })).getByRole("button", { name: a === "standard" ? /^Badolux/ : /^Hassmann/ }));
-    else if (kind === "dims") { fireEvent.change(screen.getByLabelText("Breite in cm"), { target: { value: a } }); fireEvent.change(screen.getByLabelText("Länge in cm"), { target: { value: b } }); }
+    else if (kind === "dims") { fireEvent.change(screen.getByLabelText("Breite in cm"), { target: { value: a } }); fireEvent.change(screen.getByLabelText("Tiefe in cm"), { target: { value: b } }); }
     else if (kind === "pick") await user.click(screen.getAllByTestId("tray-card").filter((c) => c.dataset.pinned !== "true")[Number(a) - 1]!.querySelector("input")!);
     else if (kind === "color") await user.click(screen.getByRole("group", { name: "Farbe der Duschwanne Slate" }).querySelector(`input[value="${a}"]`)!);
     else if (kind === "acc") await user.click(screen.getByTestId(`acc-${a}`).querySelector("input")!);
@@ -84,7 +84,7 @@ describe("Duschwanne stores and shows what today's UI does", () => {
     expect(within(screen.getByRole("group", { name: "Produktlinie wählen" })).getAllByRole("button").map((b) => b.textContent)).toEqual(v.tierButtons.map(withoutClaims)); // as the recording has it: the name, then the line below
     expect(screen.getByTestId("tier-line").textContent).toBe(v.tierLine);
     expect((screen.getByRole("switch", { name: "Hinweis zu möglichen Zusatzkosten einblenden" }) as HTMLInputElement).checked).toBe(v.hint);
-    expect([(screen.getByLabelText("Breite in cm") as HTMLInputElement).value, (screen.getByLabelText("Länge in cm") as HTMLInputElement).value]).toEqual(v.dims);
+    expect([(screen.getByLabelText("Breite in cm") as HTMLInputElement).value, (screen.getByLabelText("Tiefe in cm") as HTMLInputElement).value]).toEqual(v.dims);
 
     // the same trays in the same order, with the same texts, the same one picked
     expect(screen.queryAllByTestId("tray-heading").map((h) => h.textContent!.toUpperCase())).toEqual(v.headings.map((h) => h.toUpperCase()));

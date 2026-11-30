@@ -159,6 +159,14 @@ export function trayImage(p: Tray | undefined, pid: unknown, line: Line, color =
   const badolux = p?.source != null ? String(p.source).toLowerCase() === "badolux" : line === "standard";
   return badolux && /^DW/i.test(id) ? RIVIERA_IMAGE : null;
 }
+// ---- the two series, shown before any size is typed (owner 2026-11-30) ----
+// Each line has ONE picture and ONE height for all its trays (catalogue: every Slate tray 3 cm,
+// every Badolux Riviera tray 2,6 cm), so both can be shown to the customer at once.
+export const SERIES_PICTURES: readonly { line: Line; src: string; name: string; heightCm: number }[] = [
+  { line: "standard", src: RIVIERA_IMAGE, name: "Badolux · Riviera", heightCm: 2.6 },
+  { line: "premium", src: "/assets/slate-color-weiss.jpg", name: "Hassmann · Slate", heightCm: 3 },
+];
+export const seriesHeight = (cm: number): string => `Höhe ${String(cm).replace(".", ",")} cm`;
 /** width and length for the outline: the tray's numbers, else the stored size label ("120 x 90 x 3 cm") */
 export function trayFootprint(p: Tray | undefined, label?: unknown): { w: number; l: number } | null {
   const w = Number(p?.widthCm), l = Number(p?.lengthCm);
