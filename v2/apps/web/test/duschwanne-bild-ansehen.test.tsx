@@ -22,7 +22,7 @@ async function open(results: unknown[]) {
   const user = userEvent.setup();
   await user.click(screen.getByRole("switch", { name: "Duschwanne" }));
   fireEvent.change(screen.getByLabelText("Breite in cm"), { target: { value: "90" } });
-  fireEvent.change(screen.getByLabelText("Länge in cm"), { target: { value: "120" } });
+  fireEvent.change(screen.getByLabelText("Tiefe in cm"), { target: { value: "120" } });
   await waitFor(() => expect(screen.getAllByTestId("tray-card").length).toBeGreaterThan(0));
   return user;
 }

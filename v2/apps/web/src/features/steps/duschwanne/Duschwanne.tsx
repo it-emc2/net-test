@@ -12,6 +12,7 @@ import { Button, Card, CardTitle, Field, Input, Lightbox, Switch, cn, IMG } from
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore } from "../../offer/index.js";
 import { arbeitenChanges } from "../arbeiten/rules.js";
+import { SeriesPictures } from "./SeriesPictures.js";
 import {
   ACCESSORIES, COLORS, LINE_DEFAULTED, LINE_TEXT, accessoryText, changeSize, cheaper, chooseLine, colorImage, customItem, isSlate, lineOf, pickTray, priceText, searches,
   stepQty, stockText, summary, switchTray, toggleAccessory, trayExtras, trayFootprint, trayImage, trayOn, trayTitle, type Line, type Tray,
@@ -154,9 +155,10 @@ function Search({ line }: { line: Line }) {
 
   return (
     <>
+      <SeriesPictures line={line} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Breite in cm" id="dw-width" type="number" inputMode="numeric" min={20} step={1} placeholder="z. B. 90" value={w} onChange={(e) => setSize(e.target.value, l)} />
-        <Field label="Länge in cm" id="dw-length" type="number" inputMode="numeric" min={2} step={1} placeholder="z. B. 120" value={l} onChange={(e) => setSize(w, e.target.value)} />
+        <Field label="Tiefe in cm" id="dw-length" type="number" inputMode="numeric" min={2} step={1} placeholder="z. B. 120" value={l} onChange={(e) => setSize(w, e.target.value)} />
       </div>
       {!typed ? null : loading ? <p className="m-0 text-muted-foreground">Suche…</p> : (
         <div className="grid gap-2" data-testid="tray-results">
