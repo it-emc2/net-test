@@ -49,7 +49,7 @@ const FILE_BODY: Record<string, [string, string]> = { "Grundriss.pdf": ["applica
 const fileOf = (name: string) => new File([FILE_BODY[name]![1]], name, { type: FILE_BODY[name]![0] });
 const text64 = (b64: unknown) => { try { return new TextDecoder().decode(Uint8Array.from(atob(String(b64 || "")), (c) => c.charCodeAt(0))).slice(0, 40); } catch { return ""; } };
 const unicon = (s: string) => s.replace(/^✅ /, "");
-const clock = (s: string) => s.replace(/am \d\d\.\d\d\.\d{4} um \d\d:\d\d Uhr/, "am <date> um <time> Uhr");
+const clock = (s: string) => s.replace(/am \d{1,2}\.\d{1,2}\.\d{4} um \d{1,2}:\d\d Uhr/, "am <date> um <time> Uhr");
 
 // ---- the fake server ----
 let seen: Obj[] = [], answers: Record<string, [number, Obj][]> = {}, before: Obj = {}, mode = "test", total = 10, selfPay = 0, sends: Obj[] = [], signings: Obj[] = [], opened: [string, string][] = [], blockWindows = false;
