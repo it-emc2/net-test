@@ -57,7 +57,7 @@ const ours = (text: string): string => text
   .replace("Please enter a recipient email.", TEXT.noRecipient)
   .replace(/^(Senden fehlgeschlagen: .+ konnte nicht erzeugt werden: )\S+ \(\d+\): \{"error":"([^"]*)"\}$/, "$1$2");
 const unicon = (s: string) => s.replace(/^✅ /, "");
-const clock = (s: string) => s.replace(/am \d\d\.\d\d\.\d{4} um \d\d:\d\d Uhr/, "am <date> um <time> Uhr");
+const clock = (s: string) => s.replace(/am \d{1,2}\.\d{1,2}\.\d{4} um \d{1,2}:\d\d Uhr/, "am <date> um <time> Uhr");
 
 // ---- the fake server ----
 let seen: Obj[] = [], answers: Record<string, [number, Obj][]> = {}, before: Obj = {};

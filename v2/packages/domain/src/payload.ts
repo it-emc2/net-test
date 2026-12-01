@@ -55,6 +55,15 @@ export const WizardPayloadSchema = z.looseObject({
       confirmed: z.boolean().optional(),
       text: z.string().optional(),
       fp: z.string().optional(),
+      /** v2 only (owner 2026-12-01): the plain data the drawing is made from (einbauskizze.ts EinbauSheetData:
+       *  type, Aufbau label, tray, parts with name and size) — the server draws the sheet for the Handwerker
+       *  from it without the VIGOUR catalogue. Records stored before it have none: no sheet for them. */
+      sheet: z.looseObject({
+        type: z.looseObject({ kind: z.string(), door: z.string(), corner: z.boolean().optional(), sideWall: z.boolean().optional() }).optional(),
+        label: z.string().optional(),
+        tray: z.looseObject({ a: z.number(), b: z.number() }).optional(),
+        parts: z.array(z.looseObject({ key: z.string(), name: z.string(), size: z.string(), mm: z.union([z.number(), z.null()]) })).optional(),
+      }).optional(),
     }).optional(),
   }).optional(),
   optional: Section.optional(),
