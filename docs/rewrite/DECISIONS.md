@@ -636,10 +636,25 @@ Tests: `packages/domain` (kassenantrag), `apps/server/test/kassenantrag-core|ser
 | Viewpoint | Always: standing in the bathroom in front of the shower, the back wall on top. Printed with the sentence. |
 | Who answers | Nobody types. The sentence and the drawing come from tray size, articles and Einbaumaß ranges. Where VIGOUR's „Ausführung“ (`C-35238`) or the article fixes the side, one tile is preselected; a real choice remains only for Eckeinstieg (which corner) and where more than one tray position fits (typically Walk-In). One tap confirms. |
 | Blocking | Nothing blocks: a misfit shows a message, a missing confirmation a hint. The rep's workflow is not slowed (owner's rule for new cards). |
-| Assumption in one constant | `SUPPLIER_SIDE_SEEN_FROM_OUTSIDE` in `einbauskizze-rules.ts`: the supplier's „links / rechts“ is seen from outside, in front of the entry. **Not confirmed** — TR to confirm; flipping the constant mirrors every drawing. |
+| Assumption in one constant | `SUPPLIER_SIDE_SEEN_FROM_OUTSIDE` in `packages/domain/src/einbauskizze.ts`: the supplier's „links / rechts“ is seen from outside, in front of the entry. **Not confirmed** — TR to confirm; flipping the constant mirrors every drawing. |
 | Stored | `duschabtrennung.einbauskizze = { v, kind, aufbau, side, trayLongOn, confirmed, text, fp }`; `fp` (articles + tray size) changing clears choice and confirmation. Only the first complete VIGOUR enclosure of an offer gets one. |
 | Offer document | One line under Duschabtrennung: „Einbau: <text> (Blick aus dem Bad auf die Dusche, Rückwand oben)“. Offers without the field are unchanged (test). |
 
 **Not built:** the drawing in the offer PDF (needs SVG → PNG on the server and a new image tag in the Word template) and an own one-page sheet for the Handwerker (simpler: HTML → PDF as for the Antragsmappe). **Not verified at build time:** the offer PDF through the real engine; every drawing type on screen (seen: Eckeinstieg with a 100 × 90 tray); iPad. **Open:** the supplier's viewpoint (TR); wall and open side of the Walk-In variants; whether „Glasmitte“ sizes of floor mounting need a tolerance; how the sheet reaches the Handwerker in FortyTools; whether the field should leave the price fingerprint.
 
 Tests: `apps/web/test/einbauskizze-rules.test.ts`, `einbauskizze.test.tsx`, `apps/server/test/einbauskizze-docs.test.ts`.
+
+**Step 2 (2026-12-01, U-112): the sheet for the Handwerker.** One A4 page „Einbauskizze Dusche“: the sentence, the same drawing in black on white, a table of the facts, whether the rep confirmed it. Deal number, offer number and date only — no customer name.
+
+| Point | Decision |
+|---|---|
+| One drawing for screen and paper | The pure drawing moved to `packages/domain/src/einbauskizze.ts`; the web card and the server sheet render the same shape list. The rules that need the catalogue stay in the web feature. |
+| Server draws from the stored draft only | `einbauskizze.sheet = { type, label, tray, parts }` is stored with the record (`v` stays 1). No catalogue on the server, no markup from the browser. Records without `sheet` get it with the next change in the card or with the PDF button; until then the route answers 404 `EINBAUSKIZZE_NONE`. |
+| Routes (signed-in only) | `GET /api/deals/:dealId/einbauskizze.pdf?variant=` (HTML → PDF through the existing engine, no new dependency) and `…/einbauskizze.html` (the same page, to check without the PDF engine). 502 `EINBAUSKIZZE_PDF_FAILED` when the engine fails. |
+| Button | „Einbauskizze als PDF“ in the card; saves the draft first, as „In der bisherigen Ansicht öffnen“ does. |
+| Not filed anywhere yet | The sheet goes neither to the customer nor into the Bitrix deal. Filing it with the offer documents needs an optional job in `bitrixJobs` (`steps/versand/send-rules.ts`) and a POST route that draws from the sent offer — the owner decides. |
+| `035` corner entry, swing door with fixed panels | Each half: fixed glass from the wall, a swing leaf towards the entry corner. Half/half and the hinge at the fixed panel are schematic assumptions. |
+
+**Not verified at build time:** the PDF through the real engine (one page?), only the HTML page was seen (Walk-In Gleittür, tray 100 × 90). **Open:** hide the button in Kundenmodus?; the sheet for stored offers (today: drafts only); red for Anschlag / Einstieg on paper (now black, by label only).
+
+Tests: `packages/domain/test/einbauskizze.test.ts`, `apps/server/test/einbauskizze-sheet.test.ts`, the web tests of step 1.

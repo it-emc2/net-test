@@ -15,19 +15,21 @@
 import type { Article, Model, State } from "./engine.js";
 import { resolved } from "./wizard.js";
 import { parseDim, trayFootprint } from "../duschwanne/rules.js";
+import {
+  EINBAU_DOOR1, EINBAU_DOOR2, EINBAU_LEFT_HALF, EINBAU_VIEWPOINT, EINBAU_WALL1, EINBAU_WALL2, SUPPLIER_SIDE_SEEN_FROM_OUTSIDE as EINBAU_SEEN_FROM_OUTSIDE,
+  einbauDims, einbauFrontHalf, einbauOtherSide, einbauTrayText,
+  type EinbauChoice, type EinbauDoor, type EinbauKind, type EinbauLongOn, type EinbauPart, type EinbauSheetData, type EinbauSide, type EinbauTray, type EinbauType,
+} from "@oc/domain";
 
-/** ASSUMPTION, NOT confirmed by the owner (2026-11-30): VIGOUR's „links“/„rechts“ (C-35238, article
- *  names such as „Gleittür Eckhälfte V2 links“) is meant as seen from OUTSIDE, standing in the bathroom in
- *  front of the entry — the drawing's own viewpoint. If VIGOUR means it from inside the shower, set this
- *  to false: every side taken from the configuration and the two Eckeinstieg halves flip, nothing else. */
-export const SUPPLIER_SIDE_SEEN_FROM_OUTSIDE = true;
-
-export type Kind = "nische" | "eck" | "eck-kurz" | "eckeinstieg" | "u" | "walkin";
-export type Door = "pendel" | "gleit" | "falt" | "fest";
-export type Side = "links" | "rechts";
+// The types, the part keys, the side helpers and the drawing are shared with the server's sheet for
+// the Handwerker (@oc/domain einbauskizze.ts); the catalogue rules stay here.
+export { SUPPLIER_SIDE_SEEN_FROM_OUTSIDE } from "@oc/domain";
+export type Kind = EinbauKind;
+export type Door = EinbauDoor;
+export type Side = EinbauSide;
 /** where the tray's long side lies: on the back wall, or across (on the side) */
-export type LongOn = "rueckwand" | "seite";
-export interface Type { kind: Kind; door: Door; /** U-Kabine with corner entry (two halves + one side wall) */ corner?: boolean; /** Walk-In with a glass side wall */ sideWall?: boolean }
+export type LongOn = EinbauLongOn;
+export type Type = EinbauType;
 
 /** 4_AufbauDuschabtrennung → drawing. Multi-part doors share their family's symbol. */
 export const AUFBAU: Readonly<Record<string, Type>> = {
@@ -71,17 +73,13 @@ export const AUFBAU: Readonly<Record<string, Type>> = {
   "615_feststehende_Seitenwand 8mm": { kind: "walkin", door: "fest" },
 };
 
-export const DOOR1 = "Auswahl_Tuer1", DOOR2 = "Auswahl_Tuer2", WALL1 = "CB-35261", WALL2 = "auswahlSeitenwand2";
-/** the key of the LEFT half (as seen from the bathroom) of a two-half door: VIGOUR's „links“ half is Tür 1 */
-export const LEFT_HALF = SUPPLIER_SIDE_SEEN_FROM_OUTSIDE ? DOOR1 : DOOR2;
-export const other = (s: Side): Side => (s === "links" ? "rechts" : "links");
-/** the half on the front: it reaches from the far wall to the entry corner — the left half when the entry is on the right */
-export const frontHalf = (entry: Side | null): string => (entry === "rechts" ? LEFT_HALF : LEFT_HALF === DOOR1 ? DOOR2 : DOOR1);
+export const DOOR1 = EINBAU_DOOR1, DOOR2 = EINBAU_DOOR2, WALL1 = EINBAU_WALL1, WALL2 = EINBAU_WALL2, LEFT_HALF = EINBAU_LEFT_HALF;
+export const other = einbauOtherSide, frontHalf = einbauFrontHalf;
 
 export interface Range { min: number; max: number; type: string }
-export interface PartInfo { key: string; name: string; size: string; mm: number | null; range: Range | null }
-export interface Tray { a: number; b: number } // cm, a ≥ b
-export interface Input { aufbau: string; label: string; type: Type; side: Side | null; parts: PartInfo[]; tray: Tray; fp: string }
+export interface PartInfo extends EinbauPart { range: Range | null }
+export type Tray = EinbauTray; // cm, a ≥ b
+export interface Input extends EinbauSheetData { aufbau: string; side: Side | null; parts: PartInfo[]; fp: string }
 
 // ---- reading the offer and the configuration ----
 /** the tray in the bathroom (cm, long side first): the picked tray's size, else the typed one */
@@ -91,7 +89,7 @@ export function trayOf(dw: Record<string, unknown> | undefined): Tray | null {
 }
 export const trayKey = (t: Tray | null): string => (t ? `${t.a}x${t.b}` : "");
 const sideIn = (s: string): Side | null => (/(^|[^a-z])(links|li\.)/i.test(s) ? "links" : /(^|[^a-z])(rechts|re\.)/i.test(s) ? "rechts" : null);
-const seen = (s: Side | null): Side | null => (s && !SUPPLIER_SIDE_SEEN_FROM_OUTSIDE ? other(s) : s);
+const seen = (s: Side | null): Side | null => (s && !EINBAU_SEEN_FROM_OUTSIDE ? other(s) : s);
 /** the Einbaumaß of an article: the span of its ranges (mm); the label's numbers when min/max are missing */
 export function rangeOf(a: Article | undefined): Range | null {
   let r: Range | null = null;
@@ -131,9 +129,9 @@ export function inputOf(model: Model, state: State, dw: Record<string, unknown> 
 }
 
 // ---- the lie of the tray ----
-export interface Choice { side: Side | null; longOn: LongOn | null }
+export type Choice = EinbauChoice;
 /** the tray's sides for a lie: W along the back wall (and the front), D the depth */
-export const dims = (t: Tray, longOn: LongOn | null) => (longOn === "seite" ? { W: t.b, D: t.a } : { W: t.a, D: t.b });
+export const dims = einbauDims;
 /** which part sits along W (front) and which along D (side) — for Eckeinstieg / U with corner entry it follows the side */
 export function needs(type: Type, side: Side | null): { key: string; along: "W" | "D" }[] {
   const halves = (entry: Side | null) => { const f = frontHalf(entry); return [{ key: f, along: "W" as const }, { key: f === DOOR1 ? DOOR2 : DOOR1, along: "D" as const }]; };
@@ -173,10 +171,7 @@ export function problemOf(input: Input): string | null {
 
 // ---- the sentence ----
 const up = (s: Side) => s.toUpperCase();
-export function trayText(t: Tray, longOn: LongOn | null): string {
-  if (!longOn || t.a === t.b) return "";
-  return longOn === "rueckwand" ? `Lange Seite (${cm(t.a * 10)} cm) an der Rückwand` : `Kurze Seite (${cm(t.b * 10)} cm) an der Rückwand`;
-}
+export const trayText = einbauTrayText;
 function doorText(door: Door, s: Side | null): string {
   if (door === "gleit" && s) return `Einstieg ${up(s)} · Tür schiebt nach ${other(s)} · festes Glas ${other(s)}`;
   const word = door === "falt" ? "Falttür" : "Tür";
@@ -204,7 +199,14 @@ export function textOf(input: Input, c: Choice): string | null {
 }
 
 // ---- what is stored ----
-export interface Stored { v: 1; kind: Kind; aufbau: string; side: Side | null; trayLongOn: LongOn | null; confirmed: boolean; text?: string; fp: string }
+/** `sheet`: the plain data of the drawing (added 2026-12-01, same `v`) — the server draws the Handwerker's
+ *  sheet from it (@oc/domain einbauSheetOf); records stored before have none and get no sheet */
+export interface Stored { v: 1; kind: Kind; aufbau: string; side: Side | null; trayLongOn: LongOn | null; confirmed: boolean; text?: string; fp: string; sheet?: EinbauSheetData }
+/** the drawing data of an input, as stored (no Einbaumaß ranges: the sheet does not check fits) */
+export const sheetOf = (input: Input): EinbauSheetData => ({
+  type: { ...input.type }, label: input.label, tray: { ...input.tray },
+  parts: input.parts.map(({ key, name, size, mm }) => ({ key, name, size, mm })),
+});
 export interface View { input: Input; choices: Choice[]; sides: (Side | null)[]; longOns: (LongOn | null)[]; choice: Choice; problem: string | null; text: string | null; confirmed: boolean }
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 /** the page's state: the stored picks while the inputs are the same, else what the configuration forces */
@@ -225,7 +227,7 @@ export function recordOf(view: View, change: { side?: Side | null; longOn?: Long
     ? viewOf(view.input, { fp: view.input.fp, side: "side" in change ? change.side! : view.choice.side, trayLongOn: "longOn" in change ? change.longOn! : "side" in change ? null : view.choice.longOn })
     : view;
   const confirmed = !!v.text && (change.confirmed ?? (v === view ? view.confirmed : false));
-  return { v: 1, kind: v.input.type.kind, aufbau: v.input.aufbau, side: v.choice.side, trayLongOn: v.choice.longOn, confirmed, ...(v.text ? { text: v.text } : {}), fp: v.input.fp };
+  return { v: 1, kind: v.input.type.kind, aufbau: v.input.aufbau, side: v.choice.side, trayLongOn: v.choice.longOn, confirmed, ...(v.text ? { text: v.text } : {}), fp: v.input.fp, sheet: sheetOf(v.input) };
 }
 /** the line on the offer document (src/routes/docx-template.js prints exactly this) */
-export const documentLine = (text: string): string => `Einbau: ${text} (Blick aus dem Bad auf die Dusche, Rückwand oben)`;
+export const documentLine = (text: string): string => `Einbau: ${text} (${EINBAU_VIEWPOINT})`;

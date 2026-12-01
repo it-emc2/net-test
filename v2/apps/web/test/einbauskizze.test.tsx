@@ -3,7 +3,7 @@
 // the button confirms it; a new tray size takes sentence and confirmation away. The rules: einbauskizze-rules.test.ts.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
 import { BASE, fakeServer, renderApp } from "./helpers.js";
 import { ECKEINSTIEG, vigour, art } from "./einbauskizze-model.js";
@@ -12,16 +12,18 @@ type Payload = Record<string, any>;
 const offer = () => useOfferStore.getState().offer as Payload;
 const skizze = () => offer().duschabtrennung?.einbauskizze;
 
-function open(setup: ReturnType<typeof vigour>, duschwanne: Payload) {
+function open(setup: ReturnType<typeof vigour>, duschwanne: Payload, more: Record<string, { status?: number; body: unknown }> = {}) {
   const payload = {
     activeOffer: "bu", Kundendaten: { firstName: "Test", lastName: "Kunde" }, duschwanne,
     duschabtrennung: { configEnabled: true, configurator: { state: [{ ...setup.state, __supplier: "vigour" }], lines: [{ label: "Tür", articleNumber: "X", net: 100, qty: 1 }] }, quickAdd: [{ kind: "config", label: "Tür", qty: 1, price: 100, productId: "X" }] },
   };
   const server = fakeServer({ ...BASE, "GET /api/da-config/model/vigour": { body: setup.model }, "POST /api/bitrix/log-action": { body: { ok: true } },
-    "GET /api/deals/*/draft": { body: { dealId: "4711", revision: 3, offerType: "bu", payload, updatedAt: "2026-11-30T10:00:00.000Z", updatedBy: "ap@example.test" } } });
+    "GET /api/deals/*/draft": { body: { dealId: "4711", revision: 3, offerType: "bu", payload, updatedAt: "2026-11-30T10:00:00.000Z", updatedBy: "ap@example.test" } }, ...more });
   renderApp("/deal/4711/bu/DuschabtrennungNeu");
   return server;
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("Einbauskizze on the step Duschabtrennung", () => {
   it("Eckeinstieg: the rep picks the wall, confirms; a new tray size takes the sentence away", async () => {
@@ -68,6 +70,28 @@ describe("Einbauskizze on the step Duschabtrennung", () => {
     expect(card.querySelector('[data-part="answer"]')!.textContent).toBe("Anschlag LINKS · Griff rechts · Tür öffnet nach außen · Kurze Seite (90 cm) an der Rückwand");
     await new Promise((r) => setTimeout(r, 200));
     expect(skizze()).toBeUndefined(); // shown, not stored: opening writes nothing
+  });
+
+  it("„Einbauskizze als PDF“: stores the sentence with the drawing data, saves the draft, then fetches the sheet of the saved draft", async () => {
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:test/1");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const handed: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { handed.push(this.download); });
+    const s = vigour("053_Pendeltuere_1tlg._Nische", "Pendeltür 1-teilig", [{ key: "Auswahl_Tuer1", a: art("V2PN90L", 900, "Pendeltür 1-tlg. f.Ni. V2 li. 900x1950", ["Verstellbereich", 877, 905]) }], "LINKS", "010_Nischenloesung");
+    const server = open(s, { tray_w_cm: "90", tray_l_cm: "120" }, {
+      "PUT /api/deals/4711/draft": { body: { dealId: "4711", revision: 4, changed: true } },
+      "GET /api/deals/4711/einbauskizze.pdf": { body: {} },
+    });
+    const card = await screen.findByTestId("da-einbauskizze");
+    const button = within(card).getByRole("button", { name: "Einbauskizze als PDF" });
+    expect(skizze()).toBeUndefined();
+    await userEvent.setup().click(button);
+    await waitFor(() => expect(handed).toEqual(["Einbauskizze.pdf"]));
+    expect(skizze()).toMatchObject({ text: "Anschlag LINKS · Griff rechts · Tür öffnet nach außen · Kurze Seite (90 cm) an der Rückwand",
+      sheet: { type: { kind: "nische", door: "pendel" }, label: "Pendeltür 1-teilig", tray: { a: 120, b: 90 }, parts: [{ key: "Auswahl_Tuer1", name: "Tür", size: "90 cm", mm: 900 }] } });
+    const order = server.calls.map((c) => c.key).filter((k) => k.includes("/api/deals/4711/") && !k.startsWith("GET /api/deals/4711/draft"));
+    expect(order).toEqual(["PUT /api/deals/4711/draft", "GET /api/deals/4711/einbauskizze.pdf"]);
+    expect((server.calls.find((c) => c.key === "PUT /api/deals/4711/draft")!.body as Payload).payload.duschabtrennung.einbauskizze.sheet).toBeTruthy();
   });
 
   it("no tray size: no card", async () => {

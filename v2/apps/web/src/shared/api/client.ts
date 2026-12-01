@@ -60,10 +60,17 @@ export function filenameOf(disposition: string | null): string {
 }
 /** POST the offer to a document route and get the file back. The document routes are today's
  *  (not in the contract: they answer with a file, and a failure in their own words). */
-export async function postForFile(path: string, body: unknown, opts: { accept?: string; signal?: AbortSignal } = {}): Promise<ServerFile> {
+export function postForFile(path: string, body: unknown, opts: { accept?: string; signal?: AbortSignal } = {}): Promise<ServerFile> {
+  return fileFrom(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: opts.accept ?? "*/*" }, body: JSON.stringify(body), ...(opts.signal ? { signal: opts.signal } : {}) });
+}
+/** GET a document the server makes from what it has stored (e.g. the Einbauskizze sheet of a saved draft) */
+export function getForFile(path: string, opts: { accept?: string; signal?: AbortSignal } = {}): Promise<ServerFile> {
+  return fileFrom(path, { method: "GET", credentials: "include", headers: { Accept: opts.accept ?? "*/*" }, ...(opts.signal ? { signal: opts.signal } : {}) });
+}
+async function fileFrom(path: string, init: RequestInit): Promise<ServerFile> {
   let res: Response;
   try {
-    res = await fetch(path, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: opts.accept ?? "*/*" }, body: JSON.stringify(body), ...(opts.signal ? { signal: opts.signal } : {}) });
+    res = await fetch(path, init);
   } catch (err) {
     if ((err as Error)?.name === "AbortError") throw err;
     throw new ApiFailure("Keine Verbindung zum Server.", 0, "OFFLINE");

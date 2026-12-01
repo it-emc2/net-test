@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUFBAU, SUPPLIER_SIDE_SEEN_FROM_OUTSIDE, choicesOf, documentLine, inputOf, recordOf, trayOf, viewOf, type Input,
 } from "../src/features/steps/duschabtrennung/einbauskizze-rules.js";
-import { drawingOf } from "../src/features/steps/duschabtrennung/einbauskizze-draw.js";
+import { einbauDrawing as drawingOf, einbauSheetOf } from "@oc/domain";
 import { ECKEINSTIEG, art, vigour } from "./einbauskizze-model.js";
 
 const tray = (w: number, l: number) => ({ tray_w_cm: String(w), tray_l_cm: String(l) });
@@ -150,7 +150,10 @@ describe("Einbauskizze — what is stored", () => {
   const i = input(ECKEINSTIEG(), tray(100, 90));
   it("picks and confirmation stay while tray and articles are the same", () => {
     const picked = recordOf(viewOf(i), { side: "links" });
-    expect(picked).toEqual({ v: 1, kind: "eckeinstieg", aufbau: "315_Gleittuere_2tlg._Eckeinstieg", side: "links", trayLongOn: "rueckwand", confirmed: false, text: expect.any(String), fp: "V2GE100L+V2GE90R|100x90" });
+    expect(picked).toEqual({ v: 1, kind: "eckeinstieg", aufbau: "315_Gleittuere_2tlg._Eckeinstieg", side: "links", trayLongOn: "rueckwand", confirmed: false, text: expect.any(String), fp: "V2GE100L+V2GE90R|100x90",
+      // the drawing data for the server's sheet: no catalogue needed, no Einbaumaß ranges
+      sheet: { type: { kind: "eckeinstieg", door: "gleit" }, label: "Gleittür 2-teilig", tray: { a: 100, b: 90 },
+        parts: [{ key: "Auswahl_Tuer1", name: "linke Türhälfte", size: "100 cm", mm: 1000 }, { key: "Auswahl_Tuer2", name: "rechte Türhälfte", size: "90 cm", mm: 900 }] } });
     const confirmed = recordOf(viewOf(i, picked), { confirmed: true });
     expect(confirmed.confirmed).toBe(true);
     expect(recordOf(viewOf(i, confirmed))).toEqual(confirmed); // stable: storing it again changes nothing
@@ -161,6 +164,15 @@ describe("Einbauskizze — what is stored", () => {
     const v = viewOf(other, confirmed);
     expect(v.confirmed).toBe(false);
     expect(v.choice.side).toBeNull();
+  });
+  it("the sheet for the Handwerker: the stored record alone gives the very drawing of the card", () => {
+    const stored = recordOf(viewOf(i, recordOf(viewOf(i), { side: "links" })), { confirmed: true });
+    const back = einbauSheetOf(JSON.parse(JSON.stringify(stored))); // as it comes back from the saved draft
+    expect(back).toMatchObject({ text: stored.text, confirmed: true, choice: { side: "links", longOn: "rueckwand" } });
+    expect(drawingOf(back!.input, back!.choice)).toEqual(drawingOf(i, { side: "links", longOn: "rueckwand" }));
+    // a record stored before the drawing data existed: no sheet
+    const { sheet: _sheet, ...old } = stored;
+    expect(einbauSheetOf(old)).toBeNull();
   });
   it("no confirmation without a sentence", () => {
     expect(recordOf(viewOf(i), { confirmed: true }).confirmed).toBe(false);
