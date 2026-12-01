@@ -16,6 +16,7 @@ const PRODUCTS = {
 };
 const TRAGD9060 = { productId: "TRAGD9060", name: "Ablaufgarnitur", price: 17.46 };
 let withSuccessor = false;
+let vigor = new Map(); // what the "vigor" DB answers for the successor
 const ProductModel = {
   find: (q) => {
     const list = withSuccessor ? { ...PRODUCTS, TRAGD9060 } : PRODUCTS;
@@ -27,7 +28,7 @@ const ProductModel = {
 const noDoc = { findOne: () => ({ select: () => ({ lean: async () => null }), lean: async () => null }) };
 const { computePrices } = pricingCore(ProductModel, {
   cfg: { get: (_k, def) => def },
-  fetchVigourNetPrices: async () => new Map(),
+  fetchVigourNetPrices: async (ids) => new Map([...vigor].filter(([id]) => ids.includes(id))),
   OfferModel: noDoc,
   DraftModel: noDoc,
 });
@@ -41,7 +42,7 @@ const lines = async (duschwanne) =>
   })).materials.lines;
 const ids = async (duschwanne) => (await lines(duschwanne)).map((l) => l.productId);
 
-afterEach(() => { withSuccessor = false; });
+afterEach(() => { withSuccessor = false; vigor = new Map(); });
 
 test("Premium without a TRAGD9060 record: AGD9060 + KM02, as before", async () => {
   expect(await ids({})).toEqual(["AGD9060", "KM02"]);
@@ -63,4 +64,18 @@ test("Standard with a TRAGD9060 record: still the Siphon Bridge 90", async () =>
 
 test("Standard: Siphon Bridge 90 + KM02, no AGB001 / AC004 (also not via the retired extra row)", async () => {
   expect(await ids({ budgetMode: "1", drainBadolux: "on" })).toEqual(["PR95DW001", "KM02"]);
+});
+
+// Owner 2026-12-01: TRAGD9060 is maintained in the "vigor" DB (GC price) — no record in the
+// product list is needed; the name is the replaced article's.
+test("Premium, TRAGD9060 only in the vigor DB: TRAGD9060 at vigor's price, name of AGD9060", async () => {
+  vigor = new Map([["TRAGD9060", 17.46]]);
+  expect(await ids({})).toEqual(["TRAGD9060", "KM02"]);
+  expect((await lines({}))[0]).toMatchObject({ productId: "TRAGD9060", name: "Ablaufgarnitur", unitPrice: 17.46, lineTotal: 17.46 });
+});
+
+test("Premium, vigor's price wins over the product list's", async () => {
+  withSuccessor = true;
+  vigor = new Map([["TRAGD9060", 18.1]]);
+  expect((await lines({}))[0]).toMatchObject({ productId: "TRAGD9060", unitPrice: 18.1 });
 });
