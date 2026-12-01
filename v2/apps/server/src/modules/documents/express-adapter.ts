@@ -59,3 +59,18 @@ export function runLegacy(chain: LegacyHandler | LegacyHandler[], req: FastifyRe
     step(0)();
   });
 }
+
+/** Runs a legacy handler chain in-process (no HTTP request) with `body` as the request body:
+ *  the same chain the route runs, for server-side callers (e.g. the signed offer's cart). */
+export async function callLegacy(chain: LegacyHandler | LegacyHandler[], body: unknown): Promise<{ status: number; headers: Record<string, string>; body: unknown }> {
+  let status = 200;
+  const headers: Record<string, string> = {};
+  const reply: any = {
+    status(code: number) { status = code; return reply; },
+    header(k: string, v: string) { headers[k] = v; return reply; },
+    send(payload: unknown) { return payload; },
+  };
+  const req: any = { body, query: {}, params: {}, headers: {}, id: "internal" };
+  const out = await runLegacy(chain, req, reply);
+  return { status, headers, body: out };
+}

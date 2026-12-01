@@ -24,12 +24,12 @@ import { tokenFromHeaders, verifyToken } from "../../platform/auth.js";
 import { DEFAULT_APP_DIR, injectHead } from "../web/index.js";
 import {
   DEFAULT_EXPIRY_DAYS, REQUIRED_FIELDS_BY_KEY, baseDocKey, buildGreetingLine, deriveBitrixTarget, deriveCustomerType,
-  docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isPartnerKey, recomputeStatus, resolveFields,
+  docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isPartnerKey, payloadWithPaymentChoice, recomputeStatus, resolveFields,
 } from "./fields.js";
 import { documentHtml, documentPdf, signedPdf, type SigningRenderer } from "./documents.js";
 import { ahTotalsOfPayload } from "../documents/index.js";
 import {
-  OfferChangedError, OfferSend, SEND_ID, assertUnchangedSinceSent, sentOriginalFor, handEditedOf, handEditedSentBody, claimSigningCompletion, finishSigningCompletion, offerChangedBody, patchSend, readSendFile,
+  OfferChangedError, OfferSend, SEND_ID, assertUnchangedSinceSent, sentOriginalFor, handEditedOf, handEditedSentBody, claimSigningCompletion, finishSigningCompletion, offerChangedBody, patchSend, readSendFile, signingCompletion,
   sendForSigning, storeSendFile, type SendFile,
 } from "../sends/index.js";
 import { ahZoneReadingOf, offerIdentity } from "../sends/index.js";
@@ -58,6 +58,11 @@ export interface SigningDeps {
   /** runs after a completion has done everything else (Kassenantrag, KASSENANTRAG-PLAN §15); awaited,
    *  a failure is logged and never changes the signing answer */
   afterCompletion?: ((sr: any) => Promise<unknown>) | undefined;
+  /** the Hassmann Warenkorb CSV of an offer payload (documents' cart builder, POST
+   *  /material-overview/hassmann-cart); filed with the signed documents. Absent: no cart. */
+  hassmannCart?: ((payload: any) => Promise<string>) | undefined;
+  /** cap for building that cart before the signed documents are filed without it (default 15 s) */
+  cartTimeoutMs?: number | undefined;
 }
 
 const SIGN_LINK_INTRO =
@@ -77,6 +82,17 @@ export function isValidSignature(v: unknown): boolean {
 const msg = (e: unknown) => (e as Error)?.message || String(e);
 const pdfName = (sr: any, key: string) => `${key}_${sr.offerNumber || "signiert"}.pdf`;
 const toAttachments = (pdfs: { filename: string; buffer: Buffer }[]) => pdfs.map((p) => ({ filename: p.filename, base64: p.buffer.toString("base64") }));
+
+// The signed offer's Hassmann Warenkorb (office 2026-12-01): filed with the signed documents, so
+// a cart exists that unambiguously belongs to the SIGNED offer (also when it was never sent under
+// that number, and unaffected by a later re-send). Not for service-only offers (as the send's
+// product documents, send-rules SERVICES_ONLY / legacy SERVICE_ONLY_OFFERS).
+const CART_SERVICE_ONLY = ["ah", "ah-alt", "hms", "wd"];
+const CART_NOTE_ATTACHED = "Der angehängte Hassmann-Warenkorb entspricht dem Stand des unterschriebenen Angebots.";
+const CART_NOTE_FAILED = "Der Hassmann-Warenkorb konnte nicht erstellt werden.";
+const signedCartName = (offerNumber: string) =>
+  `Hassmann_Warenkorb_${(offerNumber.trim() || "Angebot").replace(/[^A-Za-z0-9_\-]+/g, "_")}_unterschrieben.csv`;
+type SignedCart = { status: "attached" | "empty" | "skipped" | "failed"; attachment?: { filename: string; base64: string }; note?: string };
 
 export function signingService(d: SigningDeps) {
   async function postTimeline(sr: any, comment: string, attachments: { filename: string; base64: string }[] = []) {
@@ -170,6 +186,32 @@ export function signingService(d: SigningDeps) {
     return signedPdf(d.renderer, sr, doc);
   }
 
+  /** The Hassmann cart of the signed offer: the request's stored payload (with the chosen payment
+   *  term, as the signed Angebot), never the current draft. Best effort — never throws, capped in
+   *  time; `note` is the line for the timeline comment. Only once the Angebot itself is signed. */
+  async function signedCart(sr: any): Promise<SignedCart> {
+    const type = String(sr.offerType || sr.payloadSnapshot?.activeOffer || "").toLowerCase();
+    const angebot = (sr.documents || []).find((x: any) => x.key === "angebot");
+    if (!d.hassmannCart || CART_SERVICE_ONLY.includes(type) || angebot?.status !== "signed") return { status: "skipped" };
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const payload = payloadWithPaymentChoice(sr, angebot);
+      const csv = await Promise.race([
+        d.hassmannCart(payload),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), d.cartTimeoutMs ?? 15000); }),
+      ]);
+      if (!String(csv ?? "").replace(/^\ufeff/, "").split(/\r?\n/).some((row) => row.trim())) return { status: "empty" };
+      const filename = signedCartName(String(sr.offerNumber || payload?.offerNumber || ""));
+      return { status: "attached", attachment: { filename, base64: Buffer.from(String(csv), "utf8").toString("base64") }, note: CART_NOTE_ATTACHED };
+    } catch (err) {
+      d.log.warn({ err: msg(err), offerNumber: sr.offerNumber }, "signing: Hassmann cart of the signed offer failed");
+      return { status: "failed", note: CART_NOTE_FAILED };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const withCart = (attachments: { filename: string; base64: string }[], cart: SignedCart) => (cart.attachment ? [...attachments, cart.attachment] : attachments);
+
   async function signedPdfs(sr: any, docs: any[], { fresh = false } = {}) {
     const out: { filename: string; buffer: Buffer }[] = [];
     for (const doc of docs) out.push({ filename: pdfName(sr, doc.key), buffer: fresh ? await signedPdf(d.renderer, sr, doc) : await storedOrRendered(sr, doc) });
@@ -198,10 +240,14 @@ export function signingService(d: SigningDeps) {
   async function sendSignedDocsToBitrix(sr: any) {
     const docs = (sr.documents || []).filter((x: any) => x.status === "signed");
     if (!docs.length) return { sent: [] as string[] };
+    // the completion filed the cart already (its result on the completion record) → not a second time
+    const filedByCompletion = (await signingCompletion(sr.token).catch(() => null))?.result?.hassmannCart === "attached";
+    const cartP: Promise<SignedCart> = filedByCompletion ? Promise.resolve({ status: "skipped" }) : signedCart(sr);
     const pdfs = await signedPdfs(sr, docs);
+    const cart = await cartP;
     await postTimeline(sr,
       `📎 Unterschriebene Unterlagen manuell gesendet` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") +
-      ` — Vorgang war nicht vollständig abgeschlossen.\nSignierte PDFs sind angehängt.`, toAttachments(pdfs));
+      ` — Vorgang war nicht vollständig abgeschlossen.\nSignierte PDFs sind angehängt.` + (cart.note ? `\n${cart.note}` : ""), withCart(toAttachments(pdfs), cart));
     return { sent: pdfs.map((p) => p.filename) };
   }
 
@@ -345,6 +391,7 @@ export function signingService(d: SigningDeps) {
 
   async function complete(sr: any) {
     const result: Record<string, unknown> = { ok: true, email: "skipped", bitrix: "skipped", partnerFiling: "skipped", dealMove: "skipped" };
+    const cartP = signedCart(sr); // alongside the PDFs; never rejects
     const pdfs = await signedPdfs(sr, sr.documents, { fresh: true });
     // first of all: keep what was signed — every later step may fail without losing it
     try { await storeSigned(sr, pdfs); result.stored = true; }
@@ -384,8 +431,10 @@ export function signingService(d: SigningDeps) {
     }
     if (dec.kind === "second") report(ERROR_CODES.VARIANT_SECOND_SIGNATURE, "warn", `variant ${dec.variant.variantId} signed after ${dec.chosen.variantId}; deal kept`, dealId);
     const extra = variantLines(dec);
+    const cart = await cartP;
+    result.hassmannCart = cart.status;
     const filed: any = await postTimeline(sr, `✅ Alle Dokumente unterschrieben` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + `\nSignierte PDFs sind angehängt.` +
-      (extra.length ? `\n${extra.join("\n")}` : ""), toAttachments(pdfs));
+      (cart.note ? `\n${cart.note}` : "") + (extra.length ? `\n${extra.join("\n")}` : ""), withCart(toAttachments(pdfs), cart));
     if (sr.documents.some((x: any) => isPartnerKey(x.key))) {
       try { await filePerPersonDocs(sr, pdfs); result.partnerFiling = "ok"; }
       catch (err) { d.log.warn({ err: msg(err) }, "signing: per-contact filing failed"); result.partnerFiling = "failed"; }

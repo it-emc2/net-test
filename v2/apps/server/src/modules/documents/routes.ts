@@ -5,7 +5,7 @@
 //   PDF) · /api/hl/parse-flexofit-offer (upload) · /pdf (request summary) · product images.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { configureDocuments, type DocumentsContext } from "./context.js";
-import { runLegacy } from "./express-adapter.js";
+import { callLegacy, runLegacy } from "./express-adapter.js";
 import type { OfferDocuments } from "../email/index.js";
 import type { CapturingRouter } from "./shims/express.js";
 import type { SigningRenderer } from "../signing/index.js";
@@ -17,7 +17,10 @@ export interface DocumentsDeps extends DocumentsContext { externalApiKey?: strin
 const fail = (req: FastifyRequest, reply: FastifyReply, status: number, message: string) =>
   reply.status(status).send({ error: { code: "DOCUMENT_ERROR", message, requestId: req.id } });
 
-export async function registerDocuments(app: FastifyInstance, ctx: DocumentsDeps): Promise<{ offerDocuments: OfferDocuments; signingRenderer: SigningRenderer }> {
+/** The Hassmann Warenkorb CSV (BOM + `ART;<article>;<qty>` rows) of an offer payload. */
+export type HassmannCart = (payload: any) => Promise<string>;
+
+export async function registerDocuments(app: FastifyInstance, ctx: DocumentsDeps): Promise<{ offerDocuments: OfferDocuments; signingRenderer: SigningRenderer; hassmannCart: HassmannCart }> {
   configureDocuments(ctx);
   const docx: any = await import("./ported/docx-template.js");
   const kalk: any = await import("./ported/kalkulation.js");
@@ -81,7 +84,15 @@ export async function registerDocuments(app: FastifyInstance, ctx: DocumentsDeps
     zusatzblattHtml: (sr, doc, m) => tpl.buildZusatzblattHtml(sr, doc, m), abtretungAhHtml: (sr, doc, m) => tpl.buildAbtretungAhHtml(sr, doc, m),
     htmlToPdf: (html) => ctx.pdf.htmlToPdf(html),
   };
+  // the signed offer's cart (signing completion): the very handler of POST /material-overview/hassmann-cart
+  const cartRoute = (material.router as CapturingRouter).routes.get("POST /hassmann-cart")!;
+  const hassmannCart: HassmannCart = async (payload) => {
+    const r = await callLegacy(cartRoute, structuredClone(payload ?? {}));
+    if (r.status !== 200) throw new Error(`hassmann-cart answered ${r.status}`);
+    return Buffer.isBuffer(r.body) ? r.body.toString("utf8") : String(r.body ?? "");
+  };
   return {
+    hassmannCart,
     offerDocuments: {
       renderOfferPdf: (p) => docx.generateOfferPdfBuffer(p),
       convertDocxToPdf: (b) => docx.convertDocxToPdf(b),

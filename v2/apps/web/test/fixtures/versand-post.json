@@ -8336,7 +8336,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -8415,7 +8415,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -11114,7 +11114,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -11202,7 +11202,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -11997,7 +11997,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -12085,7 +12085,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -12251,7 +12251,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "✅ Deal wurde auf „ANG verschickt\" verschoben.",
        "buttons": [
         {
@@ -13059,7 +13059,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -13147,7 +13147,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -14261,7 +14261,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -14349,7 +14349,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -16120,7 +16120,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -16208,7 +16208,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -18101,7 +18101,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -18189,7 +18189,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, Aufmass.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, Aufmass.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -19167,7 +19167,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -19251,7 +19251,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -20070,7 +20070,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       }
@@ -20258,7 +20258,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -20346,7 +20346,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -21179,7 +21179,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       }
@@ -22045,7 +22045,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       }
@@ -22970,7 +22970,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -23063,7 +23063,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: ANGEBOT.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: ANGEBOT.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -24541,7 +24541,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv"
+        "Hassmann_Warenkorb_<number>_<stamp>.csv"
        ]
       },
       {
@@ -24628,7 +24628,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv",
        "body": "",
        "buttons": [
         {
@@ -25261,7 +25261,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -25349,7 +25349,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
@@ -25982,7 +25982,7 @@
        ],
        "bitrixDocs": [
         "ANGEBOT_TEST.docx",
-        "Hassmann_TEST.csv",
+        "Hassmann_Warenkorb_<number>_<stamp>.csv",
         "Kalkulation_TEST.pdf"
        ]
       },
@@ -26070,7 +26070,7 @@
       "hp": null,
       "stage": {
        "title": "✅ Brief übergeben",
-       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_TEST.csv, Kalkulation_TEST.pdf",
+       "text": "Anhänge: <number>.pdf, Abtretungserklärung.pdf, Vollmacht.pdf, ANGEBOT_TEST.docx, Hassmann_Warenkorb_<number>_<stamp>.csv, Kalkulation_TEST.pdf",
        "body": "",
        "buttons": [
         {
