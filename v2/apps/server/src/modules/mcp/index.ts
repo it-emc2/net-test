@@ -1,11 +1,20 @@
 // MCP endpoint for the OC skill (Bitrix task 44726): Claude Desktop / Claude Code call POST /mcp
-// with the user's own token (`Authorization: Bearer …`). Stateless Streamable HTTP, JSON answers
+// with the user's own MCP key (`Authorization: Bearer ocmcp_…`, user menu → Claude-Zugang). The
+// key is checked on every call against an ACTIVE user, so revoking, renewing or deactivating
+// takes effect at once; session tokens are not accepted here. Stateless Streamable HTTP, JSON answers
 // only (no SSE). Every tool replays an existing API route with the caller's headers, so login,
 // validation, revisions and pricing stay exactly what the OC does. Deliberately no send tool:
 // the offer is checked and sent in the OC.
 // ponytail: hand-rolled JSON-RPC (initialize, tools/list, tools/call, ping); switch to
 // @modelcontextprotocol/sdk if we need resources, prompts or streaming.
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { createToken, MCP_KEY_PREFIX, mcpKeyHash } from "../../platform/auth.js";
+import { User } from "../../platform/models.js";
+
+/** e-mail of the active user holding this key hash, or null */
+export type McpKeyLookup = (hash: string) => Promise<string | null>;
+const lookupByHash: McpKeyLookup = async (hash) =>
+  ((await User.findOne({ mcpKeyHash: hash, active: true }, { email: 1 }).lean()) as any)?.email ?? null;
 
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
@@ -68,9 +77,17 @@ export const TOOLS: Record<string, Tool> = {
   },
 };
 
-export async function registerMcp(app: FastifyInstance) {
-  app.get("/mcp", async (_req, reply) => reply.status(405).header("allow", "POST").send());
-  app.post("/mcp", async (req: FastifyRequest, reply) => {
+export async function registerMcp(app: FastifyInstance, d: { authSecret: string; lookup?: McpKeyLookup }) {
+  const lookup = d.lookup ?? lookupByHash;
+  app.get("/mcp", { config: { public: true } }, async (_req, reply) => reply.status(405).header("allow", "POST").send());
+  // public for the session gate: the MCP key is checked here instead
+  app.post("/mcp", { config: { public: true } }, async (req: FastifyRequest, reply) => {
+    const auth = String(req.headers.authorization || "");
+    const key = auth.startsWith(`Bearer ${MCP_KEY_PREFIX}`) ? auth.slice(7) : "";
+    const email = key ? await lookup(mcpKeyHash(key)) : null;
+    if (!email) {
+      return reply.status(401).header("www-authenticate", "Bearer").send({ error: { code: "UNAUTHORIZED", message: "Claude-Zugang ungültig oder widerrufen", requestId: req.id } });
+    }
     const m = (req.body ?? {}) as { id?: unknown; method?: string; params?: any };
     if (m.id === undefined) return reply.status(202).send(); // notification
     const answer = (result: unknown) => ({ jsonrpc: "2.0", id: m.id, result });
@@ -91,7 +108,8 @@ export async function registerMcp(app: FastifyInstance) {
     if (m.method === "tools/call") {
       const tool = TOOLS[m.params?.name];
       if (!tool) return error(-32602, `Unbekanntes Tool: ${m.params?.name}`);
-      const headers = { authorization: req.headers.authorization ?? "", cookie: req.headers.cookie ?? "", "x-request-id": req.id };
+      // the inner API calls run as this user with a short session token (never leaves the server)
+      const headers = { authorization: `Bearer ${createToken(email, d.authSecret)}`, "x-request-id": req.id };
       const call: Call = async (method, url, body) => {
         const r = await app.inject({ method: method as any, url, headers, payload: body as any });
         return { status: r.statusCode, json: r.body ? JSON.parse(r.body) : null };

@@ -198,5 +198,5 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   });
 
   await registerPricing(app, { computePrices: (p) => pricing.computePrices(p), businessConfig, buildId: cfg.BUILD_ID });
-  await registerMcp(app); // OC skill (task 44726): replays the routes above with the caller's token
+  await registerMcp(app, { authSecret: cfg.AUTH_SECRET }); // OC skill (task 44726): replays the routes above with the caller's token
 }

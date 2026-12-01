@@ -1,6 +1,6 @@
 // The header (as in today's UI since U-008): logo and title on the left; on the right how
 // saving stands (while an offer is open) and ONE user menu — name, colour theme, dark mode,
-// automatic saving, the admin area (admins only), reload, today's UI, log out.
+// automatic saving, Claude-Zugang (task 44726), the admin area (admins only), reload, today's UI, log out.
 // The menu is a native popover: the browser closes it on Escape or a tap outside, without any
 // library in the start script.
 // Kundenmodus (C7): its switch sits in the header itself, always visible, one tap on and one tap
@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { call } from "../shared/api/index.js";
 import { Brand } from "./Brand.js";
 import { useLogout, useSession } from "../features/auth/index.js";
+import { ClaudeAccess } from "../features/auth/ClaudeAccess.js";
 // its own chunk: the save status needs the offer model, which the first page does not
 const HeaderLeft = lazy(() => import("../features/offer/HeaderOffer.js").then((m) => ({ default: m.HeaderLeft })));
 const SaveState = lazy(() => import("../features/offer/SaveState.js").then((m) => ({ default: m.SaveState })));
@@ -108,6 +109,11 @@ function UserMenu() {
           </span>
           <Switch id="menu-autosave" label="Automatisch speichern" checked={p.autosave} onChange={p.setAutosave} />
         </label>
+
+        <Internal>{/* a secret key: not shown while the customer watches */}
+          <p className={SECTION}>Claude-Zugang</p>
+          <ClaudeAccess />
+        </Internal>
 
         <hr className="mx-1 my-2 border-0 border-t border-border" />
         {user.role === "admin" ? <Internal>{/* the admin area holds purchase prices: not offered while the customer watches */}
