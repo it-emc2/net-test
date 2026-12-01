@@ -13,6 +13,7 @@ import { connectDb, disconnectDb } from "../src/platform/db.js";
 import { BitrixClient, isRateLimited } from "../src/integrations/bitrix.js";
 import { registerBitrixRead, registerDealCustomer } from "../src/modules/bitrix/index.js";
 import { dealCustomerBatch, fromBatch } from "../src/modules/bitrix/customer.js";
+import { pflegeFromDeal } from "../src/modules/bitrix/read.js";
 import { migrateErrorEventIndexes, sanitise } from "../src/platform/error-events.js";
 import { BitrixStub, batchOf, type Handler } from "./helpers/bitrix-stub.js";
 
@@ -28,12 +29,23 @@ const CONTACTS: Record<string, any> = {
   "7001": { ID: "7001", HONORIFIC: "HNR_DE_1", NAME: "Erika", LAST_NAME: "Testkundin", PHONE: [{ VALUE: "+49 9281 000001" }], EMAIL: [{ VALUE: "erika@example.test" }], ADDRESS: "Probeweg 3", ADDRESS_CITY: "Teststadt", ADDRESS_POSTAL_CODE: "95000", ADDRESS_REGION: "Bayern" },
   "7002": { ID: "7002", NAME: "Max", LAST_NAME: "Beispiel", ADDRESS: "", ADDRESS_CITY: null, ADDRESS_POSTAL_CODE: " " }, // address only in the requisite
   "7003": { ID: "7003", NAME: "Ohne", LAST_NAME: "Adresse" }, // no address anywhere
+  // care level on the contact (UF_CRM_1711021204): 1988 = Pflegegrad 3, 6800 = kein Pflegegrad
+  "7010": { ID: "7010", NAME: "Pia", LAST_NAME: "Pflege", ADDRESS: "Weg 1", UF_CRM_1711021204: "1988" },
+  "7011": { ID: "7011", NAME: "Kai", LAST_NAME: "Keiner", ADDRESS: "Weg 2", UF_CRM_1711021204: 6800 },
+  "7012": { ID: "7012", NAME: "Ola", LAST_NAME: "Liste", ADDRESS: "", UF_CRM_1711021204: ["1992"] }, // address only in the requisite
 };
 const DEALS: Record<string, any> = {
   "4711": { ID: "4711", TITLE: "Badumbau Test", CONTACT_ID: "7001", UF_CRM_1791270927983: "8540" },
   "4712": { ID: "4712", TITLE: "Mit Requisit", CONTACT_ID: "7002" },
   "4713": { ID: "4713", TITLE: "Ohne Adresse", CONTACT_ID: "7003", UF_CRM_1791270927983: "8542" },
   "4714": { ID: "4714", TITLE: "Ohne Kontakt", CONTACT_ID: "0" },
+  // care level on the deal (UF_CRM_1721202928): 2652 keine, 2654..2662 = Pflegestufe 1..5
+  "4720": { ID: "4720", TITLE: "Deal gewinnt", CONTACT_ID: "7010", UF_CRM_1721202928: "2660" },
+  "4721": { ID: "4721", TITLE: "Deal leer", CONTACT_ID: "7010", UF_CRM_1721202928: "" },
+  "4722": { ID: "4722", TITLE: "Deal keine", CONTACT_ID: "7010", UF_CRM_1721202928: 2652 },
+  "4723": { ID: "4723", TITLE: "Deal unbekannt", CONTACT_ID: "7011", UF_CRM_1721202928: "9999" },
+  "4724": { ID: "4724", TITLE: "Kontakt Liste", CONTACT_ID: "7012", UF_CRM_1721202928: false },
+  "4725": { ID: "4725", TITLE: "Ohne Kontakt, Deal 2", CONTACT_ID: "0", UF_CRM_1721202928: ["2656"] },
 };
 // switches per test
 const mode: { dealFails?: string; contactFailsInBatch?: boolean; limitedTimes?: number; batchRefused?: boolean; batchLimitedInside?: number; malformed?: boolean } = {};
@@ -48,7 +60,7 @@ const H: Record<string, Handler> = {
     if (!id || id === "0") return { error: "", error_description: "ID is not defined or invalid." };
     return CONTACTS[id] ? { result: structuredClone(CONTACTS[id]) } : { error: "", error_description: "Not found" };
   },
-  "crm.requisite.list": (p) => ({ result: p.get("filter[ENTITY_ID]") === "7002" ? [{ ID: "501" }] : [] }),
+  "crm.requisite.list": (p) => ({ result: p.get("filter[ENTITY_ID]") === "7002" || p.get("filter[ENTITY_ID]") === "7012" ? [{ ID: "501" }] : [] }),
   // without a requisite id Bitrix would list addresses of others: the route must never use them
   "crm.address.list": (p) => ({ result: p.get("filter[ENTITY_ID]") === "501" ? [{ TYPE_ID: "1", ENTITY_TYPE_ID: "8", ENTITY_ID: "501", ADDRESS_1: " Reqstr. 5 ", POSTAL_CODE: "20000", CITY: "Ort2" }]
     : [{ TYPE_ID: "1", ENTITY_TYPE_ID: "8", ENTITY_ID: "999", ADDRESS_1: "Fremde Straße 1", POSTAL_CODE: "99999", CITY: "Fremdort" }] }),
@@ -103,6 +115,7 @@ describe("GET /api/deals/:dealId/customer — one Bitrix request per deal load",
       dealId: "4711", dealTitle: "Badumbau Test", source: "batch", loadedAt: new Date(clock).toISOString(),
       customer: { bitrixContactId: "7001", customerNumber: "7001", salutation: "Frau", firstName: "Erika", lastName: "Testkundin", company: "", email: "erika@example.test", phone: "+49 9281 000001", street: "Probeweg 3", city: "Teststadt", postalCode: "95000", state: "Bayern", country: "" },
       vermieter: { erforderlich: true, liegtVor: false },
+      pflege: { grad: null, none: false, source: null }, // U-113: neither field answers it
     });
     const old = await get("/api/bitrix/deal/4711");
     expect(bitrixRequests()).toEqual(["crm.deal.get", "crm.contact.get"]);
@@ -270,5 +283,44 @@ describe("rules", () => {
     expect(r).not.toHaveProperty("dealId");
     expect(r).not.toHaveProperty("upstream");
     expect(JSON.stringify(r)).not.toContain("Erika");
+  });
+});
+
+describe("the care level (U-113): the deal's field first, else the contact's", () => {
+  const CASES: [string, string, unknown][] = [
+    ["deal wins over the contact", "4720", { grad: "4", none: false, source: "deal" }],
+    ["deal empty → the contact's level", "4721", { grad: "3", none: false, source: "contact" }],
+    ["deal says none (number form) → none, the contact is not asked", "4722", { grad: null, none: true, source: "deal" }],
+    ["deal unknown id → as empty; contact says none (number)", "4723", { grad: null, none: true, source: "contact" }],
+    ["deal false → the contact's level as a list; contact address from the requisite", "4724", { grad: "5", none: false, source: "contact" }],
+    ["no contact; the deal's level as a list", "4725", { grad: "2", none: false, source: "deal" }],
+    ["neither field", "4713", { grad: null, none: false, source: null }],
+  ];
+  it.each(CASES)("%s — batch and single calls give the same", async (_n, id, want) => {
+    const batch = (await get(`/api/deals/${id}/customer`)).json();
+    expect(batch).toMatchObject({ source: "batch", pflege: want });
+    clock += 120_000; mode.batchRefused = true;
+    const single = (await get(`/api/deals/${id}/customer`)).json();
+    expect(single).toMatchObject({ source: "fallback", pflege: want });
+    expect(single.customer).toEqual(batch.customer);
+  });
+
+  it("the mapping: every option id, string/number/list forms, empty values", () => {
+    const d = (v: unknown) => pflegeFromDeal({ UF_CRM_1721202928: v }, null);
+    const c = (v: unknown) => pflegeFromDeal({}, { UF_CRM_1711021204: v });
+    expect(["2654", "2656", "2658", "2660", "2662"].map((v) => d(v).grad)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(["1984", "1986", "1988", "1990", "1992"].map((v) => c(v).grad)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(d("2652")).toEqual({ grad: null, none: true, source: "deal" });
+    expect(c("6800")).toEqual({ grad: null, none: true, source: "contact" });
+    expect(d(2658)).toEqual({ grad: "3", none: false, source: "deal" });
+    expect(c([1986])).toEqual({ grad: "2", none: false, source: "contact" });
+    expect(d(["", "2654"]).grad).toBe("1"); // the first known option of a list
+    for (const empty of [null, undefined, false, "", " ", [], "0", "abc"]) {
+      expect(d(empty)).toEqual({ grad: null, none: false, source: null });
+      expect(c(empty)).toEqual({ grad: null, none: false, source: null });
+    }
+    expect(pflegeFromDeal(null, null)).toEqual({ grad: null, none: false, source: null });
+    // a deal answer never mixes with the contact's: deal „keine“ beats a contact level
+    expect(pflegeFromDeal({ UF_CRM_1721202928: "2652" }, { UF_CRM_1711021204: "1990" })).toEqual({ grad: null, none: true, source: "deal" });
   });
 });

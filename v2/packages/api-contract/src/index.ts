@@ -150,6 +150,15 @@ export function customerOfContact(contact: Record<string, any>): DealCustomer {
     state: s(contact.ADDRESS_REGION || contact.ADDRESS_PROVINCE), country: s(contact.ADDRESS_COUNTRY),
   };
 }
+/** the care level Bitrix knows (UX-CHANGES U-113): the deal's „Pflegestufe vorhanden?“, when empty the
+ *  contact's „Pflegegrad“. grad: the level; none: Bitrix says „keine“ (grad null); source: where it
+ *  came from (null: neither field answers it) */
+export const DealPflegeSchema = z.object({
+  grad: z.enum(["1", "2", "3", "4", "5"]).nullable(),
+  none: z.boolean(),
+  source: z.enum(["deal", "contact"]).nullable(),
+});
+export type DealPflege = z.infer<typeof DealPflegeSchema>;
 export const DealCustomerResponseSchema = z.object({
   dealId: z.string(),
   dealTitle: z.string(),
@@ -157,6 +166,9 @@ export const DealCustomerResponseSchema = z.object({
   customer: DealCustomerSchema.nullable(),
   /** the landlord fields of the deal, as GET /api/bitrix/deal/:id gives them */
   vermieter: z.object({ erforderlich: z.boolean().nullable(), liegtVor: z.boolean().nullable() }),
+  /** the care level of deal/contact; always sent by the server — optional only so that an answer
+   *  without it (older server, kept answer) still parses: missing = nothing known */
+  pflege: DealPflegeSchema.optional(),
   /** how the answer was made: one batch request, or the single calls after a failed batch */
   source: z.enum(["batch", "fallback"]),
   /** when Bitrix was asked (ISO); the server keeps the answer about a minute */
