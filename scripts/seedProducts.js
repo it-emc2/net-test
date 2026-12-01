@@ -51,6 +51,8 @@ const products = [
 
   { productId: 'TRWDB', name: 'TRINNITY Wannenabdichtband-Set 3,4 m Nass-/Trockenanbindung entspr. DIN 18534', price: 29.57, widthCm: null, heightCm: null, lengthCm: 340 },
   { productId: 'AGD9060', name: 'Ablaufgarnitur Rohbauset m. Sifon BH60mm f. Flache Duschw. m. 90mm Ablauf TRINNITY', price: 20.20, widthCm: null, heightCm: 6, lengthCm: null },
+  // successor of AGD9060 (owner 2026-12-01); AGD9060 stays for offers stored with it
+  { productId: 'TRAGD9060', name: 'Ablaufgarnitur Rohbauset m. Sifon BH60mm f. Flache Duschw. m. 90mm Ablauf TRINNITY', price: 17.46, widthCm: null, heightCm: 6, lengthCm: null },
   { productId: 'KM01', name: 'Kleinmaterial klein', price: 45.00, widthCm: null, heightCm: null, lengthCm: null },
   { productId: 'KM02', name: 'Kleinmaterial groß', price: 150.00, widthCm: null, heightCm: null, lengthCm: null },
   { productId: 'STELZ', name: 'Stelzlager höhenverstellar Set', price: 20.00, widthCm: null, heightCm: null, lengthCm: null },

@@ -12,7 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
 import { POLL_MS } from "../src/features/steps/versand/Senden.js";
-import { TEXT, addFiles, bitrixJobs, errorOf, fileSize, materialCodes, missingMain, movePayload } from "../src/features/steps/versand/send-rules.js";
+import { TEXT, addFiles, bitrixJobs, errorOf, fileSize, filedName, materialCodes, missingMain, movePayload, sendStamp } from "../src/features/steps/versand/send-rules.js";
 import { toast } from "../src/shared/ui/toaster.js";
 import reference from "./fixtures/versand-senden.json" with { type: "json" };
 import { renderApp } from "./helpers.js";
@@ -41,7 +41,8 @@ const SCENARIOS = (reference.scenarios as unknown as Scenario[]).filter((s) => !
 const BASES = reference.bases as unknown as Record<string, Obj>;
 const FILES = reference.files as unknown as Record<string, [string, string, string] | null>;
 const NUM = /ANG\d{4}-\d{4}-\d{6}/g, NUMBER = "ANG2026-1116-093000";
-const mask = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>"));
+// the send time in the cart file names (owner 2026-12-01) → "<stamp>"; asserted exactly in "documents for Bitrix …"
+const mask = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>").replace(/_\d{4}-\d{2}-\d{2}_\d{4}(?=\.(csv|json)\b)/g, "_<stamp>"));
 const flat = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 const sortKeys = (v: unknown): unknown => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as Obj).sort().map((k) => [k, sortKeys((v as Obj)[k])])) : v);
 const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
@@ -80,7 +81,7 @@ function server(s: Scenario, payload: Obj) {
       const form = init.body as FormData, fields: Obj = {}, files: Record<string, string[]> = {};
       for (const [k, v] of form.entries()) if (typeof v === "string") fields[k] = v; else (files[k] ??= []).push(v.name);
       const { payload: p, sendId, ...rest } = fields;
-      seen.push({ path: url, fields: mask(rest), files, payload: Object.keys(changed(before, JSON.parse(p))), sendId: typeof sendId === "string" && sendId.length > 10 });
+      seen.push({ path: url, fields: mask(rest), files: mask(files), payload: Object.keys(changed(before, JSON.parse(p))), sendId: typeof sendId === "string" && sendId.length > 10 });
       return answer(url) ?? json(reference.sent);
     }
     const bx = path.match(/^\/api\/bitrix\/deal\/([^/]+)\/(.+)$/);
@@ -302,7 +303,8 @@ describe("sending — rules and what goes beyond the recordings", () => {
     await screen.findByTestId("zf-sent");
     const r = seen.find((x) => x.path === "/api/email/send-offer")!;
     expect(r.files.attachments).toEqual(["Grundriss.pdf", "Foto.jpg"]);
-    expect(r.files.bitrixDocs).toEqual(["ANGEBOT_TEST.docx", "Hassmann_TEST.csv", "Kalkulation_TEST.pdf"]);
+    // the cart is filed under its dated name, not the server's download name (owner 2026-12-01)
+    expect(r.files.bitrixDocs).toEqual(["ANGEBOT_TEST.docx", "Hassmann_Warenkorb_<number>_<stamp>.csv", "Kalkulation_TEST.pdf"]);
     expect([r.fields.includeProductImages, "bitrixOnly" in r.fields, "excludeProductImageIds" in r.fields]).toEqual(["", false, false]);
   });
 
@@ -343,8 +345,17 @@ describe("sending — rules and what goes beyond the recordings", () => {
   });
 
   it("documents for Bitrix, files, answers and the move of the deal", () => {
-    expect(bitrixJobs("ah", "ANG 1", false).map((j) => j.name)).toEqual(["ANG_1.docx", "Kalkulation_ANG_1.pdf", "Badolux_Warenkorb_ANG_1.csv", "Badolux_Warenkorb_ANG_1.json", "winwall_Warenkorb_ANG_1.csv", "winwall_Warenkorb_ANG_1.json"]);
-    expect(bitrixJobs("bu", "", true).map((j) => j.path)).not.toContain("/docx-template");
+    // owner 2026-12-01: the cart files carry the send's date and time, Europe/Berlin (09:05 UTC = 10:05 CET)
+    const at = new Date("2026-12-01T09:05:00Z");
+    expect(bitrixJobs("ah", "ANG 1", false, at).map((j) => j.name)).toEqual(["ANG_1.docx", "Kalkulation_ANG_1.pdf", "Badolux_Warenkorb_ANG_1.csv", "Badolux_Warenkorb_ANG_1.json", "winwall_Warenkorb_ANG_1.csv", "winwall_Warenkorb_ANG_1.json"]);
+    expect(bitrixJobs("bu", "ANG2026-1201-101500", false, at).map((j) => j.name)).toEqual(["ANG2026-1201-101500.docx", "Hassmann_Warenkorb_ANG2026-1201-101500_2026-12-01_1005.csv", "Kalkulation_ANG2026-1201-101500.pdf",
+      "Badolux_Warenkorb_ANG2026-1201-101500.csv", "Badolux_Warenkorb_ANG2026-1201-101500.json", "winwall_Warenkorb_ANG2026-1201-101500.csv",
+      "winwall_Warenkorb_ANG2026-1201-101500.json", "Bestellhinweise_Online-Handel_ANG2026-1201-101500.txt"]);
+    expect(sendStamp(new Date("2026-06-30T22:30:00Z"))).toBe("2026-07-01_0030"); // summer time, past midnight in Berlin
+    // the dated name wins over the server's download name for the carts only
+    const [docx, cart] = bitrixJobs("bu", "ANG 1", false, at);
+    expect([filedName(docx!, "Server.docx"), filedName(cart!, "Hassmann_Warenkorb_ANG_1.csv"), filedName(docx!, null)]).toEqual(["Server.docx", "Hassmann_Warenkorb_ANG_1_2026-12-01_1005.csv", "ANG_1.docx"]);
+    expect(bitrixJobs("bu", "", true, at).map((j) => j.path)).not.toContain("/docx-template");
     expect([fileSize(0), fileSize(13), fileSize(2048), fileSize(3 * 1024 * 1024)]).toEqual(["", "13 B", "2 KB", "3.0 MB"]);
     const a = new File(["x"], "a.pdf", { lastModified: 1 });
     expect(addFiles([a], [a, new File(["yy"], "b.pdf")]).map((f) => f.name)).toEqual(["a.pdf", "b.pdf"]);

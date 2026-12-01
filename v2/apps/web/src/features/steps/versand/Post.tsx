@@ -21,7 +21,7 @@ import { historyChanged } from "./Verlauf.js";
 import { StopActions } from "./NeueVersion.js";
 import { NOTHING, NeedsNewVersion, refusal, saveBeforeSend, setStop } from "./version.js";
 import { TEXT as SIGN, canPostSigned, signedLetter, signedParts, signedSent, type SignedDoc } from "./sign-rules.js";
-import { TEXT as SEND_TEXT, bitrixJobs, errorOf, materialCodes, missingMain, type MainItem } from "./send-rules.js";
+import { TEXT as SEND_TEXT, bitrixJobs, errorOf, filedName, materialCodes, missingMain, type MainItem } from "./send-rules.js";
 
 type Offer = Record<string, any>;
 type Kind = "info" | "success" | "error" | "warning";
@@ -125,11 +125,11 @@ async function send(io: { ask: (a: Omit<Ask, "resolve">) => Promise<boolean>; as
   }
   // the same documents the mail files in Bitrix — best effort: one that cannot be made is named in the comment
   const docWarnings: string[] = [], bitrixDocs: { filename: string; base64: string }[] = [];
-  for (const job of bitrixJobs(type, number, false)) {
+  for (const job of bitrixJobs(type, number, false, new Date())) { // one time for all cart files of this send
     say("info", `Erzeuge ${job.label} …`);
     try {
       const file = await postForFile(job.path, payload);
-      if (file.status !== 204) bitrixDocs.push({ filename: file.filename || job.name, base64: await base64(file.blob) });
+      if (file.status !== 204) bitrixDocs.push({ filename: filedName(job, file.filename), base64: await base64(file.blob) });
     } catch (err) { if (!job.optional) docWarnings.push(`${job.label} konnte nicht erzeugt werden: ${messageOf(err)}`); }
   }
 

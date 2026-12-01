@@ -34,7 +34,8 @@ const SCENARIOS = reference.scenarios as unknown as Scenario[];
 const BASES = reference.bases as unknown as Record<string, Obj>;
 const FILES = reference.files as unknown as Record<string, [string, string, string] | null>;
 const NUM = /ANG\d{4}-\d{4}-\d{6}/g, NUMBER = "ANG2026-1116-093000";
-const mask = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>").replace(/upload-\d+-[a-z0-9]+/g, "upload-<id>"));
+// the send time in the cart file names (owner 2026-12-01) → "<stamp>"
+const mask = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>").replace(/upload-\d+-[a-z0-9]+/g, "upload-<id>").replace(/_\d{4}-\d{2}-\d{2}_\d{4}(?=\.(csv|json)\b)/g, "_<stamp>"));
 const flat = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 const tight = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, "");
 const sortKeys = (v: unknown): unknown => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as Obj).sort().map((k) => [k, sortKeys((v as Obj)[k])])) : v);

@@ -658,3 +658,16 @@ Tests: `apps/web/test/einbauskizze-rules.test.ts`, `einbauskizze.test.tsx`, `app
 **Not verified at build time:** the PDF through the real engine (one page?), only the HTML page was seen (Walk-In Gleittür, tray 100 × 90). **Open:** hide the button in Kundenmodus?; the sheet for stored offers (today: drafts only); red for Anschlag / Einstieg on paper (now black, by label only).
 
 Tests: `packages/domain/test/einbauskizze.test.ts`, `apps/server/test/einbauskizze-sheet.test.ts`, the web tests of step 1.
+
+## ADR 038 — Hassmann cart: successor article with fallback, a cart of the signed offer, dated send-time name (2026-12-01)
+
+**Context.** The office now checks supplier carts against the cart CSV (after deal 65932). Three findings: the CSV exports `AGD9060`, which GC-Online no longer sells (successor `TRAGD9060`, 17,46 € net); a signed offer can have no CSV, because the CSV is made only at send time; a re-send recalculates the CSV under the same offer number.
+
+**Decision.**
+1. **Successor with fallback** (`SUCCESSOR_FALLBACK` in `src/logic/pricing-core.js` and its port `packages/pricing/src/core.ts`, identical): the Premium drain is `TRAGD9060`; when the product list has no such record the line falls back to `AGD9060` before name, price and drift check. So the switch takes effect when the record is created — no line without name and price in between. Stored data is not migrated; a locked offer keeps its stored line.
+2. **Cart of the signed offer** (v2 signing module only): the completion (and the admin's „send signed documents“, unless the completion already did) attaches `Hassmann_Warenkorb_<Nr>_unterschrieben.csv`, built by the ported `/material-overview/hassmann-cart` handler called in-process (`callLegacy`) from the request's stored payload with the chosen payment term. Best effort, capped at 15 s, never fails the signing. **Deliberate deviation from the legacy server**, which files no cart at signing: `test/contract.test.ts` masks exactly this attachment and its one comment line on the v2 side.
+3. **Dated name at send time**: the Hassmann cart filed with a send is named with the send's date and time (Europe/Berlin); the client's name wins over the server's download name for this one job. The offer number is not changed by a re-send (rejected for now: it would touch mail texts and open signing links). Badolux and winwall cart names stay, because an automation outside this repository may match them.
+
+**Not verified at build time:** real Bitrix; whether `TRAGD9060` exists in the production product list; a fresh capture of the versand fixtures (edited by hand, capture scripts adjusted). **Open:** the old production server gets (1) and (3) only when `main` is updated; a second variant signed after the first also gets its cart.
+
+Tests: `tests/unit/duschwanne-accessories.test.js`, `tests/unit/email-bitrix-cart-names.test.js`, `packages/pricing/test/drain-successor.test.ts`, `apps/server/test/signing-hassmann-cart.test.ts`, the versand web tests.

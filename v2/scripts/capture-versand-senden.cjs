@@ -91,7 +91,8 @@ const same = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b
 const changed = (base, now) => Object.fromEntries([...new Set([...Object.keys(base || {}), ...Object.keys(now || {})])]
   .filter((k) => !same((base || {})[k], (now || {})[k])).map((k) => [k, k in (now || {}) ? now[k] : "<removed>"]));
 const NUM = /ANG\d{4}-\d{4}-\d{6}/g;
-const mask = (v) => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>"));
+// the send time in the cart file names (owner 2026-12-01) → "<stamp>"
+const mask = (v) => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>").replace(/_\d{4}-\d{2}-\d{2}_\d{4}(?=\.(csv|json)\b)/g, "_<stamp>"));
 /** multipart/form-data → { fields, files: { field: [file names] } } */
 function multipart(buf, type) {
   const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(type || "");
@@ -145,7 +146,7 @@ if (require.main !== module) { module.exports = { SCENARIOS }; return; } // the 
       await page.route("**/api/email/send-offer", (r) => {
         const req = r.request(), form = multipart(req.postDataBuffer(), req.headers()["content-type"]);
         const { payload, ...fields } = form.fields;
-        seen.push({ path: "/api/email/send-offer", fields: mask(fields), files: form.files, payload: mask(changed(before, JSON.parse(payload || "{}"))) });
+        seen.push({ path: "/api/email/send-offer", fields: mask(fields), files: mask(form.files), payload: mask(changed(before, JSON.parse(payload || "{}"))) });
         return r.fulfill(answer("/api/email/send-offer") || json(SENT));
       });
       await page.route("**/api/drafts**", (r) => { if (r.request().method() === "GET") return r.fulfill(json([])); seen.push({ path: "/api/drafts", method: r.request().method() }); return r.fulfill(json({ ok: true, id: "d1" })); });

@@ -1392,8 +1392,16 @@ describe("contract: online signing — same responses, stored requests, Bitrix n
   // deal-variants-signing.test.ts); everything else of the call must still equal the old app's.
   const AH_IDS = "UF_CRM_1711019061|UF_CRM_1711017420|UF_CRM_1737548607|UF_CRM_1711092227|UF_CRM_1711019214|UF_CRM_1737557386|UF_CRM_1737557868|UF_CRM_1737644914|UF_CRM_1738336465|UF_CRM_1738336847|UF_CRM_1711092423";
   const SIGNED_OFFER_FIELDS = new RegExp(`&fields\\[(opportunity|isManualOpportunity|currencyId|UF_CRM_1768391021079|UF_CRM_1776156870205|UF_CRM_1790772236055|${AH_IDS})\\](\\[\\d+\\])?=[^&]*`, "g");
+  // ADR 038 (owner 2026-12-01): v2's completion note also files the Hassmann Warenkorb of the
+  // signed offer — one extra attachment „Hassmann_Warenkorb_<Nr>_unterschrieben.csv“ (always the
+  // last file) and one extra line of text. Exactly those two are taken out of v2's
+  // crm.timeline.comment.add here (asserted in signing-hassmann-cart.test.ts); the rest must equal legacy.
+  const SIGNED_CART_FILE = /&fields\[FILES\]\[\d+\]\[0\]=Hassmann_Warenkorb_[^&]*_unterschrieben\.csv&fields\[FILES\]\[\d+\]\[1\]=[^&]*/g;
+  const SIGNED_CART_LINE = /\s*Der angehängte Hassmann-Warenkorb entspricht dem Stand des unterschriebenen Angebots\./g;
   const v2Only = (app: string, c: { method: string; params: string }) =>
-    app === "v2" && c.method === "crm.item.update" && /stageId\]=C(38:UC_5DII17|38:UC_ON3GS1|52:UC_7NLTX7)/.test(c.params) ? c.params.replace(SIGNED_OFFER_FIELDS, "") : c.params;
+    app === "v2" && c.method === "crm.item.update" && /stageId\]=C(38:UC_5DII17|38:UC_ON3GS1|52:UC_7NLTX7)/.test(c.params) ? c.params.replace(SIGNED_OFFER_FIELDS, "")
+    : app === "v2" && c.method === "crm.timeline.comment.add" ? c.params.replace(SIGNED_CART_FILE, "").replace(SIGNED_CART_LINE, "") // ADR 038
+    : c.params;
   const calls = (app: string) => bx.take(app).map((c) => ({ ...c, params: normText(decodeURIComponent(c.params.replace(/\+/g, " "))) })).map((c) => ({ ...c, params: v2Only(app, c) }));
   const stored = async (offerNumber: string) =>
     (await db().collection("signingrequests").find({ offerNumber }).sort({ createdAt: 1 }).toArray())
