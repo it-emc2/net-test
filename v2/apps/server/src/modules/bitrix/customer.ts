@@ -15,7 +15,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { DEAL_CUSTOMER_TTL_MS, DEAL_NUMBER_RE, ERROR_AREAS, ERROR_CODES, customerOfContact, type DealCustomerResponse, type ErrorCode } from "@oc/api-contract";
 import { BitrixError, type BitrixClient } from "../../integrations/bitrix.js";
 import { reportError } from "../../platform/error-events.js";
-import { dealWithContact, hasAnyAddress, vermieterFromDeal } from "./read.js";
+import { dealWithContact, hasAnyAddress, pflegeFromDeal, vermieterFromDeal } from "./read.js";
 
 const AREA = ERROR_AREAS.kundendatenBitrixLoad;
 /** the commands of the batch, as sent (the deal id is digits only, checked before) */
@@ -141,6 +141,7 @@ export function dealCustomerLoader(bx: BitrixClient, opts: DealCustomerOptions =
       dealId, dealTitle: String(found.deal.TITLE || ""),
       customer: found.contact ? customerOfContact(found.contact) : null,
       vermieter: vermieterFromDeal(found.deal),
+      pflege: pflegeFromDeal(found.deal, found.contact), // the same for batch and single calls: both give the whole deal and contact
       source, loadedAt: new Date(now()).toISOString(),
     };
   }

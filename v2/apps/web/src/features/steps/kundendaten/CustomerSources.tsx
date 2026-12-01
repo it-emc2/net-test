@@ -9,7 +9,7 @@
 //  - „Kunde suchen“ in the local customer list (no Bitrix)
 // Nothing here blocks: a failure is said in German with „Erneut versuchen“; the fields can always
 // be typed by hand.
-import { DEAL_NUMBER_RE, ERROR_AREAS, ERROR_CODES, customerOfContact, type DealCustomerResponse } from "@oc/api-contract";
+import { DEAL_NUMBER_RE, ERROR_AREAS, ERROR_CODES, customerOfContact, type DealCustomerResponse, type DealPflege } from "@oc/api-contract";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ChevronDown, CircleAlert, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { Alert, Button, Card, CardTitle, Input, Label } from "../../../shared/ui
 import { toast } from "../../../shared/ui/toaster.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { failureOf, isAbort, type Failure } from "./failures.js";
-import { SEARCH_DELAY_MS, dealFill, dealNumberTop, hitLines, isFreshForDeal, landlordChanges, restoreChanges, savedKundendaten, searchable, type Changes, type SearchHit } from "./fill.js";
+import { SEARCH_DELAY_MS, careChanges, dealFill, dealNumberTop, hitLines, isFreshForDeal, landlordChanges, restoreChanges, savedKundendaten, searchable, type Changes, type SearchHit } from "./fill.js";
 import { dealNumber } from "./uploads.js";
 
 const KD = "Kundendaten";
@@ -149,8 +149,8 @@ function ContactLoad() {
     try {
       // the deal's own contact: one Bitrix request through the deal; any other number: today's contact route
       const cached = deal ? qc.getQueryData<DealCustomerResponse>(dealCustomerKey(deal)) : undefined;
-      let customer;
-      if (deal && cached?.customer?.bitrixContactId === contactId) customer = (await loadFresh(qc, deal)).customer;
+      let customer, pflege: DealPflege | undefined;
+      if (deal && cached?.customer?.bitrixContactId === contactId) ({ customer, pflege } = await loadFresh(qc, deal));
       else {
         const res = await call("bitrixContact", { params: { id: contactId } });
         if (!res.result || !(res.result as Record<string, unknown>).ID) throw Object.assign(new Error("Kontakt nicht gefunden"), { notFound: true });
@@ -159,6 +159,9 @@ function ContactLoad() {
       if (!still()) return;
       if (!customer) throw Object.assign(new Error("Kontakt nicht gefunden"), { notFound: true });
       apply(restoreChanges(offerNow()!, { ...customer }, type));
+      // the deal's own contact (same answer as the deal): an UNANSWERED care question takes Bitrix's level (U-113)
+      const care = careChanges(type, pflege, offerNow()?.Kundendaten ?? {}, customer.bitrixContactId);
+      if (Object.keys(care).length) apply({ [KD]: care });
       toast.success("Kontakt aus Bitrix übernommen");
       // the contact's deal becomes the offer's — only for an offer without a deal number: exactly one
       // deal is taken; several → today's pick list „Deal:“ (DealPick)

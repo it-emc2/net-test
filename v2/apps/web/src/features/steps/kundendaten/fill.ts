@@ -17,10 +17,13 @@
 //  - the deal (Hauptmenü „Bitrix Deal laden“, a NEW offer): the contact as above, the deal number
 //    into the offer, and — Badumbau, Badewannentür, Handlauf — the landlord answers of the deal
 //    (initVermieterFromDeal), unless the offer's contact is another one.
+//  - DELIBERATE DIFFERENCE (UX-CHANGES U-113, proposed): the deal also answers „Kunde hat Pflegegrad?“
+//    with Bitrix's level (careChanges) — today's UI never reads it. Not part of the recording.
 // restoreChanges and dealNumberTop live in @oc/domain (customer-data.ts): the server uses the same
 // rule for a second offer type for the same customer (ADR 027 B).
-import type { DealCustomer, DealCustomerResponse } from "@oc/api-contract";
+import type { DealCustomer, DealCustomerResponse, DealPflege } from "@oc/api-contract";
 import { dealNumberTop, restoreChanges, sameValue as same, type Changes } from "@oc/domain";
+import { chooseHasCareLevel } from "./care.js";
 import { chooseLivingSituation } from "./object.js";
 
 export { dealNumberTop, restoreChanges, type Changes };
@@ -42,6 +45,26 @@ export function landlordChanges(type: string, v: DealCustomerResponse["vermieter
   return out;
 }
 
+/**
+ * The care level Bitrix knows (UX-CHANGES U-113 — new over today's UI, which never reads it): when
+ * Bitrix has a level (deal field first, else contact field — server), the question is answered
+ * „Ja“ with that level, with exactly the consequences tapping them has (chooseHasCareLevel „Ja“,
+ * then the level; Alltagshilfe: its stored Wohnumfeld default goes, as on the page). Nothing when:
+ * Bitrix says „keine“ or nothing (left unanswered — the value may be stale and „Nein“ removes
+ * budget options), the question is answered already (never changed), the offer belongs to another
+ * contact, or the payer is Selbstzahler (the question is not asked there). The payer is never set.
+ */
+export function careChanges(type: string, p: DealPflege | undefined, kd: Fields, dealContactId: string | null): Fields {
+  if (!p?.grad) return {};
+  const formContact = String(kd.bitrixContactId ?? "").trim();
+  if (formContact && dealContactId && dealContactId !== formContact) return {}; // the offer belongs to another contact
+  if (String(kd.hasPflegegrad ?? "").trim() || String(kd.pflegegrad ?? "").trim()) return {}; // answered: never changed
+  if (kd.payer === "Selbstzahler") return {};
+  const notForAh = type === "ah" ? { wohnumfeldDone: undefined } : {};
+  const yes = { ...chooseHasCareLevel(kd, "Ja"), ...notForAh };
+  return { ...yes, pflegegrad: p.grad, ...notForAh };
+}
+
 /** a NEW offer of a deal: nothing about the customer typed yet and no deal number stored */
 export function isFreshForDeal(offer: Record<string, any> | null): boolean {
   if (!offer) return false;
@@ -54,6 +77,7 @@ export function dealFill(offer: Record<string, any>, r: DealCustomerResponse, ty
   const sections = r.customer ? restoreChanges(offer, contactFields(r.customer), type) : { Kundendaten: {} };
   const kdAfter = { ...(offer.Kundendaten ?? {}), ...sections.Kundendaten };
   const landlord = landlordChanges(type, r.vermieter, kdAfter, r.customer?.bitrixContactId ?? null);
+  Object.assign(landlord, careChanges(type, r.pflege, { ...kdAfter, ...landlord }, r.customer?.bitrixContactId ?? null)); // U-113
   for (const [f, v] of Object.entries(landlord)) if (!same(v, kdAfter[f]) && !(v === undefined && !(f in kdAfter))) sections.Kundendaten![f] = v;
   const top = dealNumberTop({ ...offer, ...(sections.postal ? { postal: { ...offer.postal, ...sections.postal } } : {}), ...(sections.mail ? { mail: { ...offer.mail, ...sections.mail } } : {}) }, r.dealId);
   delete sections.mail; delete sections.postal; // carried in `top` (whole objects)

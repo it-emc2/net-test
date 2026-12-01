@@ -2,6 +2,7 @@
 // src/routes/bitrix.js; responses and OUTGOING Bitrix calls identical (contract test with a
 // recording Bitrix stub). Writes to Bitrix (stage moves, timeline, uploads) follow in part 2.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { DealPflege } from "@oc/api-contract";
 import type { BitrixClient } from "../../integrations/bitrix.js";
 import { UserActionLog } from "../../platform/models.js";
 
@@ -14,6 +15,37 @@ const VERMIETER_VALUES: Record<string, { erforderlich: boolean; liegtVor: boolea
 };
 const VERMIETER_FILE_FIELD = "UF_CRM_1741678430123";
 const AUFTRAGSBESCHREIBUNG_FIELD = "UF_CRM_1711018687";
+
+// The care level (UX-CHANGES U-113): the deal's answer first, else the contact's.
+type PflegeOption = "1" | "2" | "3" | "4" | "5" | "none";
+/** deal „Pflegestufe vorhanden?“ (enumeration) */
+export const PFLEGE_DEAL_FIELD = "UF_CRM_1721202928";
+/** 2652 Keine Pflegestufe · 2654 Pflegestufe 1 · 2656 Pflegestufe 2 · 2658 Pflegestufe 3 · 2660 Pflegestufe 4 · 2662 Pflegestufe 5 */
+export const PFLEGE_DEAL_VALUES: Readonly<Record<string, PflegeOption>> = { "2652": "none", "2654": "1", "2656": "2", "2658": "3", "2660": "4", "2662": "5" };
+/** contact „Pflegegrad“ (enumeration) */
+export const PFLEGE_CONTACT_FIELD = "UF_CRM_1711021204";
+/** 1984 Pflegegrad 1 · 1986 Pflegegrad 2 · 1988 Pflegegrad 3 · 1990 Pflegegrad 4 · 1992 Pflegegrad 5 · 6800 kein Pflegegrad */
+export const PFLEGE_CONTACT_VALUES: Readonly<Record<string, PflegeOption>> = { "1984": "1", "1986": "2", "1988": "3", "1990": "4", "1992": "5", "6800": "none" };
+
+/** an enumeration value (option id as string or number, possibly a list, or empty/false/null) → the
+ *  first known option; an unknown id counts as empty */
+function optionOf(value: unknown, map: Readonly<Record<string, PflegeOption>>): PflegeOption | null {
+  for (const v of Array.isArray(value) ? value : [value]) {
+    if (v === null || v === undefined || v === false) continue;
+    const hit = map[String(v).trim()];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** the care level Bitrix knows: the deal's field; when it is empty (or unknown), the contact's */
+export function pflegeFromDeal(deal: any, contact: any): DealPflege {
+  const fromDeal = optionOf(deal?.[PFLEGE_DEAL_FIELD], PFLEGE_DEAL_VALUES);
+  const found = fromDeal ? { option: fromDeal, source: "deal" as const }
+    : (() => { const c = optionOf(contact?.[PFLEGE_CONTACT_FIELD], PFLEGE_CONTACT_VALUES); return c ? { option: c, source: "contact" as const } : null; })();
+  if (!found) return { grad: null, none: false, source: null };
+  return found.option === "none" ? { grad: null, none: true, source: found.source } : { grad: found.option, none: false, source: found.source };
+}
 
 const isEmpty = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
 // legacy error body was { error: err.message } with status 500 — message kept, v2 envelope
