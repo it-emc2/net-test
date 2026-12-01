@@ -6,11 +6,13 @@
 import { useQueries } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { cloneElement, useEffect, useRef, useState, type ReactElement } from "react";
-import { call } from "../../../shared/api/index.js";
+import { ApiFailure, call, getForFile } from "../../../shared/api/index.js";
+import { handFile } from "../../../shared/lib/hand-file.js";
+import { toast } from "../../../shared/ui/toaster.js";
 import { Button, Card as Panel, CardTitle, Input, Lightbox, Switch, cn, IMG } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useParams } from "react-router";
-import { LegacyLink, useOfferStore } from "../../offer/index.js";
+import { LegacyLink, flushDraft, useOfferStore, variantQuery } from "../../offer/index.js";
 import * as w from "./engine.js";
 import type { Model, State } from "./engine.js";
 import { SUPPLIERS, addCard, cardsOf, fieldsOf, hassmannPicks, isOn, modelKey, removeCard, switched, type Card, type Supplier } from "./rules.js";
@@ -306,12 +308,31 @@ export function Duschabtrennung() {
   const saveSkizze = (next: Stored | undefined) => useOfferStore.getState().patch("duschabtrennung" as never, { einbauskizze: next } as never);
   // a stored Einbauskizze follows the tray and the configuration (picks and confirmation go when they
   // change, it goes when there is none); a new one is stored once the cards were changed here or by a tap.
-  // Opening an offer writes nothing.
+  // Opening an offer writes nothing — also not the drawing data (`sheet`) a record stored before it
+  // lacks: it comes with the next change, or with „Einbauskizze als PDF“.
   useEffect(() => {
     if (!on || !ready) return;
     const now = daNow().einbauskizze as Stored | undefined, next = skizze ? recordOf(skizze.view) : undefined;
-    if (now ? JSON.stringify(now) !== JSON.stringify(next) : remembered && next?.text) saveSkizze(next);
+    const cmp = now && !now.sheet && next ? (({ sheet: _sheet, ...rest }) => rest)(next) : next;
+    if (now ? JSON.stringify(now) !== JSON.stringify(cmp) : remembered && next?.text) saveSkizze(next);
   });
+  // „Einbauskizze als PDF“ (U-112): the server draws the sheet from the SAVED draft, so the offer is
+  // saved first (as „In der bisherigen Ansicht öffnen“ does); a record without the drawing data gets it now.
+  const einbauPdf = async (view: View): Promise<void> => {
+    const fail = (description: string): void => { toast.error("Einbauskizze konnte nicht erstellt werden", { description }); };
+    if (!(daNow().einbauskizze as Stored | undefined)?.sheet) saveSkizze(recordOf(view));
+    const saved = await flushDraft();
+    if (saved.state === "conflict") return fail("Das Angebot wurde auf einem anderen Gerät geändert. Bitte laden Sie es neu und versuchen Sie es dann erneut.");
+    if (saved.state === "failed") return fail(saved.message);
+    const s = useOfferStore.getState(), q = variantQuery(s);
+    if (!s.dealId) return fail("Das Angebot ist noch nicht gespeichert.");
+    try {
+      const file = await getForFile(`/api/deals/${encodeURIComponent(s.dealId)}/einbauskizze.pdf${q ? `?${q}` : ""}`, { accept: "application/pdf" });
+      handFile(file.blob, file.filename || "Einbauskizze.pdf");
+    } catch (err) {
+      fail(err instanceof ApiFailure ? err.message : "Bitte versuchen Sie es erneut.");
+    }
+  };
   const toggle = (to: boolean) => useOfferStore.getState().patch("duschabtrennung" as never, switched(daNow(), to) as never);
   return (
     <Panel aria-labelledby="da-title">
@@ -338,7 +359,7 @@ export function Duschabtrennung() {
                 </div>
                 {model && ready ? <Wizard model={model} state={settled(c, model)} onChange={(next) => write(cards.map((x) => (x.id === c.id ? { ...x, state: next } : x)))} />
                   : <p className="m-0 text-muted-foreground" role="status">{failed ? "Konfigurator konnte nicht geladen werden." : "Konfigurator wird geladen …"}</p>}
-                {skizze?.id === c.id ? <Einbauskizze view={skizze.view} onChange={saveSkizze} /> : null}
+                {skizze?.id === c.id ? <Einbauskizze view={skizze.view} onChange={saveSkizze} onPdf={() => einbauPdf(skizze!.view)} /> : null}
               </section>
             );
           })}

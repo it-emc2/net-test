@@ -121,6 +121,10 @@ export const ERROR_CODES = {
   KASSENANTRAG_NO_OFFER: "KASSENANTRAG_NO_OFFER",
   /** Kassenantrag: the Antragsmappe PDF could not be built — nothing was filed, a later trigger retries (502) */
   KASSENANTRAG_PDF_FAILED: "KASSENANTRAG_PDF_FAILED",
+  /** Einbauskizze sheet: the saved draft holds no printable Einbauskizze (no sentence yet, or stored before the drawing data existed) (404) */
+  EINBAUSKIZZE_NONE: "EINBAUSKIZZE_NONE",
+  /** Einbauskizze sheet: the PDF engine failed (502) */
+  EINBAUSKIZZE_PDF_FAILED: "EINBAUSKIZZE_PDF_FAILED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 /** the areas a recorded failure belongs to (where in the app it happened) */

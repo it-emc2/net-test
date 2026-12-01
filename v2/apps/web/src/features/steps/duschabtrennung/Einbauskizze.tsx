@@ -1,12 +1,15 @@
 // Einbauskizze (owner 2026-11-30): the card „So wird die Dusche eingebaut“ under a complete VIGOUR
 // enclosure — the sentence in words above the top view, the picture tiles (mirror variants; one,
 // preselected, where the configuration fixes the side), the tray's lie where more than one fits,
-// and the one confirmation. The rules: einbauskizze-rules.ts; the shapes: einbauskizze-draw.ts.
-import { Check } from "lucide-react";
+// and the one confirmation; once there is a sentence, „Einbauskizze als PDF“ (the sheet for the
+// Handwerker, drawn by the server from the saved offer — U-112). The rules: einbauskizze-rules.ts;
+// the shapes: @oc/domain einbauskizze.ts (shared with the sheet).
+import { useState } from "react";
+import { Check, FileDown } from "lucide-react";
+import { einbauDrawing as drawingOf, type SkizzeDrawing as Drawing, type SkizzeRole as Role } from "@oc/domain";
 import { Alert, Button, cn } from "../../../shared/ui/index.js";
 import { ChoiceTiles } from "../../../shared/ui/choice-tiles.js";
 import { recordOf, type Choice, type LongOn, type Side, type Stored, type View } from "./einbauskizze-rules.js";
-import { drawingOf, type Drawing, type Role } from "./einbauskizze-draw.js";
 
 /** theme tokens: works in light and dark mode */
 const COLOR: Record<Role, string> = { wall: "var(--foreground)", glass: "var(--primary-text)", accent: "var(--destructive)", muted: "var(--muted-foreground)" };
@@ -39,8 +42,11 @@ function sideWords(view: View): { legend: string; tile: (s: Side) => string } {
 const LONG_TILE: Record<LongOn, string> = { rueckwand: "Lange Seite an der Rückwand", seite: "Lange Seite an der Seite" };
 const cmText = (n: number) => String(n).replace(".", ",");
 
-export function Einbauskizze({ view, onChange }: { view: View; onChange: (next: Stored) => void }) {
+/** `onPdf`: saves the offer and hands over the sheet as PDF; absent → no button */
+export function Einbauskizze({ view, onChange, onPdf }: { view: View; onChange: (next: Stored) => void; onPdf?: () => Promise<void> }) {
   const { input, choice } = view, words = sideWords(view);
+  const [busy, setBusy] = useState(false);
+  const pdf = async () => { if (busy || !onPdf) return; setBusy(true); try { await onPdf(); } finally { setBusy(false); } };
   const tile = (c: Choice) => <SkizzeSvg drawing={drawingOf(input, c, true)} />;
   const sides = view.sides.filter((s): s is Side => s != null);
   return (
@@ -72,6 +78,14 @@ export function Einbauskizze({ view, onChange }: { view: View; onChange: (next: 
               {view.confirmed ? "Bestätigt" : "Noch nicht bestätigt. Das Angebot lässt sich trotzdem erstellen."}
             </span>
           </div>
+          {onPdf ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="outline" data-action="einbauskizze-pdf" disabled={busy} onClick={() => void pdf()}>
+                <FileDown aria-hidden />{busy ? "PDF wird erstellt …" : "Einbauskizze als PDF"}
+              </Button>
+              <span className="text-[0.95rem] text-muted-foreground">Blatt für den Handwerker: Zeichnung, Satz und Maße auf einer Seite.</span>
+            </div>
+          ) : null}
         </>
       ) : !view.problem ? <p className="m-0 text-muted-foreground" data-part="answer-missing">Bitte tippen Sie das Bild an, das zum Bad passt.</p> : null}
     </section>
