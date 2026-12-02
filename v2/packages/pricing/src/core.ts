@@ -2566,8 +2566,24 @@ if (offer === "hl") {
     // ------- Resolve names/prices once
     for (const id of [...idsNeeded] as string[]) if (SUCCESSOR_FALLBACK.has(id)) idsNeeded.add(SUCCESSOR_FALLBACK.get(id));
     const productMap = await getProductsByIds([...idsNeeded]);
+    // A successor is taken from the daily-refreshed "vigor" DB first (owner 2026-12-01:
+    // TRAGD9060 is maintained there, GC price): its live net price bills the line, and the
+    // name comes from the internal record of the successor or, failing that, of the article
+    // it replaces. Not in vigor and not in the product list: back to the old article.
+    const successorIds = [...new Set(lines.map((l) => l.id).filter((id) => SUCCESSOR_FALLBACK.has(id)))];
+    let successorLive = new Map();
+    if (successorIds.length) {
+      try { successorLive = (await fetchVigourNetPrices(successorIds)) || new Map(); }
+      catch (e: any) { console.error(`[pricing] vigor live price for successor article(s) [${successorIds.join(", ")}] failed: ${e?.message || e}`); }
+    }
     for (const l of lines) {
-      if (SUCCESSOR_FALLBACK.has(l.id) && !productMap.has(l.id)) l.id = SUCCESSOR_FALLBACK.get(l.id)!;
+      if (!SUCCESSOR_FALLBACK.has(l.id)) continue;
+      const old = SUCCESSOR_FALLBACK.get(l.id)!;
+      const live = Number(successorLive.get(l.id));
+      if (live > 0) {
+        const own = productMap.get(l.id), prev = productMap.get(old);
+        productMap.set(l.id, { price: live, name: (own?.name || prev?.name || "") });
+      } else if (!productMap.has(l.id)) l.id = old;
     }
 
     // WV panel articles (V3WV* / V3WVK*) are priced in Vigor, not in the

@@ -41,4 +41,36 @@ describe("Ablaufgarnitur AGD9060 → TRAGD9060", () => {
     const r: any = await switched.computePrices(payload);
     expect(drain(r)?.productId).toBe("PR95DW001");
   });
+
+  // The successor is maintained in the "vigor" DB (GC price, owner 2026-12-01): no record in
+  // the product list is needed then.
+  describe("from the vigor DB", () => {
+    const live = (price: number | null, fail = false) => createPricingEngine(ProductModel, {
+      ...deps,
+      fetchVigourNetPrices: async (ids: string[]) => {
+        if (fail && ids.includes("TRAGD9060")) throw new Error("vigor down");
+        const m = await deps.fetchVigourNetPrices(ids);
+        if (price != null && ids.includes("TRAGD9060")) m.set("TRAGD9060", price);
+        return m;
+      },
+    });
+    it("vigor has TRAGD9060, the product list does not: TRAGD9060 at vigor's price, name of AGD9060", async () => {
+      const r: any = await live(17.46).computePrices(structuredClone(premium.payload));
+      expect(drain(r)).toMatchObject({ productId: "TRAGD9060", name: products.AGD9060!.name, unitPrice: 17.46, lineTotal: 17.46 });
+      expect(r.materials.lines.some((l: any) => l.productId === "AGD9060")).toBe(false);
+    });
+    it("vigor's price wins over the product list's", async () => {
+      const e = createPricingEngine(withSuccessor as typeof ProductModel, { ...deps, fetchVigourNetPrices: async (ids: string[]) => { const m = await deps.fetchVigourNetPrices(ids); if (ids.includes("TRAGD9060")) m.set("TRAGD9060", 18.1); return m; } });
+      const r: any = await e.computePrices(structuredClone(premium.payload));
+      expect(drain(r)).toMatchObject({ productId: "TRAGD9060", unitPrice: 18.1 });
+    });
+    it("vigor without a usable price or unreachable: AGD9060 as recorded", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const e of [live(0), live(null, true)]) {
+        const r: any = await e.computePrices(structuredClone(premium.payload));
+        expect(drain(r)).toMatchObject({ productId: "AGD9060", unitPrice: 20.2 });
+      }
+      err.mockRestore();
+    });
+  });
 });
