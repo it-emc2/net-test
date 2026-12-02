@@ -11,4 +11,7 @@ export const User = model("User", new Schema({
   active: { type: Boolean, default: true },
   signatureDataUrl: { type: String, default: "" },
   lastLoginAt: { type: Date, default: null },
+  /** Claude/MCP key (task 44726): only its sha256; empty = none. Renewing replaces it, deactivating the user blocks it. */
+  mcpKeyHash: { type: String, default: "", index: true },
+  mcpKeyAt: { type: Date, default: null },
 }, { timestamps: true, collection: "users" }));

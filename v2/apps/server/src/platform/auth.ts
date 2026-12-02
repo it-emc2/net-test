@@ -55,6 +55,11 @@ export function shouldRefresh(token: string, now = Date.now()): boolean {
   return remaining > 0 && remaining < TOKEN_TTL_MS / 2;
 }
 
+/** Claude/MCP key: random, recognisable prefix; the database keeps only the sha256. */
+export const MCP_KEY_PREFIX = "ocmcp_";
+export const newMcpKey = () => MCP_KEY_PREFIX + crypto.randomBytes(32).toString("hex");
+export const mcpKeyHash = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
+
 export function tokenFromHeaders(headers: Record<string, unknown>): string {
   const auth = String(headers.authorization || "");
   if (auth.startsWith("Bearer ")) return auth.slice(7);

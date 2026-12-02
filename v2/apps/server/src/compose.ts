@@ -10,6 +10,7 @@ import { AppConfig, Draft, Offer, Product } from "./platform/models.js";
 import { vigorPriceFetcher } from "./integrations/vigor.js";
 import { registerOffersExternal, registerOffersRead, registerOffersWrite, resolveAnsprechpartner } from "./modules/offers/index.js";
 import { registerDealDrafts } from "./modules/deal-drafts/index.js";
+import { registerMcp } from "./modules/mcp/index.js";
 import { registerEinbauskizze } from "./modules/einbauskizze/index.js";
 import { registerSends } from "./modules/sends/index.js";
 import { createSentAwarePricing, sentOfferRecorder } from "./modules/sends/index.js";
@@ -197,4 +198,5 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   });
 
   await registerPricing(app, { computePrices: (p) => pricing.computePrices(p), businessConfig, buildId: cfg.BUILD_ID });
+  await registerMcp(app, { authSecret: cfg.AUTH_SECRET }); // OC skill (task 44726): replays the routes above with the caller's token
 }

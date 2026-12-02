@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LoginResponse, MeResponse, PublicUser } from "@oc/api-contract";
 import {
-  clearSessionCookie, createToken, sessionCookie, shouldRefresh, tokenFromHeaders, verifyPassword, verifyToken,
+  clearSessionCookie, createToken, mcpKeyHash, newMcpKey, sessionCookie, shouldRefresh, tokenFromHeaders, verifyPassword, verifyToken,
 } from "../../platform/auth.js";
 import { User } from "../../platform/models.js";
 
@@ -53,5 +53,26 @@ export async function registerAuth(app: FastifyInstance, d: { authSecret: string
       return fail(req, reply, 401, "INVALID_CREDENTIALS", "Passwort falsch");
     }
     return { ok: true, email: user.email, name: user.name || "" };
+  });
+
+  // Claude/MCP key (task 44726): long-lived, so creating it needs the password again; shown once
+  app.get("/api/auth/mcp-key", async (req) => {
+    const u = (await User.findOne({ email: req.user!.email }, { mcpKeyHash: 1, mcpKeyAt: 1 }).lean()) as any;
+    return { active: !!u?.mcpKeyHash, createdAt: u?.mcpKeyHash ? u.mcpKeyAt : null };
+  });
+  app.post("/api/auth/mcp-key", async (req, reply) => {
+    const password = String(((req.body ?? {}) as Record<string, unknown>).password || "");
+    const user = await User.findOne({ email: req.user!.email, active: true });
+    if (!user || !verifyPassword(password, user.passwordHash)) return fail(req, reply, 401, "INVALID_CREDENTIALS", "Passwort falsch");
+    const key = newMcpKey();
+    user.set({ mcpKeyHash: mcpKeyHash(key), mcpKeyAt: new Date() });
+    await user.save();
+    req.log.info({ email: user.email }, "mcp key created");
+    return { key, createdAt: user.get("mcpKeyAt") };
+  });
+  app.delete("/api/auth/mcp-key", async (req) => {
+    await User.updateOne({ email: req.user!.email }, { $set: { mcpKeyHash: "", mcpKeyAt: null } });
+    req.log.info({ email: req.user!.email }, "mcp key revoked");
+    return { ok: true as const };
   });
 }

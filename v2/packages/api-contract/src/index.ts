@@ -650,6 +650,10 @@ export const endpoints = {
   postBalance: { method: "GET", path: "/api/post/balance", response: z.looseObject({ ok: z.boolean().nullish(), balance: z.union([z.number(), z.string()]).nullish(), currency: z.string().nullish() }) },
   /** the signed-in user's own password once more (release of a letter without deal number); body: password */
   confirmPassword: { method: "POST", path: "/api/auth/confirm-password", response: z.looseObject({ email: z.string().nullish() }) },
+  /** Claude/MCP key of the logged-in user (task 44726): status, create (password; shown once), revoke */
+  mcpKey: { method: "GET", path: "/api/auth/mcp-key", response: z.object({ active: z.boolean(), createdAt: z.union([z.string(), z.date()]).nullish() }) },
+  createMcpKey: { method: "POST", path: "/api/auth/mcp-key", response: z.object({ key: z.string(), createdAt: z.union([z.string(), z.date()]) }) },
+  revokeMcpKey: { method: "DELETE", path: "/api/auth/mcp-key", response: z.object({ ok: z.literal(true) }) },
   /** how an offer was sent before (newest first) */
   /** registers an offer number for this device; `changed`: it was taken, `offerNumber` is the one to use (audit F12) */
   claimOfferNumber: { method: "POST", path: "/api/offer-numbers/claim", response: z.looseObject({ offerNumber: z.string().nullish(), changed: z.boolean().nullish() }) },
