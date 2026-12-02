@@ -37,7 +37,7 @@ beforeAll(async () => {
         draft = { ...draft, payload: b.payload, revision: draft.revision + 1 };
         return { dealId: "4711", revision: draft.revision, changed: true, by: req.user!.email };
       });
-      a.post("/api/price", async (req) => ({ total: (req.body as any).notes === "neu" ? 200 : 100 }));
+      a.post("/api/price", async (req) => ({ total: (req.body as any).notes === "neu" ? 200 : 100, materialsDisplayUI: { lines: [] } }));
       await registerMcp(a, { authSecret: SECRET });
     },
   });
@@ -84,7 +84,7 @@ describe("tools", () => {
   });
   it("get_offer = draft + price; update_offer merges, saves on the read revision, as the key's user", async () => {
     const k = `Bearer ${await newKey()}`;
-    expect(text(await rpc(k, "tools/call", { name: "get_offer", arguments: { dealId: "4711" } })).price.total).toBe(100);
+    expect(text(await rpc(k, "tools/call", { name: "get_offer", arguments: { dealId: "4711" } })).price).toEqual({ total: 100 }); // display copies dropped
     const r = text(await rpc(k, "tools/call", { name: "update_offer", arguments: { dealId: "4711", changes: { notes: "neu" } } }));
     expect(r).toMatchObject({ revision: 4, by: "tr@test.local", price: { total: 200 } });
     expect(draft.payload).toMatchObject({ name: "Muster", notes: "neu" });

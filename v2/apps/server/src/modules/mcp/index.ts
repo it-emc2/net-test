@@ -25,6 +25,8 @@ type Tool = { description: string; inputSchema: object; run: (a: any, call: Call
 
 const q = (v: unknown) => encodeURIComponent(String(v ?? ""));
 const variant = (a: any) => (a.variantId ? `?variant=${q(a.variantId)}` : "");
+/** the price without its display copies (…DisplayUI / …DisplayDocx repeat the same lines; ~3× the tokens) */
+const lean = (price: any) => Object.fromEntries(Object.entries(price ?? {}).filter(([k]) => !/Display(UI|Docx)$/.test(k)));
 const ok = (r: { status: number; json: any }) => {
   if (r.status >= 400) throw new Error(r.json?.error?.message || `HTTP ${r.status}`);
   return r.json;
@@ -46,7 +48,7 @@ export const TOOLS: Record<string, Tool> = {
     inputSchema: obj({ dealId: str("Bitrix-Deal-Nr."), variantId: str("optional: Variante") }, ["dealId"]),
     run: async (a, call) => {
       const draft = ok(await call("GET", `/api/deals/${q(a.dealId)}/draft${variant(a)}`));
-      const price = ok(await call("POST", "/api/price", draft.payload));
+      const price = lean(ok(await call("POST", "/api/price", draft.payload)));
       return { ...draft, price };
     },
   },
@@ -61,7 +63,7 @@ export const TOOLS: Record<string, Tool> = {
       const draft = ok(await call("GET", `/api/deals/${q(a.dealId)}/draft${variant(a)}`));
       const payload = { ...draft.payload, ...a.changes };
       const saved = ok(await call("PUT", `/api/deals/${q(a.dealId)}/draft${variant(a)}`, { offerType: draft.offerType, payload, baseRevision: draft.revision }));
-      const price = ok(await call("POST", "/api/price", payload));
+      const price = lean(ok(await call("POST", "/api/price", payload)));
       return { ...saved, price };
     },
   },

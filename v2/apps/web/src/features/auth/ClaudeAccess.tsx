@@ -33,7 +33,10 @@ export function ClaudeAccess() {
         <div className="grid gap-1">
           <p className="m-0 text-[0.85rem] font-semibold">Nur jetzt sichtbar – in Claude Code einfügen:</p>
           <textarea readOnly value={command} aria-label="Befehl für Claude Code" className="h-28 w-full rounded-lg border-2 border-input bg-card p-2 font-mono text-[0.75rem]" onFocus={(e) => e.currentTarget.select()} />
-          <Button type="button" variant="secondary" onClick={() => void navigator.clipboard?.writeText(command)}>Kopieren</Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" onClick={() => void navigator.clipboard?.writeText(command)}>Kopieren</Button>
+            <Button type="button" variant="secondary" onClick={() => setKey("")}>Fertig</Button>
+          </div>
         </div>
       ) : asking ? (
         <form className="grid gap-1" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
