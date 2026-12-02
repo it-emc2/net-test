@@ -1,23 +1,28 @@
-// Kassenantrag vor Ort — the pure rules of the Kundendaten card (src/features/steps/kundendaten/
+// Kassenantrag vor Ort — the pure rules of the step „Antrag Pflegekasse“ (src/features/steps/kundendaten/
 // kassenantrag-rules.ts), the photo reducer's sizes and the admin chip lists. KASSENANTRAG-PLAN §15/§16.
 import { DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, PFLEGEKASSEN, findKasse } from "@oc/domain";
 import { describe, expect, it } from "vitest";
 import { addChip, confirmChip, discardChip, removeChip } from "../src/features/admin/kassenantrag-chips.js";
 import {
   addOwnPoint, answersOf, chipsOf, entryAfterCm, kasseSuggestions, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
-  showCard, statusLine, statusOf, toggleExisting, toggleHard,
+  showStep, statusLine, statusOf, toggleExisting, toggleHard,
 } from "../src/features/steps/kundendaten/kassenantrag-rules.js";
 import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
 import { flagOn } from "../src/shared/lib/feature-flags.js";
 
 const kasse = (id: string) => PFLEGEKASSEN.find((k) => k.id === id)!;
 
-describe("Kassenantrag: when the card is shown", () => {
-  it("only with the switch on, for a Badumbau of a Kassenkunde", () => {
-    expect(showCard(true, "bu", "Kassenkunde")).toBe(true);
-    expect(showCard(false, "bu", "Kassenkunde")).toBe(false);
-    expect(showCard(true, "bu", "Selbstzahler")).toBe(false);
-    expect(showCard(true, "bwt", "Kassenkunde")).toBe(false);
+describe("Kassenantrag: when the step exists", () => {
+  it("only with the switch on, for a Badumbau of a Kassenkunde without an application who lets EmC2 apply (owner 2026-12-02)", () => {
+    const kd = { payer: "Kassenkunde", pflegekasseAntrag: "Nein", pflegekasseEmc2Antrag: "Ja" };
+    expect(showStep(true, "bu", kd)).toBe(true);
+    expect(showStep(false, "bu", kd)).toBe(false);
+    expect(showStep(true, "bu", { ...kd, payer: "Selbstzahler" })).toBe(false);
+    expect(showStep(true, "bwt", kd)).toBe(false);
+    expect(showStep(true, "bu", { ...kd, pflegekasseAntrag: "Ja" })).toBe(false);
+    expect(showStep(true, "bu", { ...kd, pflegekasseEmc2Antrag: "Nein" })).toBe(false);
+    expect(showStep(true, "bu", { ...kd, pflegekasseEmc2Antrag: "" })).toBe(false);
+    expect([showStep(true, "bu", undefined), showStep(true, null, kd)]).toEqual([false, false]);
   });
   it("the switch is on only for exactly `true` in the public config", () => {
     expect(flagOn({ KASSENANTRAG: true }, "KASSENANTRAG")).toBe(true);

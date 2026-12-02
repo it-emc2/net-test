@@ -1,6 +1,6 @@
-// Kassenantrag vor Ort (KASSENANTRAG-PLAN §15/§16): the card „Antrag an die Pflegekasse vorbereiten“
-// in Kundendaten, the Kasse suggestions and the admin chip list. A NEW feature — no recording of
-// today's UI; the stored shape is the contract's (@oc/domain WizardPayloadSchema `kassenantrag`).
+// Kassenantrag vor Ort (KASSENANTRAG-PLAN §15/§16): the step „Antrag Pflegekasse“ (until 2026-12-02 a
+// card with a switch in Kundendaten), the Kasse suggestions and the admin chip list. A NEW feature — no
+// recording of today's UI; the stored shape is the contract's (@oc/domain WizardPayloadSchema `kassenantrag`).
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,79 +16,203 @@ vi.mock("../src/features/steps/kundendaten/photo-reduce.js", () => ({
 
 const KEY = "t-0123456789abcdef01234567";
 const ON = { "GET /admin/api/config/public": { body: { LABOR_RATE_KK: 69.5, KASSENANTRAG: true } } };
+const OFF = { "GET /admin/api/config/public": { body: { LABOR_RATE_KK: 69.5 } } };
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
 const ka = () => offer().kassenantrag;
 afterEach(() => { vi.unstubAllGlobals(); setCustomerMode(false); });
 
+const serverFor = (handlers: Record<string, Reply | ((b: unknown) => Reply)> = {}) => fakeServer({
+  ...BASE, ...ON,
+  "GET /api/kassenantrag/chips": { body: { chips: ["In die Wanne einsteigen", "Toilette zu niedrig"] } },
+  "POST /api/kassenantrag/chips/propose": { body: { ok: true, added: true } },
+  "POST /api/kassenantrag/files": { status: 201, body: { id: "a".repeat(24), name: "bad.jpg", mime: "image/jpeg", size: 1 } },
+  "DELETE /api/kassenantrag/files/*": { body: { ok: true } },
+  ...handlers,
+});
 async function open(type: string, handlers: Record<string, Reply | ((b: unknown) => Reply)> = {}) {
-  const server = fakeServer({
-    ...BASE, ...ON,
-    "GET /api/kassenantrag/chips": { body: { chips: ["In die Wanne einsteigen", "Toilette zu niedrig"] } },
-    "POST /api/kassenantrag/chips/propose": { body: { ok: true, added: true } },
-    "POST /api/kassenantrag/files": { status: 201, body: { id: "a".repeat(24), name: "bad.jpg", mime: "image/jpeg", size: 1 } },
-    "DELETE /api/kassenantrag/files/*": { body: { ok: true } },
-    ...handlers,
-  });
-  renderApp(`/deal/${KEY}/${type}/Kundendaten`);
+  const server = serverFor(handlers);
+  const router = renderApp(`/deal/${KEY}/${type}/Kundendaten`);
   await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
-  return server;
+  return Object.assign(server, { router });
 }
 const radio = async (group: string, value: string) => userEvent.click(within(screen.getByRole("group", { name: group })).getByRole("radio", { name: value }));
 const kassenkunde = () => radio("Ist der Kunde Selbstzahler oder Kassenkunde?", "Kassenkunde");
-const theSwitch = () => screen.findByRole("switch", { name: "Antrag an die Pflegekasse vorbereiten" });
-async function switchOn() {
-  await userEvent.click(await theSwitch());
+const APPLIED = "Antrag auf Zuschuss bei Pflegekasse gestellt?", MAY = "Darf EmC2 für Sie diesen Antrag stellen?";
+/** Kundendaten: Kassenkunde, no application yet, EmC2 may apply — the step exists */
+async function letEmc2Apply() {
+  await kassenkunde();
+  await radio(APPLIED, "Nein");
+  await radio(MAY, "Ja");
+}
+const nav = () => screen.getByRole("navigation", { name: "Schritte" });
+const stepLink = () => within(nav()).queryByRole("link", { name: /^Antrag Pflegekasse/ });
+const stepNames = () => within(nav()).getAllByRole("link").map((a) => (a.getAttribute("aria-label") ?? "").split(" – ")[0]);
+const settle = () => new Promise((r) => setTimeout(r, 50));
+/** to the step through the step list; the questions are there at once */
+async function toStep() {
+  await waitFor(() => expect(stepLink()).toBeTruthy());
+  await userEvent.click(stepLink()!);
   return screen.findByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" });
 }
 
-describe("Kassenantrag card: when it is shown", () => {
-  it("absent while the switch is not in the public config", async () => {
-    await open("bu", { "GET /admin/api/config/public": { body: { LABOR_RATE_KK: 69.5 } } });
+describe("Kassenantrag: when the step „Antrag Pflegekasse“ exists", () => {
+  it("absent by default (Badumbau, Kassenkunde, nothing answered)", async () => {
+    await open("bu");
     await kassenkunde();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByTestId("kassenantrag")).toBeNull();
+    await settle();
+    expect(stepLink()).toBeNull();
     expect(ka()).toBeUndefined();
   });
 
-  it("absent for a Selbstzahler and for another offer type; changing the payer deletes nothing", async () => {
+  it("absent with „Antrag gestellt?“ Ja and with „Darf EmC2 …?“ Nein", async () => {
     await open("bu");
-    await radio("Ist der Kunde Selbstzahler oder Kassenkunde?", "Selbstzahler");
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByTestId("kassenantrag")).toBeNull();
     await kassenkunde();
-    await switchOn();
-    await radio("Ist der Kunde Selbstzahler oder Kassenkunde?", "Selbstzahler");
-    expect(screen.queryByTestId("kassenantrag")).toBeNull();
-    expect(ka().on).toBe(true); // kept
+    await radio(APPLIED, "Ja");
+    await settle();
+    expect(stepLink()).toBeNull();
+    await radio(APPLIED, "Nein");
+    await radio(MAY, "Nein");
+    await settle();
+    expect(stepLink()).toBeNull();
   });
 
-  it("absent for a Badewannentür of a Kassenkunde", async () => {
+  it("present with Nein + Ja, right after Kundendaten; gone again when an answer changes", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await waitFor(() => expect(stepLink()).toBeTruthy());
+    const names = stepNames();
+    expect(names[names.indexOf("Kundendaten") + 1]).toBe("Antrag Pflegekasse");
+    expect(names[names.indexOf("Antrag Pflegekasse") + 1]).toBe("Arbeiten");
+    await radio(MAY, "Nein");
+    await waitFor(() => expect(stepLink()).toBeNull());
+    await radio(MAY, "Ja");
+    await waitFor(() => expect(stepLink()).toBeTruthy());
+    await radio(APPLIED, "Ja");
+    await waitFor(() => expect(stepLink()).toBeNull());
+  });
+
+  it("absent for a Selbstzahler", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await waitFor(() => expect(stepLink()).toBeTruthy());
+    await radio("Ist der Kunde Selbstzahler oder Kassenkunde?", "Selbstzahler");
+    await waitFor(() => expect(stepLink()).toBeNull());
+  });
+
+  it("absent for another offer type (Badewannentür of a Kassenkunde with Nein + Ja)", async () => {
     await open("bwt");
-    await kassenkunde();
-    await new Promise((r) => setTimeout(r, 50));
+    await letEmc2Apply();
+    await settle();
+    expect(stepLink()).toBeNull();
+    expect(stepNames()).not.toContain("Antrag Pflegekasse");
+  });
+
+  it("absent while the switch is not in the public config", async () => {
+    await open("bu", OFF);
+    await letEmc2Apply();
+    await settle();
+    expect(stepLink()).toBeNull();
+  });
+
+  it("the card is no longer in Kundendaten (no switch there), also with Nein + Ja", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await waitFor(() => expect(stepLink()).toBeTruthy());
+    expect(screen.queryByTestId("kassenantrag")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Antrag an die Pflegekasse vorbereiten" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeNull();
+  });
+
+  it("the address of the hidden step falls back to the first step", async () => {
+    const server = serverFor();
+    const router = renderApp(`/deal/${KEY}/bu/Kassenantrag`);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/deal/${KEY}/bu/Kundendaten`));
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    expect(server.count("GET /admin/api/config/public")).toBeGreaterThan(0);
+  });
+
+  it("an offer that has the step opens on it (reload); without the switch the same address falls back", async () => {
+    const draft = { body: { dealId: KEY, revision: 3, offerType: "bu", payload: { activeOffer: "bu", Kundendaten: { payer: "Kassenkunde", pflegekasseAntrag: "Nein", pflegekasseEmc2Antrag: "Ja" } }, updatedAt: "2026-12-01T10:00:00.000Z", updatedBy: "ap@example.test" } };
+    serverFor({ "GET /api/deals/*/draft": draft });
+    const router = renderApp(`/deal/${KEY}/bu/Kassenantrag`);
+    await screen.findByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" });
+    expect(router.state.location.pathname).toBe(`/deal/${KEY}/bu/Kassenantrag`);
+  });
+
+  it("… and falls back when the switch is off", async () => {
+    const draft = { body: { dealId: KEY, revision: 3, offerType: "bu", payload: { activeOffer: "bu", Kundendaten: { payer: "Kassenkunde", pflegekasseAntrag: "Nein", pflegekasseEmc2Antrag: "Ja" } }, updatedAt: "2026-12-01T10:00:00.000Z", updatedBy: "ap@example.test" } };
+    serverFor({ ...OFF, "GET /api/deals/*/draft": draft });
+    const router = renderApp(`/deal/${KEY}/bu/Kassenantrag`);
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    expect(router.state.location.pathname).toBe(`/deal/${KEY}/bu/Kundendaten`);
     expect(screen.queryByTestId("kassenantrag")).toBeNull();
   });
 });
 
-describe("Kassenantrag card: the answers", () => {
-  it("off: only the switch row; on: the card, stored as `on: true`; off again keeps the answers", async () => {
+describe("Kassenantrag: Weiter / Zurück", () => {
+  it("hidden: Kundendaten → Arbeiten and back, the step is skipped", async () => {
     await open("bu");
     await kassenkunde();
-    await theSwitch();
+    await settle();
+    expect(screen.getByRole("link", { name: "Weiter zu Arbeiten" })).toBeTruthy();
+    await userEvent.click(within(nav()).getByRole("link", { name: /^Arbeiten/ }));
+    expect(await screen.findByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
+  });
+  it("shown: Kundendaten → Antrag Pflegekasse → Arbeiten", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    expect(await screen.findByRole("link", { name: "Weiter zu Antrag Pflegekasse" })).toBeTruthy();
+    await toStep();
+    expect(screen.getByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Weiter zu Arbeiten" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Weiter zu Arbeiten" })); // nothing on the step blocks it
+    expect(await screen.findByRole("link", { name: "Zurück zu Antrag Pflegekasse" })).toBeTruthy();
+  });
+});
+
+describe("Kassenantrag: the answers on the step", () => {
+  it("the questions without a switch; the first answer stores the whole shape with `on: true`", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    const hard = await toStep();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByText("Antrag an die Pflegekasse vorbereiten")).toBeTruthy();
     expect(screen.getByText("Geht ans Büro, nicht an die Kasse. Jede Angabe ist freiwillig – was fehlt, klärt das Büro.")).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeNull();
-    await switchOn();
-    expect(ka()).toEqual({ on: true, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
-    await userEvent.click(screen.getByText("Toilette zu niedrig"));
-    await userEvent.click(await theSwitch());
-    expect(screen.queryByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeNull();
-    expect(ka()).toMatchObject({ on: false, hard: ["Toilette zu niedrig"] });
+    expect(ka()).toBeUndefined(); // opening the step stores nothing
+    await waitFor(() => expect(within(hard).getByText("Toilette zu niedrig")).toBeTruthy());
+    await userEvent.click(within(hard).getByText("Toilette zu niedrig"));
+    expect(ka()).toEqual({ on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
+  });
+
+  it("an older `on: false` becomes `on: true` with the next answer; other answers and keys are kept", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    useOfferStore.getState().setTop({ kassenantrag: { on: false, hard: ["Toilette zu niedrig"], helper: "niemand", extra: 1 } } as never);
+    await toStep();
+    await userEvent.click(screen.getByRole("button", { name: "55 cm" }));
+    expect(ka()).toMatchObject({ on: true, hard: ["Toilette zu niedrig"], helper: "niemand", entryBeforeCm: "55", extra: 1 });
+  });
+
+  it("stored answers survive when the step is hidden (nothing deleted, nothing shown)", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
+    const before = structuredClone(ka());
+    await userEvent.click(screen.getByRole("link", { name: "Zurück zu Kundendaten" }));
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    await radio(MAY, "Nein");
+    await waitFor(() => expect(stepLink()).toBeNull());
+    expect(ka()).toEqual(before);
+    await radio("Ist der Kunde Selbstzahler oder Kassenkunde?", "Selbstzahler");
+    expect(ka()).toEqual(before);
+    expect(screen.queryByTestId("kassenantrag")).toBeNull();
   });
 
   it("chips, helper, existing, entry height and quick pick, consent store what the contract says", async () => {
     await open("bu");
-    await kassenkunde();
-    const hard = await switchOn();
+    await letEmc2Apply();
+    const hard = await toStep();
     await waitFor(() => expect(within(hard).getByText("Toilette zu niedrig")).toBeTruthy()); // the loaded list
     await userEvent.click(within(hard).getByText("In die Wanne einsteigen"));
     await userEvent.click(within(hard).getByText("Toilette zu niedrig"));
@@ -120,20 +244,21 @@ describe("Kassenantrag card: the answers", () => {
 
     await userEvent.click(screen.getByRole("checkbox", { name: /Ich bin einverstanden/ }));
     expect(ka().consent).toBe(true);
+    expect(ka().on).toBe(true);
   });
 
   it("„danach“ follows the chosen tray", async () => {
     await open("bu");
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
+    await toStep();
     useOfferStore.getState().patch("duschwanne" as never, { trayEnabled: true, chosenTrayProductId: "SLA12090", traySize: "120 x 90 x 3 cm" } as never);
     await waitFor(() => expect(within(screen.getByTestId("ka-after")).getByText("3 cm")).toBeTruthy());
   });
 
   it("an own point is selected at once, stored as text and proposed to the shared list", async () => {
     const server = await open("bu");
-    await kassenkunde();
-    const hard = await switchOn();
+    await letEmc2Apply();
+    const hard = await toStep();
     await userEvent.click(within(hard).getByRole("button", { name: "+ Eigener Punkt" }));
     await userEvent.type(screen.getByLabelText("Eigener Punkt"), "Treppe zum Bad{Enter}");
     expect(ka().hard).toEqual(["Treppe zum Bad"]);
@@ -146,8 +271,8 @@ describe("Kassenantrag card: the answers", () => {
 
   it("Versichertennummer and Geburtsdatum go into the Kundendaten fields of the other offer types", async () => {
     await open("bu");
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
+    await toStep();
     await userEvent.type(screen.getByLabelText("Versichertennummer (falls zur Hand)"), "A123456789");
     expect(offer().Kundendaten.kk_versichertennr).toBe("A123456789");
     expect(screen.getByLabelText("Geburtsdatum (falls zur Hand)").getAttribute("type")).toBe("date");
@@ -155,8 +280,8 @@ describe("Kassenantrag card: the answers", () => {
 
   it("the status line counts and is internal (hidden in the Kundenmodus, the questions stay)", async () => {
     await open("bu");
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
+    await toStep();
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 0 von 7 Angaben");
     expect(screen.getByTestId("ka-status").textContent).toContain("Einverständnis fehlt");
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
@@ -166,23 +291,23 @@ describe("Kassenantrag card: the answers", () => {
     expect(screen.getByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeTruthy();
   });
 
-  it("„Weiter“ is not blocked by an empty card", async () => {
+  it("„Weiter“ of Kundendaten is not blocked by the empty step", async () => {
     await open("bu");
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
     useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Frau", firstName: "Erika", lastName: "Muster", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
     const problem = checkKundendaten();
     expect(problem?.message ?? "").not.toMatch(/Kassenantrag|schwer|Einstieg|Foto|Versicherten|Geburt|Einverst/);
   });
 });
 
-describe("Kassenantrag card: the photos", () => {
+describe("Kassenantrag: the photos", () => {
   it("an upload stores {id, name}; removing deletes it on the server and in the offer", async () => {
     const server = await open("bu");
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
+    await toStep();
     await userEvent.upload(screen.getByTestId("ka-photo-file"), new File(["\xff\xd8\xff"], "bad.jpg", { type: "image/jpeg" }));
     await waitFor(() => expect(ka().files).toEqual([{ id: "a".repeat(24), name: "bad.jpg" }]));
+    expect(ka().on).toBe(true);
     const up = server.calls.find((c) => c.key === "POST /api/kassenantrag/files")!.body as Record<string, unknown>;
     expect(up).toMatchObject({ key: KEY, name: "bad.jpg", mime: "image/jpeg" });
     expect(typeof up.base64).toBe("string");
@@ -198,11 +323,11 @@ describe("Kassenantrag card: the photos", () => {
 
   it("the server's refusal is shown in its words; nothing is stored", async () => {
     await open("bu", { "POST /api/kassenantrag/files": { status: 409, body: { error: { code: "KASSENANTRAG_FILE_LIMIT", message: "Höchstens 4 Fotos je Angebot", requestId: "t" } } } });
-    await kassenkunde();
-    await switchOn();
+    await letEmc2Apply();
+    await toStep();
     await userEvent.upload(screen.getByTestId("ka-photo-file"), new File(["x"], "bad.jpg", { type: "image/jpeg" }));
     expect(await screen.findByText("Höchstens 4 Fotos je Angebot")).toBeTruthy();
-    expect(ka().files).toEqual([]);
+    expect(ka()).toBeUndefined();
   });
 });
 
@@ -230,6 +355,13 @@ describe("Kassenantrag: the Kasse suggestions", () => {
     await userEvent.clear(name);
     await userEvent.type(name, "Eigene Kasse Nord");
     expect(offer().Kundendaten.kassenkundeName).toBe("Eigene Kasse Nord");
+  });
+  it("the suggestions stay in Kundendaten with the step shown", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await radio("Kunde hat Pflegegrad?", "Ja");
+    await waitFor(() => expect(stepLink()).toBeTruthy());
+    expect(screen.getByRole("combobox", { name: "Name der Krankenkasse" })).toBeTruthy();
   });
   it("no suggestions while the switch is off (the plain field)", async () => {
     await open("bu", { "GET /admin/api/config/public": { body: {} } });

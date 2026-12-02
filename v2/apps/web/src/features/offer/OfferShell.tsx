@@ -17,7 +17,8 @@ import { StepDrawer } from "./StepDrawer.js";
 import { TEXT as VARIANT, variantInSearch, variantSearch } from "./model/variants.js";
 import { usePrice } from "./model/usePrice.js";
 import { TEXT as SECOND } from "./model/second-offer.js";
-import { OFFER_TITLES, STEPS, askBeforeLeaving, checkStep, firstStep, flowSteps, groupStartingAt, isReferenzStep, isStepOf, stepLabel, stepStatuses, type StepStatus } from "./steps.js";
+import { useFeatureFlags } from "../../shared/lib/feature-flags.js";
+import { OFFER_TITLES, askBeforeLeaving, checkStep, firstStep, groupStartingAt, isConditionalStep, isReferenzStep, isStepOf, stepLabel, stepStatuses, visibleSteps, type StepStatus } from "./steps.js";
 
 /** status of every step, derived from the offer (memoized; follows typing with a delay, never blocks it) */
 function useStatuses(type: NewOfferType): Record<string, StepStatus> {
@@ -25,6 +26,14 @@ function useStatuses(type: NewOfferType): Record<string, StepStatus> {
   const price = usePrice().data;
   // the step checks read the store itself, which holds exactly this offer
   return useMemo(() => stepStatuses(type, offer, price), [type, offer, price]);
+}
+/** the steps of the open offer as they are now (a conditional step comes and goes with its answers);
+ *  `known` false while the server's switches still load */
+function useVisibleSteps(type: NewOfferType): { steps: readonly string[]; known: boolean } {
+  const { flag, known } = useFeatureFlags();
+  // a joined string: the frame re-renders only when the list changes, not on every keystroke
+  const joined = useOfferStore((s) => visibleSteps(type, { offer: s.offer, flag }).join("|"));
+  return useMemo(() => ({ steps: joined.split("|"), known }), [joined, known]);
 }
 const countsIn = (st: Record<string, StepStatus>) => {
   const k = Object.values(st).map((v) => v.kind).filter((v) => v !== "off" && v !== "none");
@@ -50,7 +59,7 @@ function StatusIcon({ s }: { s: StepStatus }) {
 }
 
 /** The step list with a status per step (done / warning / open / not chosen) and the progress on top. */
-function StepList({ type, base, q, current, statuses, onLeave }: { type: NewOfferType; base: string; q: string; current: string; statuses: Record<string, StepStatus>; onLeave: (e: MouseEvent, to: string) => void }) {
+function StepList({ type, steps, base, q, current, statuses, onLeave }: { type: NewOfferType; steps: readonly string[]; base: string; q: string; current: string; statuses: Record<string, StepStatus>; onLeave: (e: MouseEvent, to: string) => void }) {
   const { done, total } = countsIn(statuses);
   return (
     <div className="grid gap-2">
@@ -63,7 +72,7 @@ function StepList({ type, base, q, current, statuses, onLeave }: { type: NewOffe
         </div>
       ) : null}
       <ol className="m-0 grid list-none gap-1 p-0">
-        {STEPS[type].map((s) => {
+        {steps.map((s) => {
           const group = groupStartingAt(type, s);
           const st = statuses[s] ?? { kind: "none" as const };
           const active = s === current;
@@ -171,11 +180,16 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
   const asked = variantInSearch(location.search); // ?variante=<id> (ADR 027 A)
   const open = useOpenOffer(dealId, type, asked);
   const variantId = useOfferStore((s) => (s.dealId === dealId ? s.variantId : null));
+  const shown = useVisibleSteps(type);
+  // a conditional step that does not exist (now) is no step of this offer: its address falls back to
+  // the first step, as an unknown one — but not while the server's switches still load (a reload on
+  // the step keeps its place)
+  const isStep = isStepOf(type, step) && (shown.steps.includes(step) || (isConditionalStep(step) && !shown.known));
   // an address without the variant: the one that is open is written into it (same page, nothing reloads)
   useEffect(() => {
     // only on a step: the frame's own redirect to the first step carries the variant already
-    if (open.status === "ready" && !asked && variantId && isStepOf(type, step)) navigate({ pathname: location.pathname, search: variantSearch(variantId) }, { replace: true });
-  }, [open.status, asked, variantId, location.pathname, navigate, type, step]);
+    if (open.status === "ready" && !asked && variantId && isStep) navigate({ pathname: location.pathname, search: variantSearch(variantId) }, { replace: true });
+  }, [open.status, asked, variantId, location.pathname, navigate, isStep]);
   useEffect(() => { if (open.status === "moved") toast.info(VARIANT.gone, { id: "variant-gone" }); }, [open.status]);
   // ADR 027 B / 030: an address with a type the deal has no variant of opens the deal's offer — said in one line, never created from a URL
   // ADR 030: an address that names the variant follows its type silently
@@ -207,13 +221,13 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
   if (open.status === "error") return <Page title="Das Angebot kann nicht geöffnet werden"><Alert kind="error">{open.message}</Alert></Page>;
   if (open.status === "other-type") return <Navigate to={`/deal/${dealId}/${open.type}${location.search}`} replace />;
   if (open.status === "of-type") return <Navigate to={`${location.pathname}${variantSearch(open.variantId)}`} replace />;
-  if (!isStepOf(type, step)) return <Navigate to={`${base}/${firstStep(type)}${q}`} replace />;
+  if (!isStep) return <Navigate to={`${base}/${firstStep(type)}${q}`} replace />;
 
   const temp = dealId.startsWith("t-");
   // Referenzbilder are outside Weiter / Zurück (as today); they have their own way back
-  const steps = flowSteps(type);
-  const inFlow = !isReferenzStep(step);
+  const steps = shown.steps.filter((s) => !isReferenzStep(s));
   const at = steps.indexOf(step);
+  const inFlow = !isReferenzStep(step) && at >= 0;
   const prev = inFlow ? steps[at - 1] : undefined, next = inFlow ? steps[at + 1] : undefined;
   // a step may ask one question before it is left (askBeforeLeaving); it then goes on by itself once answered
   const leaveTo = (e: MouseEvent, to: string) => {
@@ -247,10 +261,10 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
         {/* on a PC with room the header shows the total instead (HeaderTotal) — never both */}
         <div data-testid="bar-money" className={cn("contents", MONEY_IN_HEADER_HIDES)}><BarMoney base={base} fallback={<Total />} className="max-[479px]:min-w-0 max-[479px]:shrink" /></div>
       </div> : null}
-      <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}><StepList type={type} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} /></StepDrawer>
+      <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}><StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} /></StepDrawer>
       <nav aria-label="Schritte" className={cn("hidden content-start gap-4 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
         <p className="m-0 font-bold">{title}</p>
-        <StepList type={type} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} />
+        <StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} />
         {wide && sidebar ? <div data-testid="sidebar-money" className={cn("grid gap-4", MONEY_IN_HEADER_HIDES)}><Total /><SelfPayRows base={base} /></div> : null}
         {/* save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
         <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>

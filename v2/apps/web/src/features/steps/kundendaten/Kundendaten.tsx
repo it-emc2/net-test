@@ -20,7 +20,7 @@ import { hasContactData, hasDeploymentData, hasInsuranceData, showLandlordAnswer
 import { useAutoRoute } from "../arbeitszeit/auto-route.js";
 import { CustomerSources } from "./CustomerSources.js";
 import { MainContactQuestionHost } from "./MainContact.js";
-import { KasseNameField, KassenantragCard } from "./Kassenantrag.js";
+import { KasseNameField } from "./Kassenantrag.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
 import { AhHints, AhLiving, AhPreparation, AhTwoPersons } from "./AhBlocks.js";
 import { ahFollowNames } from "./ah.js";
@@ -461,8 +461,7 @@ export function Kundendaten() {
       {markupTextSection(type) === "Kundendaten" ? <Markup /> : null}
       <CareLevel />
       {ah ? <AhTwoPersons /> : <SecondPerson />}
-      {/* Kassenantrag vor Ort: only while the server's switch is on, Badumbau of a Kassenkunde */}
-      <KassenantragCard />
+      {/* Kassenantrag vor Ort: its own step „Antrag Pflegekasse“ after this one (owner 2026-12-02) */}
       {ah ? <AhHints /> : null}
       <Wohnumfeld />
       <Property />

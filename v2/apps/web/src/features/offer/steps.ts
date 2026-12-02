@@ -7,7 +7,8 @@ import { OFFER_TYPE_TITLES, type NewOfferType } from "@oc/domain";
 
 export const STEPS: Record<NewOfferType, readonly string[]> = {
   // Badumbau (U-011 B4): Arbeitszeit comes after the work and the material — its suggestion is built from them
-  bu: ["Kundendaten", "Arbeiten", "Duschwanne", "Fussboden", "Wandverkleidung", "DuschabtrennungNeu", "Duschvorhang", "Optional", "Arbeitszeit", "Rabatt", "Kosten", "Angebotscheck", "Zusammenfassung", "Checkliste", "referenzVorher", "referenzNachher"],
+  // Kassenantrag: v2 only, shown under a condition (SHOWN_WHEN below; owner 2026-12-02)
+  bu: ["Kundendaten", "Kassenantrag", "Arbeiten", "Duschwanne", "Fussboden", "Wandverkleidung", "DuschabtrennungNeu", "Duschvorhang", "Optional", "Arbeitszeit", "Rabatt", "Kosten", "Angebotscheck", "Zusammenfassung", "Checkliste", "referenzVorher", "referenzNachher"],
   bwt: ["Kundendaten", "Arbeitszeit", "bwtArbeiten", "bwt", "Rabatt", "Kosten", "Zusammenfassung", "referenzNachher"],
   hl: ["Kundendaten", "Arbeitszeit", "hlArbeiten", "hlk", "Rabatt", "Kosten", "Zusammenfassung"],
   bl: ["Kundendaten", "Arbeitszeit", "bl", "Kosten", "Zusammenfassung"],
@@ -19,7 +20,7 @@ export const STEPS: Record<NewOfferType, readonly string[]> = {
 const LABELS: Record<string, string> = {
   Fussboden: "Fußboden", DuschabtrennungNeu: "Duschabtrennung", Optional: "Optionale Produkte", Rabatt: "Aufschlag / Rabatt",
   Zusammenfassung: "Angebotsversand", bwt: "Badewannentür", bwtArbeiten: "Arbeiten", hlArbeiten: "Arbeiten", hlk: "Handläufe",
-  bl: "Badelift", ah: "Leistungen", hms: "Hausmeister-Service", wd: "Winterdienst", referenzVorher: "Vorher / Arbeitsschritte", referenzNachher: "Nachher",
+  Kassenantrag: "Antrag Pflegekasse", bl: "Badelift", ah: "Leistungen", hms: "Hausmeister-Service", wd: "Winterdienst", referenzVorher: "Vorher / Arbeitsschritte", referenzNachher: "Nachher",
 };
 export const stepLabel = (step: string): string => LABELS[step] ?? step;
 
@@ -27,12 +28,33 @@ export const OFFER_TITLES: Record<NewOfferType, string> = OFFER_TYPE_TITLES;
 
 /** Steps that exist as React screens (phase 4 adds to this list, one screen at a time; each also
  *  needs its route in app/router.tsx). "partly": some sections of the step are still in today's UI. */
-export const BUILT_STEPS: ReadonlyMap<string, "complete" | "partly"> = new Map([["Kundendaten", "partly"], ["Arbeitszeit", "partly"], ["Arbeiten", "partly"], ["Duschwanne", "complete"], ["Fussboden", "complete"], ["Wandverkleidung", "partly"], ["DuschabtrennungNeu", "partly"], ["Duschvorhang", "complete"], ["Optional", "partly"], ["Rabatt", "complete"], ["Kosten", "partly"], ["Angebotscheck", "complete"], ["Checkliste", "complete"], ["Zusammenfassung", "partly"], ["bwt", "complete"], ["bwtArbeiten", "complete"], ["hlArbeiten", "complete"], ["hlk", "complete"], ["referenzVorher", "complete"], ["referenzNachher", "complete"], ["ah", "complete"], ["Finanzierung", "complete"], ["bl", "complete"], ["wd", "complete"], ["hms", "complete"]]);
+export const BUILT_STEPS: ReadonlyMap<string, "complete" | "partly"> = new Map([["Kundendaten", "partly"], ["Kassenantrag", "complete"], ["Arbeitszeit", "partly"], ["Arbeiten", "partly"], ["Duschwanne", "complete"], ["Fussboden", "complete"], ["Wandverkleidung", "partly"], ["DuschabtrennungNeu", "partly"], ["Duschvorhang", "complete"], ["Optional", "partly"], ["Rabatt", "complete"], ["Kosten", "partly"], ["Angebotscheck", "complete"], ["Checkliste", "complete"], ["Zusammenfassung", "partly"], ["bwt", "complete"], ["bwtArbeiten", "complete"], ["hlArbeiten", "complete"], ["hlk", "complete"], ["referenzVorher", "complete"], ["referenzNachher", "complete"], ["ah", "complete"], ["Finanzierung", "complete"], ["bl", "complete"], ["wd", "complete"], ["hms", "complete"]]);
 
 /** Referenzbilder: reachable from the step list, but outside Weiter / Zurück (as today's getFlowSteps) */
 export const isReferenzStep = (step: string | undefined): boolean => step === "referenzVorher" || step === "referenzNachher";
-/** the steps Weiter / Zurück lead through */
-export const flowSteps = (type: NewOfferType): readonly string[] => STEPS[type].filter((s) => !isReferenzStep(s));
+
+/** What decides whether a conditional step exists: the open offer and the server's switches
+ *  (public config; a switch is off while it loads). */
+export interface StepContext { offer: unknown; flag: (key: string) => boolean }
+type Fields = Record<string, unknown>;
+const fieldsOf = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
+/** Kassenantrag vor Ort (owner 2026-12-02): its own step only while the server's switch is on, for a
+ *  Badumbau of a Kassenkunde who has not applied yet („Antrag … gestellt?“ Nein) and lets EmC2 apply
+ *  („Darf EmC2 … stellen?“ Ja). `kd`: the offer's Kundendaten. */
+export const kassenantragStepShown = (flag: boolean, type: string | null | undefined, kd: unknown): boolean => {
+  const k = fieldsOf(kd);
+  return flag && type === "bu" && k.payer === "Kassenkunde" && k.pflegekasseAntrag === "Nein" && k.pflegekasseEmc2Antrag === "Ja";
+};
+/** Steps that exist only under a condition. A hidden one is not in the step list nor on the way of
+ *  Weiter / Zurück, and its address falls back to the first step; nothing stored is deleted. */
+const SHOWN_WHEN: Record<string, (type: NewOfferType, ctx: StepContext) => boolean> = {
+  Kassenantrag: (type, { offer, flag }) => kassenantragStepShown(flag("KASSENANTRAG"), type, fieldsOf(offer).Kundendaten),
+};
+export const isConditionalStep = (step: string | undefined): boolean => !!step && Object.hasOwn(SHOWN_WHEN, step);
+/** the steps of this offer as they are now (the step list); without `ctx` every step the type can have */
+export const visibleSteps = (type: NewOfferType, ctx?: StepContext): string[] => STEPS[type].filter((s) => !ctx || (SHOWN_WHEN[s]?.(type, ctx) ?? true));
+/** the steps Weiter / Zurück lead through (see visibleSteps) */
+export const flowSteps = (type: NewOfferType, ctx?: StepContext): readonly string[] => visibleSteps(type, ctx).filter((s) => !isReferenzStep(s));
 
 export const isStepOf = (type: NewOfferType, step: string | undefined): step is string => !!step && STEPS[type].includes(step);
 export const firstStep = (type: NewOfferType): string => STEPS[type][0]!;
