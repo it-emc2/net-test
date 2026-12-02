@@ -26,7 +26,7 @@ import {
   kasseAddressPrefill, normalizeKasse, type Pflegekasse,
 } from "@oc/domain";
 import { isDraftKey } from "@oc/api-contract";
-import { kassenantragStepShown } from "../../offer/steps.js";
+import { kassenantragStepShown } from "../../offer/index.js";
 import { isSlate, SERIES_PICTURES } from "../duschwanne/rules.js";
 import { dealNumber } from "./uploads.js";
 
