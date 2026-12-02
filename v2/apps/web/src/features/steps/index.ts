@@ -13,6 +13,7 @@ export { Duschwanne } from "./duschwanne/Duschwanne.js";
 export { Fussboden } from "./fussboden/Fussboden.js";
 export { Kosten } from "./kosten/Kosten.js";
 export { Kundendaten } from "./kundendaten/Kundendaten.js";
+export { KassenantragStep as Kassenantrag } from "./kundendaten/Kassenantrag.js";
 export { Optional } from "./optional/Optional.js";
 export { ReferenzNachher, ReferenzVorher } from "./referenz/Referenz.js";
 export { Versand } from "./versand/Versand.js";

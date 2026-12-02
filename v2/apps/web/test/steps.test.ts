@@ -16,7 +16,10 @@ describe("steps per offer type", () => {
     const today = snapshot(type);
     // Badumbau: Arbeitszeit after the work and the material (U-011 B4) — everything else as today
     const want = type === "bu" ? [...today.filter((s) => s !== "Arbeitszeit").slice(0, today.indexOf("Rabatt") - 1), "Arbeitszeit", ...today.slice(today.indexOf("Rabatt"))] : today;
-    expect([...STEPS[type]]).toEqual(want);
+    // v2 only: Badumbau's „Antrag Pflegekasse“ right before the Angebotscheck, shown under a condition (owner 2026-12-02)
+    const v2 = [...STEPS[type]].filter((s) => s !== "Kassenantrag");
+    expect(v2).toEqual(want);
+    expect(STEPS[type].indexOf("Kassenantrag")).toBe(type === "bu" ? STEPS.bu.indexOf("Angebotscheck") - 1 : -1);
   });
   it("helpers", () => {
     expect(firstStep("bu")).toBe("Kundendaten");

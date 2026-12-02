@@ -1,6 +1,8 @@
-// Kassenantrag vor Ort — the card „Antrag an die Pflegekasse vorbereiten“ and the Kasse suggestions
-// of Kundendaten (rules and stored fields: kassenantrag-rules.ts). Only while the server's switch is on;
-// the card for a Badumbau of a Kassenkunde. Nothing on it is required and nothing blocks „Weiter“.
+// Kassenantrag vor Ort — the step „Antrag Pflegekasse“ (route `Kassenantrag`, right before the Angebotscheck)
+// and the Kasse suggestions of Kundendaten (rules and stored fields: kassenantrag-rules.ts). The step
+// exists only while the server's switch is on, for a Badumbau of a Kassenkunde who answered in
+// Kundendaten „Antrag … gestellt?“ Nein and „Darf EmC2 … stellen?“ Ja (owner 2026-12-02; those two
+// answers are the switch — the step has none of its own). Nothing on it is required and nothing blocks „Weiter“.
 // The questions are asked together with the customer and stay visible in the Kundenmodus; the
 // status line for the office is internal.
 import { useQuery } from "@tanstack/react-query";
@@ -10,13 +12,13 @@ import { Camera, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiFailure, call } from "../../../shared/api/index.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
-import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Check, Input, Label, Switch, cn } from "../../../shared/ui/index.js";
+import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Check, Input, Label, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { OfferText } from "../fields.js";
 import {
   KA, PHOTO_LIMIT, QUICK_PICKS, TEXT, addOwnPoint, answersOf, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
-  isSelected, ownPoints, photoKey, pickHelper, pickKasse, showCard, statusLine, statusOf, toggleExisting, toggleHard, type Answers, type Existing, type Helper,
+  isSelected, ownPoints, photoKey, pickHelper, pickKasse, showStep, statusLine, statusOf, toggleExisting, toggleHard, type Answers, type Existing, type Helper,
 } from "./kassenantrag-rules.js";
 import { reducePhoto } from "./photo-reduce.js";
 import { toBase64 } from "./uploads.js";
@@ -24,10 +26,12 @@ import { toBase64 } from "./uploads.js";
 const KD = "Kundendaten";
 type Fields = Record<string, unknown>;
 const offerNow = (): Fields | null => useOfferStore.getState().offer as Fields | null;
-/** the answers with `changes` applied — always the whole object (other keys of it are kept) */
+/** the answers with `changes` applied — always the whole object (other keys of it are kept). Every
+ *  answer given on the step stores `on: true` (the stored shape stays that of the former card switch,
+ *  which the server's Antragsmappe reads as `cardOn`). */
 function setKa(changes: Partial<Answers>) {
   const cur = (offerNow()?.[KA] ?? {}) as Fields;
-  useOfferStore.getState().setTop({ [KA]: { ...cur, ...answersOf(cur), ...changes } });
+  useOfferStore.getState().setTop({ [KA]: { ...cur, ...answersOf(cur), ...changes, on: true } });
 }
 const useAnswers = (): Answers => answersOf(useOfferStore((s) => (s.offer as Fields | null)?.[KA]));
 
@@ -204,40 +208,33 @@ function StatusLine({ a }: { a: Answers }) {
   );
 }
 
-/** the card (switch row; the questions while it is on) */
-export function KassenantragCard() {
+/** the step „Antrag Pflegekasse“: the questions at once (no switch of its own) */
+export function KassenantragStep() {
   const flag = useKassenantragOn();
   const type = useOfferType();
-  const payer = useOfferField<string>(KD, "payer");
+  const kd = useOfferStore((s) => (s.offer as Fields | null)?.[KD]);
   const a = useAnswers();
-  if (!showCard(flag, type, payer)) return null;
+  if (!showStep(flag, type, kd)) return null; // the frame sends the address on to the first step
   return (
     <Card aria-labelledby="ka-title" data-testid="kassenantrag">
-      <div className="flex items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <CardTitle id="ka-title" className="m-0"><label htmlFor="ka-on">{TEXT.switchLabel}</label></CardTitle>
-          <p className="m-0 text-muted-foreground">{TEXT.switchHint}</p>
-        </div>
-        <Switch id="ka-on" checked={a.on} onChange={(on) => setKa({ on })} label={TEXT.switchLabel} />
+      <div className="grid gap-1">
+        <CardTitle id="ka-title" className="m-0">{TEXT.title}</CardTitle>
+        <p className="m-0 text-muted-foreground">{TEXT.hint}</p>
       </div>
-      {a.on ? (
-        <>
-          <Hard a={a} />
-          <HelperAndExisting a={a} />
-          <Entry a={a} />
-          <Photos a={a} />
-          <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" data-testid="ka-person">
-            <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
-            {/* the Kundendaten fields the other offer types ask (documents and the Antragsmappe read them) */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <OfferText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
-              <OfferText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
-            </div>
-          </fieldset>
-          <Check id="ka-consent" checked={a.consent} onChange={(consent) => setKa({ consent })}>{KASSENANTRAG_CONSENT_DRAFT}</Check>
-          <Internal><StatusLine a={a} /></Internal>
-        </>
-      ) : null}
+      <Hard a={a} />
+      <HelperAndExisting a={a} />
+      <Entry a={a} />
+      <Photos a={a} />
+      <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" data-testid="ka-person">
+        <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
+        {/* the Kundendaten fields the other offer types ask (documents and the Antragsmappe read them) */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <OfferText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
+          <OfferText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
+        </div>
+      </fieldset>
+      <Check id="ka-consent" checked={a.consent} onChange={(consent) => setKa({ consent })}>{KASSENANTRAG_CONSENT_DRAFT}</Check>
+      <Internal><StatusLine a={a} /></Internal>
     </Card>
   );
 }

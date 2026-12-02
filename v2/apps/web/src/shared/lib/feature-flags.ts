@@ -9,11 +9,20 @@ import { call } from "../api/index.js";
 export const flagOn = (config: unknown, key: string): boolean =>
   !!config && typeof config === "object" && (config as Record<string, unknown>)[key] === true;
 
+const usePublicConfig = () => useQuery({ queryKey: ["public-config"], staleTime: 10 * 60_000, retry: false, queryFn: ({ signal }) => call("publicConfig", { signal }) });
+
 /** the switch `key` of the public config (false while loading or after a failure) */
 export function useFeatureFlag(key: string): boolean {
-  const q = useQuery({ queryKey: ["public-config"], staleTime: 10 * 60_000, retry: false, queryFn: ({ signal }) => call("publicConfig", { signal }) });
-  return flagOn(q.data, key);
+  return flagOn(usePublicConfig().data, key);
 }
 
-/** Kassenantrag vor Ort (KASSENANTRAG-PLAN §13): the Kundendaten card and the admin chip list */
+/** all switches at once: `flag(key)` as useFeatureFlag; `known` false while the config still loads
+ *  (a failure counts as known: every switch off) */
+export function useFeatureFlags(): { flag: (key: string) => boolean; known: boolean } {
+  const q = usePublicConfig();
+  const data = q.data;
+  return { flag: (key) => flagOn(data, key), known: !q.isPending };
+}
+
+/** Kassenantrag vor Ort (KASSENANTRAG-PLAN §13): the step „Antrag Pflegekasse“, the Kasse suggestions and the admin chip list */
 export const useKassenantragOn = (): boolean => useFeatureFlag("KASSENANTRAG");

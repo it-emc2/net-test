@@ -30,6 +30,7 @@ const stepInLegacy = () => import("../features/offer/index.js").then((m) => ({ C
 // Steps that exist as React screens — one lazy chunk each. Every other step falls through to
 // ":step" and continues in today's UI.
 const kundendaten = () => import("../features/steps/index.js").then((m) => ({ Component: m.Kundendaten }));
+const kassenantrag = () => import("../features/steps/index.js").then((m) => ({ Component: m.Kassenantrag }));
 const arbeitszeit = () => import("../features/steps/index.js").then((m) => ({ Component: m.Arbeitszeit }));
 const arbeiten = () => import("../features/steps/index.js").then((m) => ({ Component: m.Arbeiten }));
 const duschwanne = () => import("../features/steps/index.js").then((m) => ({ Component: m.Duschwanne }));
@@ -80,6 +81,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: null }, // the frame sends the address on to the first step
           { path: "Kundendaten", lazy: kundendaten },
+          { path: "Kassenantrag", lazy: kassenantrag }, // only under a condition (features/offer/steps.ts SHOWN_WHEN)
           { path: "Arbeitszeit", lazy: arbeitszeit },
           { path: "Arbeiten", lazy: arbeiten },
           { path: "Duschwanne", lazy: duschwanne },

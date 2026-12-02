@@ -1,11 +1,14 @@
-// Kassenantrag vor Ort (docs/rewrite/KASSENANTRAG-PLAN.md §15, §16) — the rules of the card
-// „Antrag an die Pflegekasse vorbereiten“ in Kundendaten. The card goes to the office, never to the
-// Kasse; every answer is voluntary and nothing here ever blocks the step.
-//  - shown only while the server's switch is on (public config `KASSENANTRAG: true`), for a
-//    Badumbau of a Kassenkunde. Another payer or type: not shown, nothing deleted
+// Kassenantrag vor Ort (docs/rewrite/KASSENANTRAG-PLAN.md §15, §16) — the rules of the step
+// „Antrag Pflegekasse“ (until 2026-12-02 a card with a switch in Kundendaten). It goes to the office,
+// never to the Kasse; every answer is voluntary and nothing here ever blocks a step.
+//  - the step exists only while the server's switch is on (public config `KASSENANTRAG: true`), for
+//    a Badumbau of a Kassenkunde who answered in Kundendaten „Antrag auf Zuschuss bei Pflegekasse
+//    gestellt?“ Nein and „Darf EmC2 für Sie diesen Antrag stellen?“ Ja (owner 2026-12-02; the rule:
+//    features/offer/steps.ts kassenantragStepShown). Otherwise no step, nothing deleted
 //  - stored in the offer, top level `kassenantrag` (outside Kundendaten, so no document, price,
 //    customer record or copied offer reads it): { on, hard, entryBeforeCm, consent, files, helper, existing }.
-//    Switching off keeps the answers (`on: false`)
+//    Every answer given on the step stores `on: true` (the former card switch; an older `on: false`
+//    stays until the next answer)
 //  - „Was fällt schwer?“: chip texts; an own point is selected at once (stored as text) and proposed
 //    to the shared list (an admin confirms it). Own points not in the confirmed list stay as chips
 //  - „Wer hilft?“ one of three, tapped again → cleared; „Was ist vorhanden?“ several, „Nichts davon“
@@ -23,6 +26,7 @@ import {
   kasseAddressPrefill, normalizeKasse, type Pflegekasse,
 } from "@oc/domain";
 import { isDraftKey } from "@oc/api-contract";
+import { kassenantragStepShown } from "../../offer/index.js";
 import { isSlate, SERIES_PICTURES } from "../duschwanne/rules.js";
 import { dealNumber } from "./uploads.js";
 
@@ -35,8 +39,8 @@ export interface PhotoRef { id: string; name: string }
 export interface Answers { on: boolean; hard: string[]; entryBeforeCm: string; consent: boolean; files: PhotoRef[]; helper: Helper; existing: Existing[] }
 
 export const TEXT = {
-  switchLabel: "Antrag an die Pflegekasse vorbereiten",
-  switchHint: "Geht ans Büro, nicht an die Kasse. Jede Angabe ist freiwillig – was fehlt, klärt das Büro.",
+  title: "Antrag an die Pflegekasse vorbereiten",
+  hint: "Geht ans Büro, nicht an die Kasse. Jede Angabe ist freiwillig – was fehlt, klärt das Büro.",
   hard: "Was fällt Ihnen im Bad heute schwer?",
   ownPoint: "+ Eigener Punkt",
   ownPointLabel: "Eigener Punkt",
@@ -67,8 +71,8 @@ const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArra
 const HELPERS: readonly string[] = KASSENANTRAG_HELPERS.map((h) => h.value);
 const EXISTING: readonly string[] = KASSENANTRAG_EXISTING.map((e) => e.value);
 
-/** the card is shown: switch on, Badumbau, Kassenkunde */
-export const showCard = (flag: boolean, type: string | null | undefined, payer: unknown): boolean => flag && type === "bu" && payer === "Kassenkunde";
+/** the step exists: switch on, Badumbau, Kassenkunde, no application yet and EmC2 may apply (`kd`: the offer's Kundendaten) */
+export const showStep = (flag: boolean, type: string | null | undefined, kd: unknown): boolean => kassenantragStepShown(flag, type, kd);
 
 /** the stored answers, read loosely (an older or partly stored object) */
 export function answersOf(stored: unknown): Answers {
