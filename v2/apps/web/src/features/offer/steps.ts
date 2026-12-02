@@ -7,8 +7,8 @@ import { OFFER_TYPE_TITLES, type NewOfferType } from "@oc/domain";
 
 export const STEPS: Record<NewOfferType, readonly string[]> = {
   // Badumbau (U-011 B4): Arbeitszeit comes after the work and the material — its suggestion is built from them
-  // Kassenantrag: v2 only, shown under a condition (SHOWN_WHEN below; owner 2026-12-02)
-  bu: ["Kundendaten", "Kassenantrag", "Arbeiten", "Duschwanne", "Fussboden", "Wandverkleidung", "DuschabtrennungNeu", "Duschvorhang", "Optional", "Arbeitszeit", "Rabatt", "Kosten", "Angebotscheck", "Zusammenfassung", "Checkliste", "referenzVorher", "referenzNachher"],
+  // Kassenantrag: v2 only, shown under a condition (SHOWN_WHEN below), right before the Angebotscheck (owner 2026-12-02)
+  bu: ["Kundendaten", "Arbeiten", "Duschwanne", "Fussboden", "Wandverkleidung", "DuschabtrennungNeu", "Duschvorhang", "Optional", "Arbeitszeit", "Rabatt", "Kosten", "Kassenantrag", "Angebotscheck", "Zusammenfassung", "Checkliste", "referenzVorher", "referenzNachher"],
   bwt: ["Kundendaten", "Arbeitszeit", "bwtArbeiten", "bwt", "Rabatt", "Kosten", "Zusammenfassung", "referenzNachher"],
   hl: ["Kundendaten", "Arbeitszeit", "hlArbeiten", "hlk", "Rabatt", "Kosten", "Zusammenfassung"],
   bl: ["Kundendaten", "Arbeitszeit", "bl", "Kosten", "Zusammenfassung"],

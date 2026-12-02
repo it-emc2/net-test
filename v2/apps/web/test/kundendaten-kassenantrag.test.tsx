@@ -76,13 +76,13 @@ describe("Kassenantrag: when the step „Antrag Pflegekasse“ exists", () => {
     expect(stepLink()).toBeNull();
   });
 
-  it("present with Nein + Ja, right after Kundendaten; gone again when an answer changes", async () => {
+  it("present with Nein + Ja, right before the Angebotscheck; gone again when an answer changes", async () => {
     await open("bu");
     await letEmc2Apply();
     await waitFor(() => expect(stepLink()).toBeTruthy());
     const names = stepNames();
-    expect(names[names.indexOf("Kundendaten") + 1]).toBe("Antrag Pflegekasse");
-    expect(names[names.indexOf("Antrag Pflegekasse") + 1]).toBe("Arbeiten");
+    expect(names[names.indexOf("Kosten") + 1]).toBe("Antrag Pflegekasse");
+    expect(names[names.indexOf("Antrag Pflegekasse") + 1]).toBe("Angebotscheck");
     await radio(MAY, "Nein");
     await waitFor(() => expect(stepLink()).toBeNull());
     await radio(MAY, "Ja");
@@ -158,15 +158,14 @@ describe("Kassenantrag: Weiter / Zurück", () => {
     await userEvent.click(within(nav()).getByRole("link", { name: /^Arbeiten/ }));
     expect(await screen.findByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
   });
-  it("shown: Kundendaten → Antrag Pflegekasse → Arbeiten", async () => {
+  it("shown: Kundendaten still leads to Arbeiten; the step sits between Kosten and Angebotscheck", async () => {
     await open("bu");
     await letEmc2Apply();
-    expect(await screen.findByRole("link", { name: "Weiter zu Antrag Pflegekasse" })).toBeTruthy();
-    await toStep();
-    expect(screen.getByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
+    await waitFor(() => expect(stepLink()).toBeTruthy());
     expect(screen.getByRole("link", { name: "Weiter zu Arbeiten" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("link", { name: "Weiter zu Arbeiten" })); // nothing on the step blocks it
-    expect(await screen.findByRole("link", { name: "Zurück zu Antrag Pflegekasse" })).toBeTruthy();
+    await toStep();
+    expect(screen.getByRole("link", { name: "Zurück zu Kosten" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Weiter zu Angebotscheck" })).toBeTruthy(); // nothing on the step blocks it
   });
 });
 
@@ -199,7 +198,7 @@ describe("Kassenantrag: the answers on the step", () => {
     await toStep();
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
     const before = structuredClone(ka());
-    await userEvent.click(screen.getByRole("link", { name: "Zurück zu Kundendaten" }));
+    await userEvent.click(within(nav()).getByRole("link", { name: /^Kundendaten/ }));
     await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
     await radio(MAY, "Nein");
     await waitFor(() => expect(stepLink()).toBeNull());

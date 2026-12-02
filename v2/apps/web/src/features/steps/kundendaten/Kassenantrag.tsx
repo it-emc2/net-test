@@ -1,4 +1,4 @@
-// Kassenantrag vor Ort — the step „Antrag Pflegekasse“ (route `Kassenantrag`, right after Kundendaten)
+// Kassenantrag vor Ort — the step „Antrag Pflegekasse“ (route `Kassenantrag`, right before the Angebotscheck)
 // and the Kasse suggestions of Kundendaten (rules and stored fields: kassenantrag-rules.ts). The step
 // exists only while the server's switch is on, for a Badumbau of a Kassenkunde who answered in
 // Kundendaten „Antrag … gestellt?“ Nein and „Darf EmC2 … stellen?“ Ja (owner 2026-12-02; those two
