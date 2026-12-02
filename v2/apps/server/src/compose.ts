@@ -84,7 +84,7 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
     (row) => { PdfLog.create({ app: PDF_LOG_APP, engine: "gotenberg", ...row }).catch(() => {}); },
   );
   const vigorPrices = vigorPriceFetcher(cfg.VIGOR_MONGODB_URI ?? cfg.MONGODB_URI);
-  const { offerDocuments, signingRenderer: ownSigningRenderer } = await registerDocuments(app, {
+  const { offerDocuments, signingRenderer: ownSigningRenderer, hassmannCart } = await registerDocuments(app, {
     businessConfig, fetchVigourNetPrices: vigorPrices, vigorUri: cfg.VIGOR_MONGODB_URI ?? cfg.MONGODB_URI, root: cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT, pdf: pdfEngine,
     externalApiKey: cfg.EXTERNAL_API_KEY,
     log: { debug: (o, m) => app.log.debug(o, m), warn: (o, m) => app.log.warn(o, m), error: (o, m) => app.log.error(o, m) },
@@ -151,7 +151,7 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   const signingSvc = await registerSigning(app, {
     ...(kassenantrag ? { afterCompletion: (sr: any) => kassenantrag.onSigningCompleted(sr) } : {}),
     ensureSentOffer,
-    deals, renderer: deps.signingRenderer ?? ownSigningRenderer,
+    deals, renderer: deps.signingRenderer ?? ownSigningRenderer, hassmannCart,
     mailer: new Mailer({
       smtpHost: cfg.SMTP_HOST, smtpPort: cfg.SMTP_PORT || 587, secure: cfg.SMTP_SECURE === "true", requirePass: false,
       smtpEmail: cfg.SMTP_EMAIL, smtpUser: cfg.SMTP_USER, smtpPass: cfg.SMTP_PASS, replyTo: cfg.SMTP_REPLY_TO,

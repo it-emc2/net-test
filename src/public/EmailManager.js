@@ -1561,7 +1561,8 @@ ${isSelbstzahler || $antragGestellt?.checked ? "" : "Sobald uns Ihre Unterlagen 
   // Extra documents attached to the Bitrix timeline comment only (NOT the
   // customer email): Angebot DOCX, Hassmann CSV, Kalkulation PDF. If any of
   // these fails, the whole send aborts — we never email a partial document set.
-  async function fetchBitrixExtraDoc(endpoint, payload, fallbackName) {
+  // fixedName: file under fallbackName even when the server names the download (the dated Hassmann cart)
+  async function fetchBitrixExtraDoc(endpoint, payload, fallbackName, fixedName = false) {
     const resp = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1575,7 +1576,7 @@ ${isSelbstzahler || $antragGestellt?.checked ? "" : "Sobald uns Ihre Unterlagen 
     const cd = resp.headers.get("content-disposition") || "";
     let filename = fallbackName;
     const match = cd.match(/filename="?([^"]+)"?/i);
-    if (match && match[1]) filename = match[1];
+    if (match && match[1] && !fixedName) filename = match[1];
     return { blob: await resp.blob(), filename };
   }
 
@@ -1588,18 +1589,27 @@ ${isSelbstzahler || $antragGestellt?.checked ? "" : "Sobald uns Ihre Unterlagen 
   // send omits it and aborts on the first failure (never mail a partial set),
   // the postal send passes it so a broken document can't block the postage.
   const SERVICE_ONLY_OFFERS = ["ah", "hms", "wd"];
+  // The send's date and time in the Hassmann cart's file name, YYYY-MM-DD_HHMM, Europe/Berlin (owner
+  // 2026-12-01): two sends of one offer number give two distinguishable files in Bitrix.
+  function sendStamp(at) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(at).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}_${p.hour}${p.minute}`;
+  }
   const offerTypeOf = (payload) =>
     String(payload?.activeOffer || window.getCurrentOfferType?.() || "").toLowerCase();
   async function collectBitrixDocs(
     payload,
     offerNumber,
     onStep,
-    { skipAngebotDocx = false, onError = null } = {},
+    { skipAngebotDocx = false, onError = null, now = new Date() } = {},
   ) {
     const safeNo = String(offerNumber || "Angebot").replace(/[^A-Za-z0-9_\-]+/g, "_");
+    const dated = `${safeNo}_${sendStamp(now)}`; // Hassmann cart only: the Badolux/winwall names stay, an automation may match them
     const jobs = [
       { endpoint: "/docx-template", name: `${safeNo}.docx`, label: "Angebot-DOCX" },
-      { endpoint: "/material-overview/hassmann-cart", name: `Hassmann_Warenkorb_${safeNo}.csv`, label: "Hassmann-Warenkorb (CSV)" },
+      { endpoint: "/material-overview/hassmann-cart", name: `Hassmann_Warenkorb_${dated}.csv`, label: "Hassmann-Warenkorb (CSV)", fixedName: true },
       { endpoint: "/kalkulation/pdf-v2", name: `Kalkulation_${safeNo}.pdf`, label: "Kalkulation-PDF" },
       // Badolux cart for the cleverbad.de automation (n8n). Optional: only when the
       // offer has Badolux items, and a failure never blocks sending the offer.
@@ -1620,7 +1630,7 @@ ${isSelbstzahler || $antragGestellt?.checked ? "" : "Sobald uns Ihre Unterlagen 
     for (const job of jobs) {
       onStep?.(`Erzeuge ${job.label} …`);
       try {
-        const doc = await fetchBitrixExtraDoc(job.endpoint, payload, job.name);
+        const doc = await fetchBitrixExtraDoc(job.endpoint, payload, job.name, !!job.fixedName);
         if (doc) docs.push(doc);
       } catch (e) {
         if (job.optional) {

@@ -89,7 +89,8 @@ const same = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b
 const changed = (base, now) => Object.fromEntries([...new Set([...Object.keys(base || {}), ...Object.keys(now || {})])]
   .filter((k) => !same((base || {})[k], (now || {})[k])).map((k) => [k, k in (now || {}) ? now[k] : "<removed>"]));
 const NUM = /ANG\d{4}-\d{4}-\d{6}/g;
-const mask = (v) => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>"));
+// the send time in the cart file names (owner 2026-12-01) → "<stamp>"
+const mask = (v) => JSON.parse(JSON.stringify(v ?? null).replace(NUM, "<number>").replace(/_\d{4}-\d{2}-\d{2}_\d{4}(?=\.(csv|json)\b)/g, "_<stamp>"));
 /** multipart/form-data → { fields, files: { field: [file names] } } */
 function multipart(buf, type) {
   const boundary = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(type || "");

@@ -52,6 +52,12 @@ const WV_COLOR_ARTICLE = {
 // bills through the shared 997x2550-size default until it's added there too.
 const WV_PRICED_COLORS = new Set(["marmor weiß", "kalkstein natur", "aragon schwarz"]);
 
+// Successor article → the article it replaces (owner 2026-12-01: AGD9060 is no longer
+// orderable, TRAGD9060 follows it). The successor is billed only when the product list has
+// it; until then the line falls back to the old article exactly as before, so a successor
+// that is not yet created never yields a line without name and price.
+const SUCCESSOR_FALLBACK = new Map([["TRAGD9060", "AGD9060"]]);
+
 function normalizeWvColorKey(color) {
   return String(color || "")
     .trim()
@@ -1410,13 +1416,15 @@ function grossToNet(gross, taxRate) {
 
     // Ablaufgarnitur follows the Duschwanne line (decided 2026-10-19): Standard
     // (Badolux) = Siphon Bridge 90 (PR95DW001, cleverbad.de article), Premium =
-    // AGD9060. Same test for the Standard line as production used for its old
-    // AGB001 swap. Kleinmaterial is KM02 on both lines — AC004 is not used any more.
+    // TRAGD9060 (successor of AGD9060, owner 2026-12-01; AGD9060 while the product list
+    // has no TRAGD9060, see SUCCESSOR_FALLBACK). Same test for the Standard line as
+    // production used for its old AGB001 swap. Kleinmaterial is KM02 on both lines —
+    // AC004 is not used any more.
     // The interim extra row "drainBadolux" (AGB001) is retired: with the swap it
     // would bill a second drain.
     const isStandardLine =
       !!dusch?.budgetMode || dusch?.budgetMode === "1" || dusch?.budgetMode === 1 || dusch?.budgetMode === true;
-    if (dusch.drainSet) add(isStandardLine ? "PR95DW001" : "AGD9060", 1);
+    if (dusch.drainSet) add(isStandardLine ? "PR95DW001" : "TRAGD9060", 1);
     if (dusch.smallMaterial) add("KM02", 1);
     if (dusch.stelzlager) {
       const stelzQty = Math.max(1, parseInt(dusch.stelzlagerQty, 10) || cfg.get('BU_STELZLAGER_DEFAULT_QTY', 8));
@@ -2519,7 +2527,27 @@ if (offer === "hl") {
     setCat(null);
 
     // ------- Resolve names/prices once
+    for (const id of [...idsNeeded]) if (SUCCESSOR_FALLBACK.has(id)) idsNeeded.add(SUCCESSOR_FALLBACK.get(id));
     const productMap = await getProductsByIds([...idsNeeded]);
+    // A successor is taken from the daily-refreshed "vigor" DB first (owner 2026-12-01:
+    // TRAGD9060 is maintained there, GC price): its live net price bills the line, and the
+    // name comes from the internal record of the successor or, failing that, of the article
+    // it replaces. Not in vigor and not in the product list: back to the old article.
+    const successorIds = [...new Set(lines.map((l) => l.id).filter((id) => SUCCESSOR_FALLBACK.has(id)))];
+    let successorLive = new Map();
+    if (successorIds.length) {
+      try { successorLive = (await fetchVigourNetPrices(successorIds)) || new Map(); }
+      catch (e) { console.error(`[pricing] vigor live price for successor article(s) [${successorIds.join(", ")}] failed: ${e?.message || e}`); }
+    }
+    for (const l of lines) {
+      if (!SUCCESSOR_FALLBACK.has(l.id)) continue;
+      const old = SUCCESSOR_FALLBACK.get(l.id);
+      const live = Number(successorLive.get(l.id));
+      if (live > 0) {
+        const own = productMap.get(l.id), prev = productMap.get(old);
+        productMap.set(l.id, { price: live, name: (own?.name || prev?.name || "") });
+      } else if (!productMap.has(l.id)) l.id = old;
+    }
 
     // WV panel articles (V3WV* / V3WVK*) are priced in Vigor, not in the
     // internal BU Products collection. Look them up live before resolution.

@@ -63,15 +63,24 @@ export function missingMain(offer: Fields, price: Price | null | undefined): Mai
 }
 
 // ---- the documents for Bitrix ----
-export interface Job { path: string; name: string; label: string; optional?: true }
+/** `named`: the job's own name is filed, not the server's download name (the dated Hassmann cart) */
+export interface Job { path: string; name: string; label: string; optional?: true; named?: true }
 const SERVICES_ONLY = ["ah", "hms", "wd"];
 export const safeNumber = (nr: string): string => (nr || "Angebot").replace(/[^A-Za-z0-9_-]+/g, "_");
-/** what is made for the deal's timeline before the send — the offer DOCX not when an edited one goes out */
-export function bitrixJobs(type: string, offerNumber: string, editedDocx: boolean): Job[] {
-  const n = safeNumber(offerNumber), services = SERVICES_ONLY.includes(type);
+/** the send's date and time in the Hassmann cart's file name: YYYY-MM-DD_HHMM, Europe/Berlin (owner 2026-12-01) */
+export function sendStamp(at: Date): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(at).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}_${p.hour}${p.minute}`;
+}
+/** what is made for the deal's timeline before the send — the offer DOCX not when an edited one goes out.
+ *  The Hassmann cart file carries the send's time (`at`, one per send), so two sends of one number stay apart. */
+export function bitrixJobs(type: string, offerNumber: string, editedDocx: boolean, at: Date): Job[] {
+  const n = safeNumber(offerNumber), services = SERVICES_ONLY.includes(type), t = `${n}_${sendStamp(at)}`;
   const all: (Job & { product?: true })[] = [
     { path: "/docx-template", name: `${n}.docx`, label: "Angebot-DOCX" },
-    { path: "/material-overview/hassmann-cart", name: `Hassmann_Warenkorb_${n}.csv`, label: "Hassmann-Warenkorb (CSV)", product: true },
+    { path: "/material-overview/hassmann-cart", name: `Hassmann_Warenkorb_${t}.csv`, label: "Hassmann-Warenkorb (CSV)", product: true, named: true },
     { path: "/kalkulation/pdf-v2", name: `Kalkulation_${n}.pdf`, label: "Kalkulation-PDF" },
     { path: "/material-overview/badolux-cart?format=csv", name: `Badolux_Warenkorb_${n}.csv`, label: "Badolux-Warenkorb (CSV)", optional: true },
     { path: "/material-overview/badolux-cart?format=json", name: `Badolux_Warenkorb_${n}.json`, label: "Badolux-Warenkorb (JSON)", optional: true },
@@ -81,6 +90,8 @@ export function bitrixJobs(type: string, offerNumber: string, editedDocx: boolea
   ];
   return all.filter((j) => !(editedDocx && j.path === "/docx-template") && !(services && j.product)).map(({ product: _p, ...j }) => j);
 }
+/** the name a made document is filed under: the dated job name for the Hassmann cart, else the server's name */
+export const filedName = (job: Job, serverName: string | null | undefined): string => (job.named ? job.name : serverName || job.name);
 
 // ---- files ----
 export const isDocx = (name: string): boolean => /\.docx$/i.test(name);

@@ -19,7 +19,7 @@ import { StopActions } from "./NeueVersion.js";
 import { NOTHING, NeedsNewVersion, refusal, saveBeforeSend, setStop } from "./version.js";
 import { ccDefault, excluded, touchedOf, type Touched } from "./mail-rules.js";
 import {
-  TEXT, atLocal, bitrixJobs, done, errorOf, filingFailed, materialCodes, missingMain, movePayload, movedText, sending, sentTitle, started,
+  TEXT, atLocal, bitrixJobs, done, filedName, errorOf, filingFailed, materialCodes, missingMain, movePayload, movedText, sending, sentTitle, started,
   type MainItem, type SentResult,
 } from "./send-rules.js";
 
@@ -103,11 +103,11 @@ function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (i
       if (edited) push("info", `Geänderte DOCX wird verwendet: ${edited.name}`);
       // the documents for Bitrix first: none missing, or nothing goes out
       const docs: File[] = [];
-      for (const job of bitrixJobs(type, number, !!edited)) {
+      for (const job of bitrixJobs(type, number, !!edited, new Date())) { // one time for all cart files of this send
         push("info", `Erzeuge ${job.label} …`);
         try {
           const file = await postForFile(job.path, payload);
-          if (file.status !== 204) docs.push(new File([file.blob], file.filename || job.name, { type: file.type }));
+          if (file.status !== 204) docs.push(new File([file.blob], filedName(job, file.filename), { type: file.type }));
         } catch (err) {
           if (job.optional) continue;
           throw new Error(`${job.label} konnte nicht erzeugt werden: ${messageOf(err)}`);

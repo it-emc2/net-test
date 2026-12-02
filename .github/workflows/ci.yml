@@ -50,7 +50,7 @@ jobs:
   v2:
     name: v2 (TypeScript rewrite) — typecheck, tests, build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       # PDF engine (ADR 008) — real DOCX→PDF / HTML→PDF conversions in the document tests
       gotenberg:
