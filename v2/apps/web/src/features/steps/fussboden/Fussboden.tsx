@@ -1,8 +1,8 @@
-// Fußboden (Badumbau; ADR 026, phase 4): the switch, the two modes, and the mode "Fußboden"
-// with product line, scope, area (with the area calculator), covering, adhesive and sealing.
-// The stored fields are exactly today's (test/fussboden.test.tsx compares with what today's UI
-// stores and shows for the same inputs). The mode "Wandverkleidung als Fußboden" (wand.ts) uses
-// wall panels as the covering, with the rest of the wall cladding where there is one.
+// Fußboden (Badumbau; ADR 026, phase 4): the switch, „Umfang“ (asked once, before the mode —
+// owner 2026-12-02), the two modes, and the mode "Fußboden" with product line, area (with the area
+// calculator), covering, adhesive and sealing. The stored fields are exactly today's
+// (test/fussboden.test.tsx compares with what today's UI stores and shows for the same inputs).
+// The mode "Wandverkleidung als Fußboden" (wand.ts) uses wall panels as the covering.
 import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,8 +13,8 @@ import { useOfferStore, usePrice } from "../../offer/index.js";
 import { arbeitenChanges } from "../arbeiten/rules.js";
 import { LINE_TEXT } from "../duschwanne/rules.js";
 import {
-  EMPTY_CALC_ROW, KINDS, PREMIUM, adhesiveHint, calcTotal, computedFor, coveringOf, de2, hasAdhesive, hasSealing, isOn, lineOf, modeOf, panelsFrom, pickCovering,
-  removeCalcRow, rowArea, sealingHint, setArea, setLine, setMode, standardTiles, summary, toggleAdhesive, toggleSealing, unitsOf, type CalcRow, type Line, type Tile, type Units,
+  EMPTY_CALC_ROW, KINDS, PREMIUM, adhesiveHint, calcTotal, computedFor, coveringOf, de2, hasAdhesive, hasSealing, isOn, kindOf, lineOf, modeOf, panelsFrom, pickCovering,
+  removeCalcRow, rowArea, sealingHint, setArea, setKind, setLine, setMode, standardTiles, summary, toggleAdhesive, toggleSealing, unitsOf, type CalcRow, type Line, type Tile, type Units,
 } from "./rules.js";
 import * as w from "./wand.js";
 import { useWallSettings } from "./settings.js";
@@ -92,8 +92,8 @@ function Floor() {
   const [calcOpen, setCalcOpen] = useState(false);
   const [ask, setAsk] = useState<Line | null>(null); // the line change waiting for a yes
   const userPicked = !!useOfferStore((s) => s.scratch.floorPicked);
-  /** every change brings `computed` and the work-time suggestion up to date with it */
-  const write = (fields: Fields) => { const o = offerNow(); useOfferStore.getState().patchAll(arbeitenChanges(o, { ...fields, computed: computedFor({ ...(o.duschwanne ?? {}), ...fields }, units) })); };
+  /** every change brings `computed` and the work-time suggestion up to date with it (and clears an older offer's leftover credit) */
+  const write = (fields: Fields) => { const o = offerNow(); useOfferStore.getState().patchAll(arbeitenChanges(o, { ...noLeftover(o.duschwanne ?? {}), ...fields, computed: computedFor({ ...(o.duschwanne ?? {}), ...fields }, units) })); };
   const tiles = line === "standard" ? standard : PREMIUM;
   const picked = coveringOf(dw);
   const panels = panelsFrom(priceNow.data, dw);
@@ -121,7 +121,6 @@ function Floor() {
             <div className="flex flex-wrap gap-2"><Button onClick={() => changeLine(ask)}>Auf {LINES[ask].name} umstellen</Button><Button variant="outline" onClick={() => setAsk(null)}>Abbrechen</Button></div>
           </div>
         ) : null}
-        <Choices legend="Umfang" name="fb-kind" options={KINDS} value={String(dw.floorKind ?? "") || undefined} onChange={(v) => write({ floorKind: v })} />
       </div>
       <div className="grid gap-2">
         <Field label="Fläche in m²" id="fb-area" inputMode="decimal" placeholder="z. B. 12,5" autoComplete="off" className="max-w-xs" value={String(dw.floorArea ?? "")} onChange={(e) => write(setArea(dwNow(), e.target.value, standard))} />
@@ -160,13 +159,13 @@ function Floor() {
   );
 }
 
-/** what today's UI remembers about the floor for the Wandverkleidung simple view (wand.ts `WallSession`) */
-const session = (): w.WallSession => ({ ...w.SESSION, ...(useOfferStore.getState().scratch.wcSession as Partial<w.WallSession> | undefined) });
-/** the user's own tap on the switch: no floor is added from the wall's rest again (today's wcOptOut) */
-const forget = () => remember("wcSession", { ...session(), optedOut: true, autoArea: null });
-/** a typed area no longer follows the rest */
-const typedArea = () => { if (session().autoArea != null) remember("wcSession", { ...session(), autoArea: null }); };
-type Ask = { title: string; message: string; confirm: string; cancel: string; onCancel: () => void };
+/** an older offer's leftover credit (wand.ts): cleared by the first change on this step (owner 2026-12-02) */
+const noLeftover = (dw: Fields): Fields => (w.creditsLeftover(dw) ? w.NO_LEFTOVER : {});
+/** the winwall plates follow the proposal from now on (`wcWwLast`): after a change that follows, or when an older
+ *  offer's first change gave them the proposal for the whole floor (wand.ts `settled`) */
+const keepFollowing = (now: Fields, next: Fields, follow: boolean) => {
+  if (w.supplierOf(next) === "ww" && (follow || (w.creditsLeftover(now) && w.sameQty(w.qtyOf(next), w.proposalOf(next))))) remember("wcWwLast", w.proposalOf(next));
+};
 
 /** winwall: the Dekor chips, the open Dekor's four plates with − / +, the total over every Dekor and "↻ Vorschlag aus Fläche" (wand.ts `platesOf`). */
 function Plates({ p, chips, bad, onStep, onResync }: { p: w.Plates; chips: ReactNode; bad: string | null; onStep: (fmt: string, d: number) => void; onResync: () => void }) {
@@ -192,13 +191,10 @@ function Plates({ p, chips, bad, onStep, onResync }: { p: w.Plates; chips: React
 /** The mode "Wandverkleidung als Fußboden": wall panels as the floor covering (wand.ts). */
 function Wall() {
   const dw = useOfferStore((s) => (s.offer as Record<string, any> | null)?.duschwanne as Fields | undefined) ?? {};
-  const wv = useOfferStore((s) => (s.offer as Record<string, any> | null)?.wandverkleidung as Fields | undefined) ?? {};
   const settings = useWallSettings();
   const [calcOpen, setCalcOpen] = useState(false);
-  const [ask, setAsk] = useState<Ask | null>(null); // an in-page question waiting for an answer
   const supplier = w.supplierOf(dw), ww = supplier === "ww";
-  const rest = w.restOf(wv, settings.rest), credit = w.creditOf(dw, rest);
-  const sug = ww ? null : w.suggestion(dw, credit);
+  const sug = ww ? null : w.suggestion(dw);
   const art = w.articlesOf(dw);
   const prices = useQuery({ queryKey: ["vigor-prices", art[997], art[1497]], enabled: !ww, staleTime: 10 * 60_000, retry: false, queryFn: ({ signal }) => call("vigorPrices", { query: `ids=${art[997]},${art[1497]}`, signal }).then((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Number(v) || 0]))) });
   const article = art[dw.wallCladdingPanelSize === "1497" ? 1497 : 997];
@@ -214,23 +210,18 @@ function Wall() {
   const active = Math.min(Math.max(Number(useOfferStore((s) => s.scratch.wcActive) ?? 0) || 0, 0), Math.max(dekore.length - 1, 0));
   const open = dekore[active];
   const pendingNow = () => (useOfferStore.getState().scratch.wcPending as w.Dekor[] | undefined) ?? [];
-  /** every change also settles what follows from it (the rest's m², the plates or format and quantity) and the work-time suggestion.
-   *  `follow`: the winwall plates follow the proposal (area, rest, decor or line changed); `last` overrides the proposal they were last set to */
-  const write = (fields: Fields, follow = false, last: w.Qty | null = lastBest(), restSwitch?: boolean) => {
-    const o = offerNow(), now = (o.duschwanne ?? {}) as Fields, r = w.restOf(o.wandverkleidung ?? {}, settings.rest);
-    const out = restSwitch !== undefined ? w.useRest(now, restSwitch, r, last) : w.settled(now, fields, r, follow ? last : undefined);
+  /** every change also settles what follows from it (the plates, an older offer's leftover credit cleared) and the work-time suggestion.
+   *  `follow`: the winwall plates follow the proposal (area, decor or line changed); `last` overrides the proposal they were last set to */
+  const write = (fields: Fields, follow = false, last: w.Qty | null = lastBest()) => {
+    const o = offerNow(), now = (o.duschwanne ?? {}) as Fields;
+    const out = w.settled(now, fields, follow ? last : undefined);
     useOfferStore.getState().patchAll(arbeitenChanges(o, out));
     const next = { ...now, ...out };
-    if (follow && w.supplierOf(next) === "ww") remember("wcWwLast", w.proposalOf(next, w.creditOf(next, r)));
+    keepFollowing(now, next, follow);
     return next;
   };
-  /** a decor picked or typed: the plates follow; leaving the rest's decor asks first ("Abbrechen" goes back) */
-  const changeDecor = (fields: Fields) => {
-    const prev = w.decorOf(dwNow()), r = w.restOf(offerNow().wandverkleidung ?? {}, settings.rest);
-    const next = write(fields, true);
-    const q = prev.code ? w.leavingRest(next, prev.code, r) : null;
-    if (q) setAsk({ ...q, onCancel: () => write(w.setFloorDecor(prev.code!), true) });
-  };
+  /** a decor picked or typed: the plates follow */
+  const changeDecor = (fields: Fields) => { write(fields, true); };
   /** a change of the Dekors: the open one, the ones without plates, and what is stored (nothing for a Dekor without plates) */
   const dekor = (r: w.Dekore) => { remember("wcPending", r.pending); remember("wcActive", r.active); if (Object.keys(r.fields).length) write(r.fields); };
   /** a change of the open Dekor in the first Dekor's field names; the first Dekor itself as today */
@@ -243,8 +234,8 @@ function Wall() {
   const openFields = active > 0 && open ? w.asFields(open) : dw;
   const cards = w.cardsOf(dw, sug, prices.data), cardBoxes = scalePlates(cards.map((c) => ({ width: c.widthMm, height: c.heightMm })), PLATE_PX), picked = String(dw.wallCladdingPanelSize ?? "");
   const qtyNow = Math.round(Number(dw.wallCladdingQty) || 0);
-  const rows = w.selection(dw, rest, full.data, adhesive.data || 0, settings.own);
-  const note = w.restNote(w.restArea(dw, credit), credit), hint = w.customHint(openFields);
+  const rows = w.selection(dw, full.data, adhesive.data || 0, settings.own);
+  const hint = w.customHint(openFields);
   const chip = "min-h-12 cursor-pointer rounded-lg border-2 px-3 py-1 text-left";
   return (
     <>
@@ -254,34 +245,20 @@ function Wall() {
           {w.SUPPLIERS.map((x) => <button key={x.value} type="button" aria-pressed={supplier === x.value} onClick={() => { if (x.value !== supplier) { remember("wcPending", []); remember("wcActive", 0); } write(w.setSupplier(dwNow(), x.value), true); }} className={cn(chip, "grid", supplier === x.value ? "border-primary bg-accent-weak" : "border-input bg-card")}><strong>{x.name}</strong><span className="text-[0.85rem] text-muted-foreground">{x.sub}</span></button>)}
         </div>
       </div>
-      <Choices legend="Umfang" name="wc-kind" options={KINDS} value={String(dw.wallCladdingKind ?? "") || undefined} onChange={(v) => write({ wallCladdingKind: v })} />
-      {rest ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-border p-3" data-testid="wc-rest">
-          <label htmlFor="wc-rest" className="grid min-w-0 flex-1 cursor-pointer"><strong>Reste aus Wandverkleidung anrechnen</strong><small data-part="hint" className="text-muted-foreground">{w.restHint(dw, rest)}</small></label>
-          <Switch id="wc-rest" checked={!!dw.wallCladdingUseLeftover} onChange={(on) => write({}, true, lastBest(), on)} label="Reste aus Wandverkleidung anrechnen" />
-        </div>
-      ) : null}
       <div className="grid gap-2">
-        <Field id="wc-area" label="Fläche (m²)" inputMode="decimal" placeholder="z. B. 8,5" value={String(dw.wallCladdingArea ?? "")} onChange={(e) => { typedArea(); write({ wallCladdingArea: e.target.value }, true); }} />
+        <Field id="wc-area" label="Fläche (m²)" inputMode="decimal" placeholder="z. B. 8,5" value={String(dw.wallCladdingArea ?? "")} onChange={(e) => write({ wallCladdingArea: e.target.value }, true)} />
         <div><Button variant="outline" aria-expanded={calcOpen} onClick={() => setCalcOpen(!calcOpen)}>{calcOpen ? "Flächenrechner schließen" : "Flächenrechner öffnen"}</Button></div>
         {calcOpen ? <Calculator store="wcCalcRows" onApply={(area) => write({ wallCladdingArea: area }, true)} /> : null}
       </div>
       {ww ? (
-        <Plates p={w.platesOf(dw, credit, dekore, active)} bad={w.badDekore(dw)}
+        <Plates p={w.platesOf(dw, dekore, active)} bad={w.badDekore(dw)}
           chips={<DecorChips chips={w.chipsOf(dekore, active)} label="Dekore" noun="Dekor" addText="+ weiteres Dekor" testId="wc-decor-chip"
             onPick={(i) => remember("wcActive", i)} onRemove={(i) => dekor(w.removeDekor(dwNow(), pendingNow(), active, i))} onAdd={() => dekor(w.addDekor(dwNow(), pendingNow()))} />}
           onStep={(fmt, d) => (active === 0 ? write(w.stepPlate(dwNow(), fmt, d)) : editOpen(w.stepPlate(w.asFields(open!), fmt, d)))}
           onResync={() => {
-            if (active > 0) return editOpen(w.qtyFields(w.proposalFor(dwNow(), credit, w.dekoreOf(dwNow(), pendingNow()), active)));
+            if (active > 0) return editOpen(w.qtyFields(w.proposalFor(dwNow(), w.dekoreOf(dwNow(), pendingNow()), active)));
             remember("wcWwLast", null); write(w.qtyFields(w.zero()), true, null);
           }} />
-      ) : null}
-      {ask ? (
-        <div role="alertdialog" aria-labelledby="wc-ask-title" className="grid gap-2 rounded-lg border-2 border-destructive p-3" data-testid="wc-ask">
-          <strong id="wc-ask-title">{ask.title}</strong>
-          <p className="m-0">{ask.message}</p>
-          <div className="flex flex-wrap gap-2"><Button onClick={() => setAsk(null)}>{ask.confirm}</Button><Button variant="outline" onClick={() => { setAsk(null); ask.onCancel(); }}>{ask.cancel}</Button></div>
-        </div>
       ) : null}
       {ww ? (
         <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="wc-decors">
@@ -328,7 +305,6 @@ function Wall() {
           </div>
         </fieldset>
       ) : null}
-      {note ? <p className="m-0 rounded-lg border-2 border-border p-3" data-testid="wc-rest-note">{note}</p> : null}
       {!ww ? (
         <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="wc-colors">
           <legend className="mb-1.5 p-0 font-semibold">Farbe — Wandverkleidung 3.0</legend>
@@ -351,7 +327,7 @@ function Wall() {
             <div key={`${r.name}-${i}`} data-testid="wc-selected" className="flex items-center gap-3 border-t border-border pt-2">
               {r.img ? <img src={r.img} alt="" className={cn(IMG.row, "shrink-0 rounded object-cover")} loading="lazy" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : null}
               <span className="grid min-w-0 flex-1">
-                <strong data-part="name">{r.name}{r.note ? <Internal> <span data-part="note" className="font-normal text-muted-foreground">{r.note}</span></Internal> : null}</strong><small data-part="meta" className="text-muted-foreground">{r.meta}</small><span data-part="price"><Internal when={r.plain !== undefined} instead={r.plain}>{r.price}</Internal></span>
+                <strong data-part="name">{r.name}</strong><small data-part="meta" className="text-muted-foreground">{r.meta}</small><span data-part="price"><Internal when={r.plain !== undefined} instead={r.plain}>{r.price}</Internal></span>
                 {r.stock ? <span data-part="badges" className="flex flex-wrap gap-2 text-[0.85rem] font-semibold"><span title={r.stock.text} className={cn("rounded-full px-2 py-0.5", r.stock.inStock ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive")}>{r.stock.qty} {r.stock.inStock ? "Auf Lager" : "Auf Bestellung"}</span><Internal>{r.own ? <span className="rounded-full bg-muted px-2 py-0.5">{r.own} Im eigenen Lager</span> : null}</Internal></span> : null}
               </span>
             </div>
@@ -368,20 +344,29 @@ export function Fussboden() {
   const on = isOn(dw), mode = modeOf(dw);
   const change = (nextOn: boolean, nextMode: "floor" | "wall") => {
     const o = offerNow();
-    const fields = setMode(o.duschwanne ?? {}, nextOn, nextMode);
+    const fields = { ...noLeftover(o.duschwanne ?? {}), ...setMode(o.duschwanne ?? {}, nextOn, nextMode) };
     remember("floorPicked", false);
     remember("floorMode", nextMode); // switched off and on again, the step comes back in the mode it was in
     useOfferStore.getState().patchAll(arbeitenChanges(o, { ...fields, computed: computedFor({ ...(o.duschwanne ?? {}), ...fields }, unitsOf(o.duschwanne ?? {})) }));
+  };
+  /** „Umfang“: the active mode's field; in the wall mode through `settled` like every change there (an older offer's leftover credit goes) */
+  const setUmfang = (v: string) => {
+    const o = offerNow(), now = (o.duschwanne ?? {}) as Fields, kind = setKind(now, v);
+    const fields = modeOf(now) === "wall" ? w.settled(now, kind) : { ...noLeftover(now), ...kind };
+    useOfferStore.getState().patchAll(arbeitenChanges(o, fields));
+    if (modeOf(now) === "wall") keepFollowing(now, { ...now, ...fields }, false);
   };
   return (
     <Card aria-labelledby="fb-title">
       <CardTitle id="fb-title">Fußboden</CardTitle>
       <div className="flex items-center gap-3">
-        <Switch id="fb-on" checked={on} onChange={(v) => { if (!v) forget(); change(v, v ? ((useOfferStore.getState().scratch.floorMode as "floor" | "wall" | undefined) ?? "floor") : mode); }} label="Fußboden" />
+        <Switch id="fb-on" checked={on} onChange={(v) => change(v, v ? ((useOfferStore.getState().scratch.floorMode as "floor" | "wall" | undefined) ?? "floor") : mode)} label="Fußboden" />
         <label htmlFor="fb-on" className="grid cursor-pointer"><strong>Fußboden</strong><small className="text-muted-foreground">Bodenbelag oder Wandverkleidung als Fußboden im Angebot. Aus: nichts berechnet.</small></label>
       </div>
       {on ? (
         <>
+          {/* asked once, before the mode: it is the active mode's field (rules.ts kindOf / setKind), carried over on a change of the mode */}
+          <Choices legend="Umfang" name="fb-kind" options={KINDS} value={kindOf(dw) || undefined} onChange={(v) => setUmfang(v)} />
           <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Fußboden oder Wandverkleidung">
             {([["floor", "Fußboden"], ["wall", "Wandverkleidung als Fußboden"]] as const).map(([m, label]) => (
               <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => { if (mode !== m) change(true, m); }}

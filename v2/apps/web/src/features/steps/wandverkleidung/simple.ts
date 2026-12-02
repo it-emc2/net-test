@@ -14,7 +14,8 @@
 //  - "Anderes Dekor": every keystroke is read with the engine (`winwallDecorCode` /
 //    `winwallArticleFormat`); a known decor sets the open group's decor, an article number also
 //    puts one plate into its format when that format has none. Not stored itself
-//  - "Höhe der Verkleidung" (`wvWwHeight`): the strips above it are the rest per decor for the floor
+//  - "Höhe der Verkleidung" (`wvWwHeight`): stored, with a warning above the plates' 250 cm. Owner 2026-12-02:
+//    no hint any more that the strips above it can be used as the floor (the leftovers are not credited)
 //  - the Produktlinie is folded into one row ("Produktlinie" + the line) in this view, for every line
 // Legacy oddities ported unchanged: typing a decor that another group already has makes two groups
 // of one decor (they are one again when the step is opened next time); the view keeps its groups
@@ -125,15 +126,11 @@ export function typed(text: string): { hint: { text: string; kind: "" | "ok" | "
 /** a known typed decor: the open group takes it; an article number puts one plate into its format when it has none */
 export const typedInto = (s: Simple, code: string, fmt: Fmt | null): Simple => edit(s, (g) => ({ code, qty: fmt && !g.qty[fmt] ? { ...g.qty, [fmt]: 1 } : g.qty }));
 
-export const HEIGHT_HINT = "Was über dieser Höhe abgeschnitten wird, kann als Fußboden verwendet werden.";
-/** the hint under "Höhe der Verkleidung": the rest per decor (`byDecor`, m²) at this height */
-export function heightHint(height: unknown, byDecor: Record<string, number> | undefined): { text: string; ok: boolean } {
-  const h = Number(height) || 0;
-  const parts = Object.entries(byDecor ?? {}).map(([c, m]) => `${String(m).replace(".", ",")} m² ${nameOf(c)}`);
-  return {
-    ok: !!(h && parts.length),
-    text: !h ? HEIGHT_HINT : h > 250 ? "Höher als die Platten (250 cm) – bitte prüfen." : parts.length ? `Reste ca. ${parts.join(" · ")} – können als Fußboden verwendet werden.` : "Bei dieser Höhe bleiben keine nutzbaren Reste.",
-  };
+export const HEIGHT_HINT = "Bis zu dieser Höhe wird die Wand verkleidet (Platten max. 250 cm).";
+export const HEIGHT_OVER = "Höher als die Platten (250 cm) – bitte prüfen.";
+/** the hint under "Höhe der Verkleidung" */
+export function heightHint(height: unknown): { text: string; ok: boolean } {
+  return { ok: false, text: (Number(height) || 0) > 250 ? HEIGHT_OVER : HEIGHT_HINT };
 }
 /** the folded Produktlinie row: the chosen line's button texts */
 export const lineLabel = (line: Line): string => [LINES[line].name, LINES[line].sub].join(" · ");

@@ -1,6 +1,8 @@
 // Sending the offer — the rules of today's UI (src/public/EmailManager.js send(), angebotscheck.js
 // confirmHauptpunkte; reference: test/fixtures/versand-senden.json, v2/scripts/capture-versand-senden.cjs):
-//  - before sending: Kundendaten and markup complete, a deal number, a recipient, and for Badumbau one confirmation per main item that is not in the offer
+//  - before sending: Kundendaten and markup complete, a deal number, a recipient, and for Badumbau one confirmation per main item
+//    whose section is switched ON but has no main product (owner 2026-12-02, departs from today's confirmHauptpunkte, which
+//    asked for every item not in the offer, switched off or not); „Optional“ has no switch and is asked as today
 //    (a winwall plate counts as a panel); plus one confirmation when a winwall row has no valid decor
 //    number — those plates are missing in price and offer (main 81f73fc7, 68b454a9); the same for a
 //    further Dekor of the winwall floor (wallCladdingWwMore, ADR 029). Never a block.
@@ -12,35 +14,62 @@
 //  - the send guard of v2 (ADR 023): a `sendId`, no time limit, and if the connection drops the
 //    send is followed on the server until it is finished
 import { anyWvPanels, selectionOf, type Price } from "../angebotscheck/rules.js";
+import { isOn as enclosureOn } from "../duschabtrennung/rules.js";
 import { isOn as curtainOn } from "../duschvorhang/rules.js";
-import { badDekore } from "../fussboden/wand.js";
+import { fromSaved } from "../duschvorhang/plan.js";
+import { coveringOf, modeOf } from "../fussboden/rules.js";
+import { badDekore, moreOf, qtyOf, supplierOf } from "../fussboden/wand.js";
 
 type Fields = Record<string, unknown>;
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown) => String(v ?? "").trim();
+const anyQty = (q: Record<string, unknown> | null | undefined) => Object.values(q ?? {}).some((n) => Number(n) > 0);
 
-// ---- main items (Badumbau): each one not in the offer is confirmed by hand before sending ----
+// ---- main items (Badumbau): a section that is switched on without its main product is confirmed by hand before sending ----
 export interface MainItem { key: string; page: string; question: string }
-interface Env { daLines: number; daOldPicks: number; curtainLines: number; optionalLines: number; wvPanels: number }
-const MAIN: readonly (MainItem & { selected: (o: Fields, env: Env) => boolean })[] = [
-  { key: "duschwanne", page: "Duschwanne", question: "Es wurde keine Duschwanne ausgewählt.", selected: (o) => obj(o.duschwanne).trayEnabled === true },
-  { key: "fussboden", page: "Fussboden", question: "Es wurde kein Fußboden ausgewählt.", selected: (o) => !!(obj(o.duschwanne).addFlooring || obj(o.duschwanne).addWallCladding) },
-  { key: "wandverkleidung", page: "Wandverkleidung", question: "Es wurde keine Wandverkleidungsplatte ausgewählt.", selected: (o, e) => obj(o.wandverkleidung).wvEnabled === true && e.wvPanels > 0 },
-  { key: "duschabtrennung", page: "DuschabtrennungNeu", question: "Es wurde keine Duschabtrennung ausgewählt.", selected: (_o, e) => e.daLines > 0 || e.daOldPicks > 0 },
-  { key: "duschvorhang", page: "Duschvorhang", question: "Es wurde kein Duschvorhang ausgewählt.", selected: (_o, e) => e.curtainLines > 0 },
-  { key: "optional", page: "Optional", question: "Es wurden keine optionalen Produkte ausgewählt (z. B. Haltegriffe, Waschtisch, WC, Badewanne).",
-    selected: (o, e) => e.optionalLines > 0 || !!(obj(o.duschwanne).chosenBathtubProductId || obj(o.duschwanne).chosenScreenProductId) },
+interface Env { daLines: number; daOldPicks: number; optionalLines: number; wvPanels: number }
+interface Main { key: string; page: string; question: (o: Fields) => string; on: (o: Fields) => boolean; has: (o: Fields, env: Env) => boolean }
+/** the tray itself: a catalogue tray or the Freier Posten (a tray not in the catalogue) — accessories alone are no tray */
+const hasTray = (dw: Fields) => !!str(dw.chosenTrayProductId) || (list(dw.quickAdd) as Fields[]).some((q) => str(q?.label) && Number(String(q?.price ?? "").replace(",", ".")) > 0);
+/** the floor itself: the covering (mode Fußboden), the plates / panels (mode Wandverkleidung als Fußboden) — adhesive or sealing alone are no floor */
+function hasFloor(dw: Fields): boolean {
+  if (modeOf(dw) === "floor") return !!coveringOf(dw);
+  if (supplierOf(dw) === "ww") return anyQty(qtyOf(dw)) || moreOf(dw).some((d) => anyQty(d.qty));
+  return (Number(dw.wallCladdingQty) || 0) > 0;
+}
+/** the curtain itself: a curtain or a rod in the stored configuration — the rosette (mandatory) and fittings alone are no curtain */
+function hasCurtain(dv: Fields): boolean {
+  const conf = obj(dv.configurator);
+  if (!list(conf.lines).length) return false;
+  const s = fromSaved(conf.state);
+  return anyQty(s.curtainQty) || anyQty(s.rodQty);
+}
+const MAIN: readonly Main[] = [
+  { key: "duschwanne", page: "Duschwanne", question: () => "Die Duschwanne ist eingeschaltet, aber es ist keine Duschwanne ausgewählt.",
+    on: (o) => obj(o.duschwanne).trayEnabled === true, has: (o) => hasTray(obj(o.duschwanne)) },
+  { key: "fussboden", page: "Fussboden",
+    question: (o) => (modeOf(obj(o.duschwanne)) === "floor" ? "Der Fußboden ist eingeschaltet, aber es ist kein Belag ausgewählt." : "Der Fußboden ist eingeschaltet, aber es sind keine Platten ausgewählt."),
+    on: (o) => !!(obj(o.duschwanne).addFlooring || obj(o.duschwanne).addWallCladding), has: (o) => hasFloor(obj(o.duschwanne)) },
+  { key: "wandverkleidung", page: "Wandverkleidung", question: () => "Die Wandverkleidung ist eingeschaltet, aber es ist keine Wandverkleidungsplatte ausgewählt.",
+    on: (o) => obj(o.wandverkleidung).wvEnabled === true, has: (_o, e) => e.wvPanels > 0 },
+  { key: "duschabtrennung", page: "DuschabtrennungNeu", question: () => "Die Duschabtrennung ist eingeschaltet, aber es ist keine Duschabtrennung ausgewählt.",
+    on: (o) => enclosureOn(obj(o.duschabtrennung)), has: (_o, e) => e.daLines > 0 || e.daOldPicks > 0 },
+  { key: "duschvorhang", page: "Duschvorhang", question: () => "Der Duschvorhang ist eingeschaltet, aber es ist weder Vorhang noch Stange ausgewählt.",
+    on: (o) => curtainOn(obj(o.duschabtrennung), obj(o.duschvorhang)), has: (o) => hasCurtain(obj(o.duschvorhang)) },
+  // no switch: asked as today whenever nothing optional is in the offer
+  { key: "optional", page: "Optional", question: () => "Es wurden keine optionalen Produkte ausgewählt (z. B. Haltegriffe, Waschtisch, WC, Badewanne).",
+    on: () => true, has: (o, e) => e.optionalLines > 0 || !!(obj(o.duschwanne).chosenBathtubProductId || obj(o.duschwanne).chosenScreenProductId) },
 ];
 const lines = (group: unknown) => list(obj(group).lines);
-/** what the offer alone does not tell: the two configurators and the priced lines */
+/** what the offer alone does not tell: the enclosure configurator and the priced lines */
 function envOf(offer: Fields, price: Price | null | undefined): Env {
   const da = obj(offer.duschabtrennung), dv = obj(offer.duschvorhang);
   const daLines = selectionOf(offer, price).daLines(), curtain = curtainOn(da, dv) ? list(obj(dv.configurator).lines) as Fields[] : [];
   const daIds = new Set(daLines.map((l) => str(l?.articleNumber))), curtainIds = new Set(curtain.map((l) => str(l?.articleNumber)));
   // picks of the older Duschabtrennung page share quickAdd with the configurator and curtain lines
   const daOldPicks = (list(da.quickAdd) as Fields[]).filter((q) => !daIds.has(str(q?.productId)) && !curtainIds.has(str(q?.productId))).length;
-  return { daLines: daLines.length, daOldPicks, curtainLines: curtain.length, optionalLines: lines(price?.optionalDisplayUI).length, wvPanels: anyWvPanels(obj(price?.materialsDisplayUI ?? price?.materials)) };
+  return { daLines: daLines.length, daOldPicks, optionalLines: lines(price?.optionalDisplayUI).length, wvPanels: anyWvPanels(obj(price?.materialsDisplayUI ?? price?.materials)) };
 }
 /** winwall rows with a typed decor that is no decor number ("23013"): priced as nothing, left out of PDF and offer */
 export function invalidDecorRows(offer: Fields): MainItem[] {
@@ -56,9 +85,12 @@ export function invalidFloorDecors(offer: Fields): MainItem[] {
   const dw = obj(offer.duschwanne);
   return dw.addWallCladding && badDekore(dw) ? [{ key: "fbDekorUngueltig", page: "Fussboden", question: "Im Fußboden gibt es Dekore mit ungültiger Dekor-Nummer – diese Platten fehlen im Preis und im Angebot." }] : [];
 }
-/** the main items not in this offer (Badumbau only), then the winwall rows / floor Dekors without a valid decor (any offer, as today) */
+/** the main items switched on without their main product (Badumbau only), then the winwall rows / floor Dekors without a valid decor (any offer, as today) */
 export function missingMain(offer: Fields, price: Price | null | undefined): MainItem[] {
-  const main = str(offer.activeOffer).toLowerCase() !== "bu" ? [] : (() => { const env = envOf(offer, price); return MAIN.filter((m) => { try { return !m.selected(offer, env); } catch { return false; } }).map(({ selected: _s, ...m }) => m); })();
+  const main = str(offer.activeOffer).toLowerCase() !== "bu" ? [] : (() => {
+    const env = envOf(offer, price);
+    return MAIN.flatMap((m) => { try { return m.on(offer) && !m.has(offer, env) ? [{ key: m.key, page: m.page, question: m.question(offer) }] : []; } catch { return []; } });
+  })();
   return [...main, ...invalidDecorRows(offer), ...invalidFloorDecors(offer)];
 }
 

@@ -4,14 +4,10 @@
 // for the same inputs). Also the wall calculator of the line winwall (calc.ts, Drawing.tsx).
 // The lines VIGOUR (vigour.ts) and Badolux (keramico.ts) use the same calculator.
 // Sketch and note use the shared sketch pad (shared/ui/sketch-pad.tsx). Three reference photos under
-// the switch while it is on (RefPhotos.tsx, photos.ts).
+// the switch while it is on (RefPhotos.tsx, photos.ts). The wall no longer offers its leftovers for the
+// floor and no longer changes the floor (owner 2026-12-02, fussboden/wand.ts).
 import { CornerUpRight, Minus, Plus, Scissors, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
-import { computedFor, setMode, unitsOf } from "../fussboden/rules.js";
-import { useWallSettings } from "../fussboden/settings.js";
-import { creditOf, proposalOf, restOf, restText, settled, takeRest } from "../fussboden/wand.js";
-import * as fw from "../fussboden/wand.js";
+import { useEffect, useRef, type ReactNode } from "react";
 import { DecorChips, DecorPalette, PlateCards, RowPlates, StepLegend } from "../../../shared/ui/winwall.js";
 import { AccCard, AccGrid } from "../../../shared/ui/acc-card.js";
 import { SwatchFace, SwatchGrid, swatchTile } from "../../../shared/ui/swatch.js";
@@ -19,7 +15,6 @@ import { ChoiceTiles } from "../../../shared/ui/choice-tiles.js";
 import { KIND_TILES } from "./KindSketch.js";
 import { WcPlateNote } from "./WcPlateNote.js";
 import { RefPhotos } from "./RefPhotos.js";
-import { toast } from "../../../shared/ui/toaster.js";
 import * as sv from "./simple.js";
 import * as pv from "./panels.js";
 import { Button, Card, CardTitle, Input, Switch, TextAreaField, cn, IMG } from "../../../shared/ui/index.js";
@@ -622,72 +617,10 @@ function SketchAndNote() {
   );
 }
 
-/** "Reste verwenden": the wall's plates deliver more than the wall needs — the rest can cover the
- *  floor (Fußboden, mode "Wandverkleidung als Fußboden"). Shown only while there is a rest. */
-function RestForFloor() {
-  const wv = useWv();
-  const navigate = useNavigate();
-  const settings = useWallSettings();
-  const [ask, setAsk] = useState(false); // the floor is a floor covering at the moment: changing it needs a yes
-  const rest = restOf(wv, settings.rest);
-  if (!rest) return null;
-  const take = (sure: boolean) => {
-    const o = offerNow(), dw = (o.duschwanne ?? {}) as Fields;
-    if (dw.addFlooring === true && !sure) { setAsk(true); return; }
-    const mode = setMode(dw, true, "wall"), next = { ...dw, ...mode };
-    const floor = settled(next, takeRest(next, rest), rest), after = { ...next, ...floor };
-    useOfferStore.getState().patchAll(arbeitenChanges(o, { ...mode, computed: computedFor(next, unitsOf(dw)), ...floor }));
-    if (after.wallCladdingSupplier === "ww") useOfferStore.getState().remember("wcWwLast", proposalOf(after, creditOf(after, rest))); // the plates now follow the proposal
-    void navigate("../Fussboden", { relative: "path" });
-  };
-  return (
-    <div className="grid gap-2 rounded-lg border-2 border-border p-3" data-testid="wv-rest">
-      <strong>Reste verwenden</strong>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="grid min-w-0 flex-1"><span>Aus dieser Wand bleibt Material übrig</span><small data-part="text" className="text-muted-foreground">{restText(rest)}</small></span>
-        <Button variant="outline" onClick={() => take(false)}>Als Fußboden verwenden</Button>
-      </div>
-      {ask ? (
-        <div className="grid gap-2 rounded-lg border-2 border-primary p-3" role="alertdialog" aria-label="Fußboden umstellen?">
-          <strong>Fußboden umstellen?</strong>
-          <p className="m-0">Der Fußboden ist als Bodenbelag gewählt. Auf Wandverkleidung mit Resten umstellen?</p>
-          <div className="flex flex-wrap gap-2"><Button onClick={() => take(true)}>Umstellen</Button><Button variant="outline" onClick={() => setAsk(false)}>Abbrechen</Button></div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// ---- the winwall simple view (simple.ts) and what it does to the floor (fussboden/wand.ts) ----
-type Sess = fw.WallSession;
-/** what today's UI remembers about the floor while the offer is open: `wcSession` (+ `wcWwLast`, the Fußboden step's) */
-const sessNow = (): Sess => { const sc = useOfferStore.getState().scratch; return { ...fw.SESSION, ...((sc.wcSession as Partial<Sess> | undefined) ?? {}), last: (sc.wcWwLast as fw.Qty | null | undefined) ?? null }; };
-const keepSess = (st: Sess) => { remember("wcSession", { autoArea: st.autoArea, optedOut: st.optedOut, askedSwitch: st.askedSwitch }); remember("wcWwLast", st.last); };
-type Step = { fields: Fields; session: Sess };
-type WallAsk = fw.Ask & { yes: Step | null };
-/** the floor after a change of the wall (today's wcWallChanged / wcOnWallDecor): its fields, the session, toasts and a question */
-function floorAfter(dw0: Fields, rest: ReturnType<typeof restOf>, how: { pref: string | null; quiet?: boolean } | { old: string; next: string }): { fields: Fields; session: Sess; toasts: string[]; ask: WallAsk | null } {
-  let s = sessNow(), dw = dw0, fields: Fields = {};
-  const toasts: string[] = [];
-  const take = (st: Step) => { fields = { ...fields, ...st.fields }; dw = { ...dw, ...st.fields }; s = st.session; };
-  if ("old" in how) {
-    const r = fw.wallDecorChanged(dw, rest, how.old, how.next, s);
-    if (!r) return { fields, session: s, toasts, ask: null };
-    take(r.pre);
-    if (r.toast) toasts.push(r.toast);
-    return { fields, session: s, toasts, ask: r.ask ? { ...r.ask, yes: r.yes } : null };
-  }
-  take(fw.wallChanged(dw, rest, s));
-  const gone = how.quiet ? null : fw.restGone(dw0, dw, rest);
-  if (gone) toasts.push(gone);
-  if (how.pref) { const a = fw.autoAdd(dw, rest, how.pref, s); if (a) { take(a); toasts.push(a.toast); } }
-  return { fields, session: s, toasts, ask: null };
-}
-
+// ---- the winwall simple view (simple.ts) ----
 /** The simple view: decor chips, the four plates with Menge, the total, the cladding height, the palette and "Anderes Dekor". */
-function SimpleView({ onAsk }: { onAsk: (a: WallAsk) => void }) {
+function SimpleView() {
   const wv = useWv();
-  const settings = useWallSettings();
   const rows = rowsOf(wv);
   const kept = useOfferStore((s) => s.scratch.wvSimple) as sv.Simple | undefined;
   const st = kept?.groups.length ? kept : sv.load(rows, kept);
@@ -695,46 +628,29 @@ function SimpleView({ onAsk }: { onAsk: (a: WallAsk) => void }) {
   useEffect(() => { remember("wvSimple", sv.load(rowsOf(wvNow()), useOfferStore.getState().scratch.wvSimple as sv.Simple | undefined)); }, []);
   const other = String(useOfferStore((s) => s.scratch.wvsOther) ?? "");
   const g = st.groups[st.active]!;
-  const focusHeight = useRef<string | null>(null);
-  const rest = restOf(wv, settings.rest);
-  const height = sv.heightHint(wv.wvWwHeight, rest?.supplier === "ww" && Number(wv.wvWwHeight) > 0 ? rest.byDecor : undefined);
+  const height = sv.heightHint(wv.wvWwHeight);
   const hint = sv.typed(other).hint;
-  /** the groups changed: the rows (and with them plates, suggestions, price) follow, and the floor (`how`) — one change of the offer */
-  const commit = (next: sv.Simple, how?: Parameters<typeof floorAfter>[2]) => {
+  /** the groups changed: the rows (and with them plates, suggestions, price) follow — one change of the offer.
+   *  The floor is no longer touched from here (owner 2026-12-02: no leftovers for the floor). */
+  const commit = (next: sv.Simple) => {
     remember("wvSimple", next);
-    const o = offerNow(), before = (o.wandverkleidung ?? {}) as Fields;
+    const before = (offerNow().wandverkleidung ?? {}) as Fields;
     const list = sv.save(next.groups, rowsOf(before));
     remember("wvRowOpen", { idx: list.length ? 0 : -1, folded: true });
     remember("wvRowTyped", null);
     renewSealHint();
-    const wvf = fromRows(list, planOf(before), before);
-    if (!how) return write(wvf);
-    const o2 = { ...o, wandverkleidung: { ...before, ...wvf } };
-    const f = floorAfter((o.duschwanne ?? {}) as Fields, restOf(o2.wandverkleidung, settings.rest), how);
-    useOfferStore.getState().patchAll({ ...wvChanges(o, wvf), ...arbeitenChanges(o2, f.fields) });
-    keepSess(f.session);
-    f.toasts.forEach((t) => toast.info(t));
-    if (f.ask) onAsk(f.ask);
-  };
-  /** the cladding height left (today's "change"): the floor follows */
-  const heightDone = () => {
-    if (focusHeight.current === String(wvNow().wvWwHeight ?? "")) return;
-    focusHeight.current = String(wvNow().wvWwHeight ?? "");
-    const o = offerNow(), f = floorAfter((o.duschwanne ?? {}) as Fields, restOf(wvNow(), settings.rest), { pref: g.code });
-    useOfferStore.getState().patchAll(arbeitenChanges(o, f.fields));
-    keepSess(f.session);
-    f.toasts.forEach((t) => toast.info(t));
+    write(fromRows(list, planOf(before), before));
   };
   const pickDecor = (code: string) => {
     remember("wvsOther", "");
     const r = sv.pick(st, code);
     if (!r.moved) return remember("wvSimple", r.next);
-    commit(r.next, { old: g.code, next: code });
+    commit(r.next);
   };
   const type = (text: string) => {
     remember("wvsOther", text);
     const t = sv.typed(text);
-    if (t.code) commit(sv.typedInto(st, t.code, t.fmt), { old: g.code, next: t.code });
+    if (t.code) commit(sv.typedInto(st, t.code, t.fmt));
   };
   const bad = sv.badOf(rows);
   return (
@@ -743,8 +659,8 @@ function SimpleView({ onAsk }: { onAsk: (a: WallAsk) => void }) {
         <StepLegend n={1}>Platten – Menge je Größe</StepLegend>
         <DecorChips chips={sv.tabsOf(st).map((t) => ({ name: sv.nameOf(t.code), text: t.text, pressed: t.pressed, removable: t.removable, img: t.swatch ? `/assets/winwall/${t.code}.jpg` : undefined }))}
           label="Dekore" noun="Dekor" addText="+ weiteres Dekor" testId="wvs-tab"
-          onPick={(i) => { remember("wvsOther", ""); remember("wvSimple", { ...st, active: i }); }} onRemove={(i) => commit(sv.removeGroup(st, i), { pref: null })} onAdd={() => remember("wvSimple", sv.addGroup(st))} />
-        <PlateCards plates={sv.PLATES.map(([f, w, h]) => ({ code: f, size: `${w} × ${h} cm`, qty: g.qty[f] || 0, img: WW_SWATCHES.has(g.code) ? g.code : "", note: f === "17" ? "Großplatte" : "", ...sv.plateCm(f) }))} onStep={(f, d) => commit(sv.step(st, f as sv.Fmt, d), { pref: g.code })} testId="wvs-plate" notePart="meta" />
+          onPick={(i) => { remember("wvsOther", ""); remember("wvSimple", { ...st, active: i }); }} onRemove={(i) => commit(sv.removeGroup(st, i))} onAdd={() => remember("wvSimple", sv.addGroup(st))} />
+        <PlateCards plates={sv.PLATES.map(([f, w, h]) => ({ code: f, size: `${w} × ${h} cm`, qty: g.qty[f] || 0, img: WW_SWATCHES.has(g.code) ? g.code : "", note: f === "17" ? "Großplatte" : "", ...sv.plateCm(f) }))} onStep={(f, d) => commit(sv.step(st, f as sv.Fmt, d))} testId="wvs-plate" notePart="meta" />
         <p className="m-0 font-semibold" data-testid="wvs-total">{sv.totalOf(st)}</p>
         {bad ? (
           <div role="alert" data-testid="wvs-bad" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-destructive bg-destructive/10 p-3 font-semibold text-destructive">
@@ -755,7 +671,7 @@ function SimpleView({ onAsk }: { onAsk: (a: WallAsk) => void }) {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-input bg-card p-3">
           <label htmlFor="wvs-height" className="grid min-w-0 flex-1 cursor-pointer"><strong>Höhe der Verkleidung</strong><small data-testid="wvs-height-hint" data-ok={height.ok} className={height.ok ? "text-success" : "text-muted-foreground"}>{height.text}</small></label>
           <span className="flex items-center gap-2"><span className="w-28"><Input id="wvs-height" type="number" inputMode="numeric" min={0} max={250} step={1} placeholder="z. B. 230" value={String(wv.wvWwHeight ?? "")}
-            onFocus={() => { focusHeight.current = String(wvNow().wvWwHeight ?? ""); }} onChange={(e) => write({ wvWwHeight: e.target.value })} onBlur={heightDone} /></span>cm</span>
+            onChange={(e) => write({ wvWwHeight: e.target.value })} /></span>cm</span>
         </div>
       </fieldset>
       <fieldset className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-0 p-0" data-testid="wvs-colors">
@@ -777,18 +693,6 @@ const toClassic = () => write({ wvUi: "" });
 // (as today the open chip's number stays: with two decors before, the second one is open again)
 const toSimple = () => { const prev = useOfferStore.getState().scratch.wvSimple as sv.Simple | undefined; remember("wvSimple", { groups: [], active: prev?.active ?? 0 }); remember("wvsOther", ""); write({ wvUi: "simple" }); };
 
-/** a question the wall asks about the floor (today's appConfirm), in the page */
-function WallQuestion({ ask, onClose }: { ask: WallAsk; onClose: () => void }) {
-  const yes = () => { onClose(); if (!ask.yes) return; useOfferStore.getState().patchAll(arbeitenChanges(offerNow(), ask.yes.fields)); keepSess(ask.yes.session); };
-  return (
-    <div role="alertdialog" aria-labelledby="wv-ask-title" data-testid="wv-ask" className="grid gap-2 rounded-lg border-2 border-primary p-3">
-      <strong id="wv-ask-title">{ask.title}</strong>
-      <p className="m-0">{ask.message}</p>
-      <div className="flex flex-wrap gap-2"><Button onClick={yes}>{ask.confirm}</Button><Button variant="outline" onClick={onClose}>{ask.cancel}</Button></div>
-    </div>
-  );
-}
-
 export function Wandverkleidung() {
   const wv = useWv();
   const tasks = useOfferStore((s) => (s.offer as Record<string, any> | null)?.duschwanne?.workTasks as string[] | undefined);
@@ -797,7 +701,6 @@ export function Wandverkleidung() {
   const line = lineOf(wv);
   const simple = sv.isSimple(wv);
   const lineOpen = !!useOfferStore((s) => s.scratch.wvLineOpen);
-  const [ask, setAsk] = useState<WallAsk | null>(null); // the wall's question about the floor
   const sealWalls = useOfferStore((s) => s.scratch.wvSealWalls) as Fields | null | undefined;
   const shower = Array.isArray(tasks) && tasks.includes(SHOWER_TASK);
   const dw = (fields: (dw: Fields) => Fields) => { const o = offerNow(); useOfferStore.getState().patchAll(arbeitenChanges(o, fields(o.duschwanne ?? {}))); };
@@ -850,11 +753,9 @@ export function Wandverkleidung() {
             <span className="flex items-center gap-2"><span className="w-24"><Input type="number" min={0} step={1} inputMode="numeric" placeholder="___" aria-label="Höhe in cm" value={height} onChange={(e) => dw(() => ({ wandverkleidungHoehe: e.target.value }))} /></span>cm</span>
           </div>
           {line === "ww" ? <WcPlateNote /> : null}
-          {ask ? <WallQuestion ask={ask} onClose={() => setAsk(null)} /> : null}
           {line === "ww" && !simple ? <div><Button variant="outline" className="w-full border-dashed text-primary" onClick={toSimple}>Zur neuen Ansicht wechseln (Platten + Dekor)</Button></div> : null}
-          {line === "ww" ? <>{simple ? <SimpleView onAsk={setAsk} /> : <><Calculator kit={WW_KIT} /><Rows /></>}<Accessories label="Zubehör winwall" area={wallAreaOf({ ...wv, ...(sealWalls ?? {}) })} cut /></> : line === "premium" ? <Vigour /> : <Badolux />}
+          {line === "ww" ? <>{simple ? <SimpleView /> : <><Calculator kit={WW_KIT} /><Rows /></>}<Accessories label="Zubehör winwall" area={wallAreaOf({ ...wv, ...(sealWalls ?? {}) })} cut /></> : line === "premium" ? <Vigour /> : <Badolux />}
           <SketchAndNote />
-          <RestForFloor />
         </>
       ) : null}
     </Card>

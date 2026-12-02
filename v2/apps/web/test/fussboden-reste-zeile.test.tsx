@@ -1,14 +1,15 @@
-// Floor covered only by leftovers of the Wandverkleidung (owner 2026-11-26, ADR 031): the app shows the
-// plate the offer lists — „Aluverbundplatte“ without a price, with the note „(aus Resten der
-// Wandverkleidung)“ for the user; the note is internal (hidden in Kundenmodus), the row stays.
-// Kosten lists the document's display-only line in its place, without a price; the sums do not move.
-import { act, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+// Older offers whose floor is covered (partly or only) by leftovers of the Wandverkleidung (ADR 031). Owner
+// 2026-12-02: the leftovers are no longer credited — the Fußboden step shows nothing about them and the first
+// change there clears `wallCladdingUseLeftover` / `wallCladdingLeftoverM2`, so the floor is priced with plates
+// again. Until then the price (@oc/pricing, unchanged) still honours them, and Kosten lists the document's
+// display-only plate line in its place, without a price; the sums do not move.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
 import { arbeitenChanges } from "../src/features/steps/arbeiten/rules.js";
 import * as w from "../src/features/steps/fussboden/wand.js";
 import { sections, sums } from "../src/features/steps/kosten/rules.js";
-import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/fussboden-wand.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
@@ -20,54 +21,52 @@ const SERVER: Record<string, Reply> = {
   ...Object.fromEntries(Object.entries(reference.prices).map(([q, body]) => [`GET /api/vigor-prices?${q}`, { body }])),
   ...Object.fromEntries(Object.entries(reference.products).filter(([, p]) => "price" in (p as object)).map(([id, body]) => [`GET /api/products/${id}`, { body }])),
 };
-const WW_ONLY_REST: Fields = { addWallCladding: "on", wallCladdingSupplier: "ww", wallCladdingWwDecor: "WS229", wallCladdingWwQty: "", wallCladdingQty: "0", wallCladdingArea: "3", wallCladdingUseLeftover: "on" };
-const VIGOUR_ONLY_REST: Fields = { addWallCladding: "on", wallCladdingSupplier: "hm", wallCladdingColor: "Weiß", wallCladdingArea: "3", wallCladdingUseLeftover: "on" };
+const WW_ONLY_REST: Fields = { addWallCladding: "on", wallCladdingSupplier: "ww", wallCladdingWwDecor: "WS229", wallCladdingWwQty: "", wallCladdingQty: "0", wallCladdingArea: "3", wallCladdingUseLeftover: "on", wallCladdingLeftoverM2: "3" };
 const part = (el: Element, name: string) => (el.querySelector(`[data-part="${name}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
+const dw = () => (useOfferStore.getState().offer as Record<string, any>).duschwanne as Fields;
 
-afterEach(() => { setCustomerMode(false); });
-
-async function openWith(dw: Fields) {
+async function openWith(fields: Fields) {
   fakeServer(SERVER);
   renderApp(`/deal/${KEY}/bu/Fussboden`);
   await screen.findByRole("heading", { name: "Fußboden" });
   act(() => {
     useOfferStore.setState((s) => {
-      const o = s.offer as Record<string, any>, ch = arbeitenChanges(o, dw) as Record<string, Fields>;
+      const o = s.offer as Record<string, any>, ch = arbeitenChanges(o, fields) as Record<string, Fields>;
       const next = { ...o, ...Object.fromEntries(Object.entries(ch).map(([k, f]) => [k, { ...(o[k] ?? {}), ...f }])) };
       return { offer: next as never, scratch: {} };
     });
   });
 }
-const plateRow = () => screen.getAllByTestId("wc-selected").find((r) => part(r, "name").startsWith("Aluverbundplatte"));
 
-describe("„Ihre Auswahl“ of a leftover-only floor", () => {
-  it("winwall: „Aluverbundplatte (aus Resten der Wandverkleidung)“, the Dekor, 1 Stück, no price; the note goes in Kundenmodus", { timeout: 20000 }, async () => {
+describe("an older offer with a leftover-only floor (owner 2026-12-02: no leftovers any more)", () => {
+  it("opened: nothing about leftovers, the plates are short of the whole floor; nothing is stored by opening", { timeout: 20000 }, async () => {
     await openWith(WW_ONLY_REST);
-    await waitFor(() => expect(plateRow()).toBeTruthy());
-    const row = plateRow()!;
-    expect([part(row, "name"), part(row, "note"), part(row, "price")]).toEqual(["Aluverbundplatte (aus Resten der Wandverkleidung)", "(aus Resten der Wandverkleidung)", ""]);
-    expect(part(row, "meta")).toMatch(/WS 229 · 1 Stück$/);
-    act(() => setCustomerMode(true));
-    await waitFor(() => expect(part(plateRow()!, "name")).toBe("Aluverbundplatte"));
-    expect(plateRow()!.querySelector('[data-part="note"]')).toBeNull();
-    expect(part(plateRow()!, "meta")).toMatch(/1 Stück$/); // the row itself stays
+    const total = await screen.findByTestId("wc-total");
+    expect([part(total, "text"), part(total, "small"), total.dataset.short]).toEqual(["0 Platten · 0,00 m²", "Es fehlen 3,00 m²", "true"]);
+    expect([screen.queryByTestId("wc-rest"), screen.queryByTestId("wc-rest-note"), screen.queryByText(/Reste/)]).toEqual([null, null, null]);
+    await waitFor(() => expect(screen.getAllByTestId("wc-selected").map((r) => part(r, "name"))).toEqual(["Flächenkleber 600 ml"]));
+    expect([dw().wallCladdingUseLeftover, dw().wallCladdingLeftoverM2]).toEqual(["on", "3"]);
   });
 
-  it("no such row when plates are bought", { timeout: 20000 }, async () => {
-    await openWith({ ...WW_ONLY_REST, wallCladdingWwQty: '{"15":1}', wallCladdingQty: "1", wallCladdingPanelSize: "15" });
-    await waitFor(() => expect(screen.getAllByTestId("wc-selected").length).toBeGreaterThan(0));
-    expect(screen.getAllByTestId("wc-selected").filter((r) => part(r, "note"))).toEqual([]);
+  it("the first change on the step (here „Umfang“) clears both fields and puts in the plates for the whole floor", { timeout: 20000 }, async () => {
+    await openWith(WW_ONLY_REST);
+    await userEvent.setup().click(await screen.findByRole("radio", { name: "Gesamter Badboden" }));
+    expect([dw().wallCladdingUseLeftover, dw().wallCladdingLeftoverM2, dw().wallCladdingKind, dw().floorKind]).toEqual([undefined, "", "Gesamtes-Bad", undefined]);
+    expect(dw().wallCladdingWwQty).toBe(w.qtyFields(w.bestOf(3)).wallCladdingWwQty);
+    expect(within(screen.getByTestId("wc-total")).queryByText(/Es fehlen/)).toBeNull();
   });
 
-  it("the rule (VIGOUR, winwall, plates, switch off)", () => {
-    const rows = (dw: Fields) => w.selection(dw, null, null, 11.82).map((r) => [r.name, r.note ?? "", r.meta, r.price]);
-    expect(rows(VIGOUR_ONLY_REST)).toEqual([
-      ["Aluverbundplatte", w.LEFTOVER_NOTE, "Weiß · 1 Stück", ""],
-      ["Flächenkleber 600 ml", "", "Art.-Nr. R_4260602 · 1 Pkg je 0,60 m² · 3,00 m² Boden", "5 × 11,82 € = 59,10 €"],
-    ]);
-    expect(rows({ ...VIGOUR_ONLY_REST, wallCladdingColor: "" })[0]).toEqual(["Aluverbundplatte", w.LEFTOVER_NOTE, "1 Stück", ""]);
-    expect(rows({ ...VIGOUR_ONLY_REST, wallCladdingQty: "2", wallCladdingPanelSize: "997" }).map((r) => r[0])).not.toContain("Aluverbundplatte");
-    expect(rows({ ...VIGOUR_ONLY_REST, wallCladdingUseLeftover: undefined }).map((r) => r[0])).not.toContain("Aluverbundplatte");
+  it("VIGOUR, the area changed: both fields cleared, the picked format gets the panels for the area", { timeout: 20000 }, async () => {
+    await openWith({ addWallCladding: "on", wallCladdingSupplier: "hm", wallCladdingColor: "Weiß", wallCladdingArea: "3", wallCladdingPanelSize: "997", wallCladdingQty: "1", wallCladdingUseLeftover: "on", wallCladdingLeftoverM2: "1.5" });
+    fireEvent.change(await screen.findByLabelText("Fläche (m²)"), { target: { value: "6" } });
+    const s6 = w.suggestion({ wallCladdingArea: "6" })!;
+    expect([dw().wallCladdingUseLeftover, dw().wallCladdingLeftoverM2, dw().wallCladdingQty]).toEqual([undefined, "", String(s6.options.find((o) => o.size === "997")!.qty)]);
+  });
+
+  it("the mode Fußboden: its first change clears both fields too", { timeout: 20000 }, async () => {
+    await openWith({ ...WW_ONLY_REST, addWallCladding: undefined, addFlooring: true });
+    await userEvent.setup().click(await screen.findByRole("radio", { name: "Nur Fehlstellen" }));
+    expect([dw().wallCladdingUseLeftover, dw().wallCladdingLeftoverM2, dw().floorKind]).toEqual([undefined, "", "Fehlstellen"]);
   });
 });
 
