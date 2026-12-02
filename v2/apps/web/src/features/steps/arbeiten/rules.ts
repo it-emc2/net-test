@@ -176,7 +176,7 @@ export function suggestion(dw: Fields, azMinutes: unknown, storedRows: unknown, 
     const row = area > 0 ? { minutes: min("flooring_m2", 8), qty: Math.round(area * 10) / 10 } : { minutes: min("flooring_flat", 25), qty: 1 };
     if (row.minutes && row.qty > 0) rows.push({ key: "flooring", label: "Fußboden individuell", ...row });
   }
-  if (dw.addWallCladding) { // wall cladding as flooring (with or without the wall's rest): laid like a floor, per m²
+  if (dw.addWallCladding) { // wall cladding as flooring: laid like a floor, per m²
     const area = positive(dw.wallCladdingArea);
     if (area > 0 && min("flooring_m2", 8)) rows.push({ key: "wallCladdingFloor", label: "Fußboden (Wandverkleidung)", minutes: min("flooring_m2", 8), qty: Math.round(area * 10) / 10 });
   }

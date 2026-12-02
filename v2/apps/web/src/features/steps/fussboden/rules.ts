@@ -10,6 +10,11 @@
 //  - changing the product line drops the covering; a new one comes with the next change of the area
 //  - adhesive packs, sealing set and rolls follow from the area (`computed`)
 //  - picked values are stored twice, as today: under `name` and `name[]`
+//  - „Umfang“ (owner 2026-12-02) is asked ONCE, above the choice Fußboden / Wandverkleidung als Fußboden.
+//    It stays two stored fields, because price and documents read the active mode's one only (pricing
+//    computeWorkNotes: `wallCladdingKind` when only the wall mode is on, else `floorKind`): the choice
+//    shows and writes the active mode's field (`kindOf`, `setKind`); a change of the mode carries the
+//    answer into the new mode's field (`setMode`). The inactive field is never read for price or documents
 import type { StepProblem } from "../../offer/index.js";
 
 type Fields = Record<string, unknown>;
@@ -39,6 +44,12 @@ export const SEALING = "TRINNITY Bodenabdichtung TRBDSET7";
 export const isOn = (dw: Fields): boolean => dw.addFlooring === true || !!dw.addWallCladding;
 export const modeOf = (dw: Fields): "floor" | "wall" => (!dw.addFlooring && dw.addWallCladding ? "wall" : "floor");
 export const lineOf = (dw: Fields): Line => (dw.floorBudgetMode ? "standard" : "premium");
+/** the stored field of „Umfang“ for a mode */
+export const kindField = (mode: "floor" | "wall"): "floorKind" | "wallCladdingKind" => (mode === "floor" ? "floorKind" : "wallCladdingKind");
+/** „Umfang“ as the active mode has it (an older offer whose two fields differ shows the active one) */
+export const kindOf = (dw: Fields): string => String(dw[kindField(modeOf(dw))] ?? "");
+/** „Umfang“ chosen: only the active mode's field is written */
+export const setKind = (dw: Fields, value: string): Fields => ({ [kindField(modeOf(dw))]: value });
 export const coveringOf = (dw: Fields): string => String((Array.isArray(dw.flooringProduct) ? dw.flooringProduct[0] : Array.isArray(dw["flooringProduct[]"]) ? (dw["flooringProduct[]"] as unknown[])[0] : "") ?? "");
 export const areaOf = (dw: Fields): number => { const n = Number(String(dw.floorArea ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
 const has = (dw: Fields, key: string) => Array.isArray(dw[key]) && (dw[key] as unknown[]).length > 0;
@@ -80,10 +91,13 @@ const EMPTY_FLOOR: Fields = { floorArea: "", floorKind: undefined, ...twice("flo
 /** the switch and the mode */
 export function setMode(dw: Fields, on: boolean, mode: "floor" | "wall"): Fields {
   const floor = on && mode === "floor", wall = on && mode === "wall";
+  // another mode while on: the answer to „Umfang“ goes with it (it is asked once, before the mode)
+  const kind = on && isOn(dw) && modeOf(dw) !== mode ? kindOf(dw) : "";
   return {
     addFlooring: floor, addWallCladding: wall ? "on" : undefined,
     // leaving the mode Fußboden empties it; entering it ticks the adhesive
     ...(floor ? (dw.addFlooring === true ? {} : twice("floorAdhesive", ADHESIVE)) : dw.addFlooring === true ? EMPTY_FLOOR : {}),
+    ...(kind ? { [kindField(mode)]: kind } : {}),
   };
 }
 /** the area decides whether there is a covering: none without, one with (the default of the line unless one is picked) */

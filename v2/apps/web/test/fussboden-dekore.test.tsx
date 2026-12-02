@@ -128,9 +128,9 @@ describe("winwall floor with several Dekors", () => {
     expect(screen.getAllByTestId("wc-plate").map((p) => part(p, "best"))).toEqual(["13", "15", "16", "17"].map((c) => (rest[c as keyof w.Qty] ? `Vorschlag: ${rest[c as keyof w.Qty]}` : "")));
     await user.click(screen.getByRole("button", { name: "↻ Vorschlag aus Fläche" }));
     expect(more()).toEqual([{ decor: nextDecor(["WS203"]), decorCustom: "", qty: rest }]);
-    expect(w.proposalOf(dw(), 0)).toEqual(w.bestOf(Math.max(0, 8 - WINWALL_FORMATS.reduce((a, f) => a + (rest[f.code as keyof w.Qty] || 0) * f.widthCm * f.heightCm / 1e4, 0))));
+    expect(w.proposalOf(dw())).toEqual(w.bestOf(Math.max(0, 8 - WINWALL_FORMATS.reduce((a, f) => a + (rest[f.code as keyof w.Qty] || 0) * f.widthCm * f.heightCm / 1e4, 0))));
     // one Dekor: today's proposal
-    expect(w.proposalOf(ONE, 0)).toEqual(w.bestOf(8));
+    expect(w.proposalOf(ONE)).toEqual(w.bestOf(8));
   });
 
   it("a further Dekor typed with an invalid number: the red line, the send check, no price line", { timeout: 20000 }, async () => {

@@ -1,6 +1,9 @@
 // Wandverkleidung, the winwall simple view, must store and show what today's UI does for the same
 // inputs — and do the same to the floor. Reference: fixtures/wv-einfach.json, recorded from today's
 // UI by v2/scripts/capture-wv-einfach.cjs.
+// Owner 2026-12-02: the wall's leftovers are no longer offered for the floor — the recorded scenarios where the
+// wall adds or changes the floor (`FLOOR_GONE`) are not replayed, and the hint under „Höhe der Verkleidung“
+// no longer speaks of leftovers (`heightNow`).
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +26,11 @@ interface View {
   rows: { title: string; fmt: string; qty: string }[] | null; toasts: string[];
 }
 interface Scenario { name: string; steps: Step[]; wandverkleidung: Fields; duschwanne: Fields; arbeitszeit: Fields; dialogs: Ask[]; view: View; next?: { step: string } }
-const SCENARIOS = reference.scenarios as unknown as Scenario[];
+/** the wall added / changed the floor from its rest (and asked or toasted about it): gone with the owner's decision of 2026-12-02 */
+const FLOOR_GONE = (name: string) => name.startsWith("floor: ") || name === "height, two decors";
+const SCENARIOS = (reference.scenarios as unknown as Scenario[]).filter((s) => !FLOOR_GONE(s.name));
+/** the recorded hint spoke of the rest; now: the plain hint, or the warning above 250 cm (the recording's own text) */
+const heightNow = (v: View): Pick<View, "heightHint" | "heightOk"> => ({ heightHint: v.heightHint === sv.HEIGHT_OVER ? v.heightHint : v.heightHint ? sv.HEIGHT_HINT : "", heightOk: false });
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
 const LINE: Record<string, RegExp> = { ww: /^winwall/, premium: /^VIGOUR/, standard: /^Badolux/ };
 const SIZE: Record<string, string> = { 13: "100 × 205 cm", 15: "100 × 250 cm", 16: "125 × 250 cm", 17: "150 × 250 cm" };
@@ -134,7 +141,7 @@ describe("Wandverkleidung, winwall simple view, stores and shows what today's UI
     expect(now.on).toBe(v.on);
     if (!v.on) return; // off: only the switch
     const keys = ["lineRow", "lineOpen", "simple", "classic", "toSimple", "tabs", "plates", "total", "bad", "heightHint", "heightOk", "palette", "rows"] as const;
-    expect(Object.fromEntries(keys.map((k) => [k, now[k]]))).toEqual(Object.fromEntries(keys.map((k) => [k, v[k]])));
+    expect(Object.fromEntries(keys.map((k) => [k, now[k]]))).toEqual(Object.fromEntries(keys.map((k) => [k, { ...v, ...heightNow(v) }[k]])));
     if (v.simple) expect([now.other, now.otherHint, now.otherKind]).toEqual([v.other, v.otherHint, v.otherKind]);
     if (v.simple) expect((screen.getByLabelText(/^Höhe der Verkleidung/) as HTMLInputElement).value).toBe(v.height);
     if (now.lineOpen) expect(within(screen.getByRole("group", { name: "Produktlinie wählen" })).getByRole("button", { pressed: true }).textContent).toMatch(LINE[v.line]!);
@@ -155,6 +162,10 @@ describe("Wandverkleidung, winwall simple view, stores and shows what today's UI
 });
 
 describe("Wandverkleidung simple view — rules", () => {
+  it("the height hint: no word about leftovers; above the plates' 250 cm a warning (owner 2026-12-02)", () => {
+    expect([sv.heightHint(""), sv.heightHint("230"), sv.heightHint("260")]).toEqual([{ text: sv.HEIGHT_HINT, ok: false }, { text: sv.HEIGHT_HINT, ok: false }, { text: "Höher als die Platten (250 cm) – bitte prüfen.", ok: false }]);
+    expect(sv.HEIGHT_HINT).not.toMatch(/Rest|Fußboden/);
+  });
   it("rows → groups per decor and back; rows without a valid decor stay", () => {
     const rows = [{ code: "WS203", fmt: "15", qty: 2 }, { code: "NW230", fmt: "17", qty: 1, custom: true, text: "NW 230" }, { code: null, fmt: "16", qty: 1, custom: true, text: "23014" }];
     const s = sv.load(rows);

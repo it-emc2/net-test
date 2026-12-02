@@ -1,11 +1,11 @@
 // Fußboden (Badumbau) must store and show what today's UI does for the same inputs.
 // Reference: fixtures/fussboden.json, recorded from today's UI by v2/scripts/capture-fussboden.cjs
 // (with the answers of the price list and the panel lines of the price, replayed here).
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
-import { adhesivePacks, calcTotal, panelsFrom, sealingFor, standardTiles } from "../src/features/steps/fussboden/rules.js";
+import { adhesivePacks, calcTotal, fussbodenProblem, kindOf, panelsFrom, sealingFor, setKind, setMode, standardTiles } from "../src/features/steps/fussboden/rules.js";
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/fussboden.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
@@ -128,5 +128,54 @@ describe("Fußboden — rules", () => {
     const before = useOfferStore.getState().version;
     await play([["area", "4,5"]]);
     expect(useOfferStore.getState().version).toBe(before + 1);
+  });
+});
+
+describe("„Umfang“ is asked once, before the mode (owner 2026-12-02)", () => {
+  const radios = () => screen.getAllByRole("radio", { name: /^(Nur Fehlstellen|Gesamter Badboden)$/ });
+  const checked = () => (radios().find((r) => (r as HTMLInputElement).checked) as HTMLInputElement | undefined)?.value ?? "";
+  const dw = () => offer().duschwanne as Record<string, unknown>;
+
+  it("one choice above Fußboden / Wandverkleidung als Fußboden, in both modes; it writes the active mode's field", async () => {
+    await open();
+    await play([["on"]]);
+    expect(radios()).toHaveLength(2);
+    const umfang = screen.getByRole("group", { name: "Umfang" }), tabs = screen.getByRole("tablist");
+    expect(umfang.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // asked first
+    await play([["kind", "Fehlstellen"]]);
+    expect([dw().floorKind, dw().wallCladdingKind]).toEqual(["Fehlstellen", undefined]);
+    await play([["tab", "wall"]]);
+    expect(radios()).toHaveLength(2); // still once
+    expect([checked(), dw().wallCladdingKind]).toEqual(["Fehlstellen", "Fehlstellen"]); // carried over
+    await play([["kind", "Gesamtes-Bad"]]);
+    expect([dw().floorKind, dw().wallCladdingKind]).toEqual([undefined, "Gesamtes-Bad"]); // the floor mode's own was emptied when it was left, as today
+    await play([["tab", "floor"]]);
+    expect([checked(), dw().floorKind, dw().wallCladdingKind]).toEqual(["Gesamtes-Bad", "Gesamtes-Bad", "Gesamtes-Bad"]);
+    await play([["off"]]);
+    expect(screen.queryByRole("group", { name: "Umfang" })).toBeNull(); // switched off: only the switch
+  });
+
+  it("an older offer whose two fields differ shows the active mode's answer", async () => {
+    await open();
+    act(() => useOfferStore.getState().patch("duschwanne", { addWallCladding: "on", addFlooring: false, floorKind: "Gesamtes-Bad", wallCladdingKind: "Fehlstellen" }));
+    await waitFor(() => expect(checked()).toBe("Fehlstellen"));
+  });
+
+  it("„Weiter“ without „Umfang“ in the mode Fußboden points at the one choice", async () => {
+    await open();
+    await play([["on"], ["area", "4"], ["next"]]);
+    await waitFor(() => expect((document.activeElement as HTMLInputElement | null)?.name).toBe("fb-kind")); // the step check focuses the one choice
+    expect(fussbodenProblem({ addFlooring: true, floorArea: "4", flooringProduct: ["V5FB02|Lava-Beige"], floorAdhesive: ["x"] })).toEqual({ message: "Bitte füllen Sie alle Pflichtfelder in „Fußboden\" aus: Umfang", focus: '[name="fb-kind"]' });
+    expect(document.querySelectorAll('[name="fb-kind"]')).toHaveLength(2); // the two radios of the one choice
+  });
+
+  it("the rules: the active field is read and written; a change of the mode carries it, switching off and on does not invent one", () => {
+    const wall = { addWallCladding: "on", addFlooring: false, floorKind: "Gesamtes-Bad", wallCladdingKind: "Fehlstellen" };
+    expect([kindOf(wall), kindOf({ addFlooring: true, floorKind: "Gesamtes-Bad", wallCladdingKind: "Fehlstellen" }), kindOf({})]).toEqual(["Fehlstellen", "Gesamtes-Bad", ""]);
+    expect([setKind(wall, "Gesamtes-Bad"), setKind({ addFlooring: true }, "Fehlstellen")]).toEqual([{ wallCladdingKind: "Gesamtes-Bad" }, { floorKind: "Fehlstellen" }]);
+    expect(setMode(wall, true, "floor")).toMatchObject({ addFlooring: true, floorKind: "Fehlstellen" });
+    expect(setMode({ addFlooring: true, floorKind: "Gesamtes-Bad" }, true, "wall")).toMatchObject({ addWallCladding: "on", floorKind: undefined, wallCladdingKind: "Gesamtes-Bad" });
+    expect(setMode(wall, false, "wall")).not.toHaveProperty("floorKind");
+    expect(setMode({ wallCladdingKind: "Fehlstellen" }, true, "floor")).not.toHaveProperty("floorKind"); // from off: nothing carried
   });
 });

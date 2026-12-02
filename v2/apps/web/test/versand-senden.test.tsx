@@ -135,10 +135,18 @@ function shown(router: { state: { location: { pathname: string } } }): Partial<V
     versand: flat(screen.getByTestId("zf-status").textContent),
   });
 }
+/** Owner 2026-12-02 (departs from today's confirmHauptpunkte): a main item is asked only when its section is
+ *  switched on without its main product, with new words — the recorded rows of switched-off sections are gone,
+ *  the others carry the new question. „Optional“ and the decor rows are asked as recorded. */
+function hpNow(hp: View["hp"], price: Obj | undefined): View["hp"] {
+  if (!hp) return hp;
+  const now = new Map(missingMain(offer(), price as never).map((m) => [m.key, m]));
+  return { ...hp, rows: hp.rows.filter((r) => now.has(r.key)).map((r) => ({ ...r, text: `${now.get(r.key)!.question} Ist das korrekt?` })) };
+}
 /** the recording, with today's words replaced where React says it differently on purpose */
-function expected(v: View): Partial<View> {
+function expected(v: View, price?: Obj): Partial<View> {
   const status = !v.status ? null : "log" in v.status ? { log: v.status.log.map(([k, t]) => [k, ours(t)] as Line) } : { type: v.status.type, text: ours(v.status.text) };
-  const out: Partial<View> = { step: v.step, hp: v.hp, ask: v.ask, stage: v.stage ? { ...v.stage, title: unicon(v.stage.title), body: unicon(v.stage.body) } : null };
+  const out: Partial<View> = { step: v.step, hp: hpNow(v.hp, price), ask: v.ask, stage: v.stage ? { ...v.stage, title: unicon(v.stage.title), body: unicon(v.stage.body) } : null };
   if (v.step !== "Zusammenfassung") return out;
   return { ...out, send: { ...v.send, label: v.docx.remove ? v.send.label : v.send.label.replace("Geänderte DOCX senden", "An Kunden senden") } as View["send"], docx: v.docx,
     // U-024: the button "Nur in Bitrix ablegen" and the list "Nur für Bitrix" are gone — not compared
@@ -169,16 +177,20 @@ async function choose(where: string, name: string, user: ReturnType<typeof userE
   await user.upload(input as HTMLInputElement, fileOf(name));
 }
 
+/** Owner 2026-12-02: a switched-off section is no longer asked about — the recording goes „Zur Seite“ of the
+ *  Duschwanne, so here the Duschwanne is switched on (still without a tray) to keep that row */
+const SWITCHED_ON: Record<string, Obj> = { "main items: to the page": { trayEnabled: true } };
+const replayed = (s: Scenario): Obj => { const o = offerOf(s), on = SWITCHED_ON[s.name]; return on ? { ...o, duschwanne: { ...o.duschwanne, ...on } } : o; };
 describe("sending does what today's UI does", () => {
   it.each(SCENARIOS.map((s) => [`${s.type}: ${s.name}`, s] as const))("%s", async (_name, s) => {
-    server(s, offerOf(s));
+    server(s, replayed(s));
     for (const [path, status, body] of s.answers) (answers[path] ??= []).push([status, body]); // how the recording answered
     const router = renderApp(`/deal/${KEY}/${s.type}/Zusammenfassung`);
     await screen.findByTestId("zf-send");
     const user = userEvent.setup({ applyAccept: false });
     // the recorded offer already holds what the steps before stored (ticks, deal number); what is only remembered on the page is done again
     for (const [k, a] of s.pre as [string, string][]) if (k !== "doc") await act(k, a, user);
-    await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(s.view))));
+    await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(s.view, s.price))));
     for (const a of s.acts) {
       const [kind, x] = a.act;
       seen = []; before = structuredClone(offer());
@@ -193,7 +205,7 @@ describe("sending does what today's UI does", () => {
         return r;
       });
       await waitFor(() => expect(mask(seen)).toEqual(mask(want)), { timeout: 3000 });
-      await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(a.view))));
+      await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(a.view, s.price))));
       const toasts = (["error", "success", "warning", "info"] as const).flatMap((m) => vi.mocked(toast[m]).mock.calls.map((c) => [m === "warning" ? "warn" : m, String(c[0]), String((c[1] as Obj | undefined)?.description ?? "")]));
       expect(mask(toasts).sort()).toEqual(mask(a.toasts).sort());
       // stored: today's page writes the Checkliste defaults along with the send state; here only what the send says
@@ -336,12 +348,46 @@ describe("sending — rules and what goes beyond the recordings", () => {
   });
 
   it("main items: a configured enclosure, curtain, tray, floor, panels and optional lines need no confirmation", () => {
-    const o = { activeOffer: "bu", duschwanne: { trayEnabled: true, addFlooring: true }, wandverkleidung: { wvEnabled: true },
-      duschabtrennung: { configurator: { lines: [{ articleNumber: "DA1" }] }, quickAdd: [{ productId: "DA1" }], curtainEnabled: true }, duschvorhang: { configurator: { lines: [{ articleNumber: "C1" }] } } };
+    const o = { activeOffer: "bu", duschwanne: { trayEnabled: true, chosenTrayProductId: "SLA1", addFlooring: true, flooringProduct: ["V5FB02|Lava-Beige"] }, wandverkleidung: { wvEnabled: true },
+      duschabtrennung: { configEnabled: true, configurator: { lines: [{ articleNumber: "DA1" }] }, quickAdd: [{ productId: "DA1" }], curtainEnabled: true },
+      duschvorhang: { configurator: { state: { curtainQty: { C1: 1 } }, lines: [{ articleNumber: "C1" }] } } };
     const price = { materialsDisplayUI: { lines: [{ productId: "V3WV-1", category: "Wandverkleidung", qty: 3 }] }, optionalDisplayUI: { lines: [{ productId: "HG" }] } };
     expect(missingMain(o, price as never)).toEqual([]);
     expect(missingMain({ ...o, activeOffer: "bwt" }, null)).toEqual([]);
-    expect(missingMain({ activeOffer: "bu" }, null).map((m) => m.key)).toEqual(["duschwanne", "fussboden", "wandverkleidung", "duschabtrennung", "duschvorhang", "optional"]);
+  });
+
+  it("main items (owner 2026-12-02): asked only when the section is switched on without its main product; switched off → no question", () => {
+    const keys = (o: Obj, price: Obj | null = null) => missingMain({ activeOffer: "bu", ...o }, price as never).map((m) => m.key);
+    // everything off (an empty offer): only „Optional“, which has no switch
+    expect(keys({})).toEqual(["optional"]);
+    expect(keys({ duschwanne: { trayEnabled: false }, wandverkleidung: { wvEnabled: false }, duschabtrennung: { configEnabled: false, curtainEnabled: false } })).toEqual(["optional"]);
+    // on without the main product: every one is asked, with its new words
+    const on = { duschwanne: { trayEnabled: true, abdichtSet: "x", drainSet: "x", addFlooring: true, floorAdhesive: ["x"], floorSealing: ["x"], floorArea: "4" }, wandverkleidung: { wvEnabled: true },
+      duschabtrennung: { configEnabled: true, curtainEnabled: true }, duschvorhang: { configurator: { state: { curtainQty: {}, rodQty: {}, mandatoryQty: { DEPVSROS: 1 } }, lines: [{ articleNumber: "DEPVSROS" }] } } };
+    expect(missingMain({ activeOffer: "bu", ...on }, null)).toEqual([
+      { key: "duschwanne", page: "Duschwanne", question: "Die Duschwanne ist eingeschaltet, aber es ist keine Duschwanne ausgewählt." },
+      { key: "fussboden", page: "Fussboden", question: "Der Fußboden ist eingeschaltet, aber es ist kein Belag ausgewählt." },
+      { key: "wandverkleidung", page: "Wandverkleidung", question: "Die Wandverkleidung ist eingeschaltet, aber es ist keine Wandverkleidungsplatte ausgewählt." },
+      { key: "duschabtrennung", page: "DuschabtrennungNeu", question: "Die Duschabtrennung ist eingeschaltet, aber es ist keine Duschabtrennung ausgewählt." },
+      { key: "duschvorhang", page: "Duschvorhang", question: "Der Duschvorhang ist eingeschaltet, aber es ist weder Vorhang noch Stange ausgewählt." },
+      { key: "optional", page: "Optional", question: "Es wurden keine optionalen Produkte ausgewählt (z. B. Haltegriffe, Waschtisch, WC, Badewanne)." },
+    ]);
+    // the main products themselves
+    expect(keys({ duschwanne: { trayEnabled: true, quickAdd: [{ label: "Duschwanne 90 × 120", price: "399", qty: 1 }] } })).toEqual(["optional"]); // the Freier Posten is a tray
+    expect(keys({ duschwanne: { trayEnabled: true, quickAdd: [{ label: "Duschwanne", price: "" }] } })).toEqual(["duschwanne", "optional"]); // without a price it is not in the offer
+    expect(keys({ duschvorhang: { configurator: { state: { rodQty: { DEPVS120: 1 } }, lines: [{ articleNumber: "DEPVS120" }] } }, duschabtrennung: { curtainEnabled: true } })).toEqual(["optional"]); // a rod
+    expect(keys({ duschvorhang: { configurator: { state: { curtainSel: "DEPV140" }, lines: [{ articleNumber: "DEPV140" }] } }, duschabtrennung: { curtainEnabled: true } })).toEqual(["optional"]); // an older offer's curtain
+    expect(keys({ duschabtrennung: { configEnabled: true, quickAdd: [{ productId: "HSM1", label: "Hassmann" }] } })).toEqual(["optional"]); // a pick of the older page
+    // Wandverkleidung als Fußboden: the plates (winwall, also only further Dekors) or the VIGOUR panels
+    const wall = { addWallCladding: "on", wallCladdingArea: "4" };
+    expect(missingMain({ activeOffer: "bu", duschwanne: { ...wall, wallCladdingSupplier: "ww" } }, null)[0]).toEqual({ key: "fussboden", page: "Fussboden", question: "Der Fußboden ist eingeschaltet, aber es sind keine Platten ausgewählt." });
+    expect(keys({ duschwanne: { ...wall, wallCladdingSupplier: "ww", wallCladdingWwQty: '{"15":2}' } })).toEqual(["optional"]);
+    expect(keys({ duschwanne: { ...wall, wallCladdingSupplier: "ww", wallCladdingWwMore: JSON.stringify([{ decor: "WS229", decorCustom: "", qty: { 15: 1 } }]) } })).toEqual(["optional"]);
+    expect(keys({ duschwanne: { ...wall, wallCladdingSupplier: "hm", wallCladdingPanelSize: "997", wallCladdingQty: "3" } })).toEqual(["optional"]);
+    expect(keys({ duschwanne: { ...wall, wallCladdingSupplier: "hm", wallCladdingUseLeftover: "on" } })).toEqual(["fussboden", "optional"]); // an older leftover-only floor: no plates
+    // the winwall panel counts for the wall (a winwall plate is a panel); accessories alone do not
+    expect(keys({ wandverkleidung: { wvEnabled: true } }, { materialsDisplayUI: { lines: [{ productId: "WS20315", category: "Wandverkleidung", qty: 2 }] } })).toEqual(["optional"]);
+    expect(keys({ wandverkleidung: { wvEnabled: true } }, { materialsDisplayUI: { lines: [{ productId: "WS80113", category: "Wandverkleidung", qty: 2 }] } })).toEqual(["wandverkleidung", "optional"]);
   });
 
   it("documents for Bitrix, files, answers and the move of the deal", () => {
