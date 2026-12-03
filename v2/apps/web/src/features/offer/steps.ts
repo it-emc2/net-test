@@ -111,8 +111,8 @@ export type StepStatus =
   | { kind: "done" }                   // no problem and has content
   | { kind: "open" }                   // no content yet
   | { kind: "none" };                  // a step without a status rule (summary, costs …)
-type StatusFn = (type: NewOfferType, offer: unknown, price: unknown) => Record<string, StepStatus>;
+type StatusFn = (type: NewOfferType, offer: unknown, price: unknown, flag?: (key: string) => boolean) => Record<string, StepStatus>;
 let STATUSES: StatusFn = () => ({});
 /** The step screens say how a step's status follows from the offer (the frame does not know them). */
 export const setStepStatuses = (fn: StatusFn): void => { STATUSES = fn; };
-export const stepStatuses: StatusFn = (type, offer, price) => (offer ? STATUSES(type, offer, price) : {});
+export const stepStatuses: StatusFn = (type, offer, price, flag) => (offer ? STATUSES(type, offer, price, flag) : {});

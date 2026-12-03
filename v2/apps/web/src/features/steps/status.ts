@@ -7,7 +7,7 @@
 //  - Angebotscheck: rows that are not green ("Nicht nötig" rows are green) → "n offen"
 //  - steps without a rule here (costs, summary, type-specific steps …) → "none", not counted
 import type { NewOfferType } from "@oc/domain";
-import { checkStep, type StepStatus } from "../offer/index.js";
+import { checkStep, kassenantragStepShown, type StepStatus } from "../offer/index.js";
 import { check, type Price } from "./angebotscheck/rules.js";
 import { isOn as isDa } from "./duschabtrennung/rules.js";
 import { trayOn } from "./duschwanne/rules.js";
@@ -63,14 +63,15 @@ function content(step: string, o: F): boolean | undefined {
   }
 }
 
-export function statuses(type: NewOfferType, offer: unknown, price: unknown): Record<string, StepStatus> {
+/** `flag`: the server's switches (the Angebotscheck counts its „Antrag Pflegekasse“ rows only while that step is shown) */
+export function statuses(type: NewOfferType, offer: unknown, price: unknown, flag?: (key: string) => boolean): Record<string, StepStatus> {
   const o = obj(offer);
   const out: Record<string, StepStatus> = {};
   const steps = type === "bu" ? ["Kundendaten", "Arbeitszeit", "Arbeiten", "Duschwanne", "Fussboden", "Wandverkleidung", "DuschabtrennungNeu", "Duschvorhang", "Optional", "Rabatt", "Angebotscheck"] : type === "ah" ? ["Kundendaten", "Arbeitszeit", "ah", "Finanzierung", "Kosten"] : type === "hl" ? ["Kundendaten", "Arbeitszeit", "hlArbeiten", "hlk", "Rabatt"] : type === "bl" ? ["Kundendaten", "Arbeitszeit", "bl"] : type === "wd" || type === "hms" ? ["Kundendaten", "Arbeitszeit", type] : type === "bwt" ? ["Kundendaten", "Arbeitszeit", "bwtArbeiten", "bwt", "Rabatt"] : ["Kundendaten", "Arbeitszeit", "Rabatt"];
   for (const step of steps) {
     if (step === "Angebotscheck") {
       if (!price) { out[step] = { kind: "none" }; continue; }
-      const open = check(o, price as Price).groups.reduce((n, g) => n + g.rows.filter((r) => r.status !== "gruen").length, 0);
+      const open = check(o, price as Price, { kassenantrag: kassenantragStepShown(!!flag?.("KASSENANTRAG"), type, o.Kundendaten) }).groups.reduce((n, g) => n + g.rows.filter((r) => r.status !== "gruen").length, 0);
       out[step] = open ? { kind: "check", open } : { kind: "done" };
       continue;
     }

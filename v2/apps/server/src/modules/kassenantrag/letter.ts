@@ -4,7 +4,7 @@
 // The date is a line of its own in the normal flow (right-aligned, after the address window, before
 // the subject) — never positioned absolutely, so a long subject or a wrapping Versicherte line can
 // never run under it (test run 2026-12-02: the date was printed over the wrapped line).
-import { KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS } from "@oc/domain";
+import { KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, SHOWER_WHY_ENTRY } from "@oc/domain";
 import { letterParts, nameLastFirst, reasonText, type KassenantragFacts } from "./facts.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -93,7 +93,10 @@ export function evidenceHtml(f: KassenantragFacts, photos: EvidencePhoto[], a: {
   // left out here — the office reads what is missing in the task, not on the sheet.
   const care = [
     ...(helper ? [`Hilfe beim Waschen heute: ${esc(helper)}`] : []),
+    ...(f.carerStrained === true ? ["Pflege im Bad für die helfende Person körperlich belastend: Ja"] : []),
+    ...(f.upgradePending === true ? ["Höherstufung des Pflegegrads beantragt: Ja"] : []),
     ...(f.existing.length ? [`Schon vorhanden: ${esc(existing.join(", "))}`] : f.gaps.includes("Angabe, was schon vorhanden ist") ? [] : ["Schon vorhanden: nichts davon"]),
+    ...(f.showerWhy.length ? [`Warum die vorhandene Dusche nicht ausreicht: ${esc(f.showerWhy.map((w) => (w === SHOWER_WHY_ENTRY && f.showerEntryCm !== null ? `${w} (${cmText(f.showerEntryCm)})` : w)).join(", "))}`] : []),
   ];
   return `<section class="page evidence">
   <h1>Nachweisblatt zum Antrag (§ 40 Abs. 4 SGB XI)</h1>

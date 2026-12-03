@@ -180,7 +180,10 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka()).toBeUndefined(); // opening the step stores nothing
     await waitFor(() => expect(within(hard).getByText("Toilette zu niedrig")).toBeTruthy());
     await userEvent.click(within(hard).getByText("Toilette zu niedrig"));
-    expect(ka()).toEqual({ on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
+    expect(ka()).toEqual({
+      on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [],
+      showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "",
+    });
   });
 
   it("an older `on: false` becomes `on: true` with the next answer; other answers and keys are kept", async () => {
@@ -246,6 +249,62 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka().on).toBe(true);
   });
 
+  it("an existing shower asks why it is not sufficient (chips, own point, cm with „Einstieg zu hoch“); nothing proposed to the shared list", async () => {
+    const server = await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const existing = screen.getByTestId("ka-existing");
+    expect(within(existing).getByText("Dusche mit Einstieg (Duschwanne)")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeNull();
+    await userEvent.click(within(existing).getByText("Dusche mit Einstieg (Duschwanne)"));
+    expect(ka().existing).toEqual(["dusche"]);
+    const why = screen.getByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" });
+    expect(within(why).getAllByRole("checkbox").map((c) => c.closest("label")!.textContent)).toEqual([
+      "Einstieg zu hoch", "Zu eng für Hilfe oder Sitz", "Kein sicheres Sitzen möglich", "Rutschig / kein fester Halt", "Tür oder Vorhang hindert beim Einsteigen",
+    ]);
+    expect(screen.queryByLabelText(/Einstieg der vorhandenen Dusche in cm/)).toBeNull();
+    await userEvent.click(within(why).getByText("Einstieg zu hoch"));
+    await userEvent.click(within(why).getByText("Rutschig / kein fester Halt"));
+    expect(ka().showerWhy).toEqual(["Einstieg zu hoch", "Rutschig / kein fester Halt"]);
+    await userEvent.type(screen.getByLabelText(/Einstieg der vorhandenen Dusche in cm/), "18x");
+    expect(ka().showerEntryCm).toBe("18");
+    await userEvent.click(within(why).getByRole("button", { name: "+ Eigener Punkt" }));
+    await userEvent.type(screen.getByLabelText("Eigener Punkt"), "Abfluss staut{Enter}");
+    expect(ka().showerWhy).toEqual(["Einstieg zu hoch", "Rutschig / kein fester Halt", "Abfluss staut"]);
+    expect(within(why).getByText("Abfluss staut")).toBeTruthy();
+    await settle();
+    expect(server.count("POST /api/kassenantrag/chips/propose")).toBe(0);
+    // the level shower asks too; unticking every shower hides the question and keeps what was stored
+    await userEvent.click(within(existing).getByText("Dusche mit Einstieg (Duschwanne)"));
+    expect(screen.queryByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeNull();
+    expect(ka().showerWhy).toHaveLength(3);
+    await userEvent.click(within(existing).getByText("Ebenerdige Dusche"));
+    expect(screen.getByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeTruthy();
+  });
+
+  it("care situation: „belastend?“ only for Angehörige / Pflegedienst, „Höherstufung?“ always; Ja / Nein tapped again → cleared", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const STRAIN = "Ist die Pflege im Bad für die helfende Person körperlich belastend?", UP = "Wurde eine Höherstufung des Pflegegrads beantragt?";
+    expect(screen.queryByRole("group", { name: STRAIN })).toBeNull();
+    const helper = screen.getByTestId("ka-helper");
+    await userEvent.click(within(helper).getByRole("button", { name: "Niemand" }));
+    expect(screen.queryByRole("group", { name: STRAIN })).toBeNull();
+    await userEvent.click(within(helper).getByRole("button", { name: "Angehörige" }));
+    const strain = screen.getByRole("group", { name: STRAIN });
+    await userEvent.click(within(strain).getByRole("button", { name: "Ja" }));
+    expect(ka().carerStrained).toBe("ja");
+    await userEvent.click(within(strain).getByRole("button", { name: "Ja" }));
+    expect(ka().carerStrained).toBe("");
+    await userEvent.click(within(strain).getByRole("button", { name: "Nein" }));
+    expect(ka().carerStrained).toBe("nein");
+    const up = screen.getByRole("group", { name: UP });
+    await userEvent.click(within(up).getByRole("button", { name: "Ja" }));
+    expect(ka().upgradePending).toBe("ja");
+    expect(within(up).getByRole("button", { name: "Ja" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("„danach“ follows the chosen tray", async () => {
     await open("bu");
     await letEmc2Apply();
@@ -285,6 +344,10 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(screen.getByTestId("ka-status").textContent).not.toContain("Einverständnis");
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 1 von 7 Angaben");
+    // an existing shower adds its reason as an answer of its own
+    await userEvent.click(within(screen.getByTestId("ka-existing")).getByText("Ebenerdige Dusche"));
+    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 2 von 8 Angaben");
+    expect(screen.getByTestId("ka-status").textContent).toContain("warum Dusche nicht reicht");
     setCustomerMode(true);
     await waitFor(() => expect(screen.queryByTestId("ka-status")).toBeNull());
     expect(screen.getByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeTruthy();
