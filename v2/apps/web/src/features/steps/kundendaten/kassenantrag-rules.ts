@@ -18,7 +18,7 @@
 //    the same rule as the server's Antragsmappe (modules/kassenantrag/facts.ts trayHeightCm)
 //  - Versichertennummer and Geburtsdatum are the Kundendaten fields of the other offer types
 //    (`kk_versichertennr`, `kk_geburtsdatum`), so documents and the Antragsmappe read them
-//  - status „Antrag: X von 7 Angaben“ (consent separately); internal, never an error
+//  - status „Antrag: X von 7 Angaben“ ; internal, never an error
 //  - the Kasse: suggestions from the Pflegekassen list while typing (stays free text); a picked one
 //    fills „Adresse der Krankenkasse“ only when that is empty and the list address is a full one
 import {
@@ -60,7 +60,6 @@ export const TEXT = {
   person: "Versicherte Person",
   insuranceNumber: "Versichertennummer (falls zur Hand)",
   birthDate: "Geburtsdatum (falls zur Hand)",
-  noConsent: "Einverständnis fehlt",
   noKey: "Das Angebot hat noch keinen Auftrag – das Foto kann noch nicht hochgeladen werden.",
   reduceFailed: "Das Foto konnte nicht verkleinert werden. Bitte ein Foto im Format JPEG oder PNG (höchstens 8 MB) wählen.",
   removeFailed: "Das Foto konnte nicht entfernt werden.",
@@ -136,11 +135,11 @@ export const cmText = (n: number): string => `${String(n).replace(".", ",")} cm`
 
 // ---- status ----
 export const STATUS_PARTS = ["schwerfällt", "wer hilft", "vorhanden", "Einstieg heute", "Foto", "Versichertennummer", "Geburtsdatum"] as const;
-export interface Status { count: number; total: number; missing: string[]; consent: boolean }
-/** the seven answers counted (consent separately) */
+export interface Status { count: number; total: number; missing: string[] }
+/** the seven answers counted. No consent tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht; `consent` stays in the stored shape for older offers. */
 export function statusOf(a: Answers, kd: Fields): Status {
   const given = [a.hard.length > 0, !!a.helper, a.existing.length > 0, !!a.entryBeforeCm.trim(), a.files.length > 0, !!str(kd.kk_versichertennr).trim(), !!str(kd.kk_geburtsdatum).trim()];
-  return { count: given.filter(Boolean).length, total: given.length, missing: STATUS_PARTS.filter((_, i) => !given[i]), consent: a.consent };
+  return { count: given.filter(Boolean).length, total: given.length, missing: STATUS_PARTS.filter((_, i) => !given[i]) };
 }
 export const statusLine = (s: Status): string => `Antrag: ${s.count} von ${s.total} Angaben`;
 export const missingLine = (s: Status): string => (s.missing.length ? `fehlt: ${s.missing.join(", ")} – kein Hindernis, das Büro wird informiert.` : "");

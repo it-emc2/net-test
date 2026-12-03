@@ -40,13 +40,13 @@ describe("facts and gaps", () => {
     expect(f.cardOn).toBe(false);
     expect(f.gaps).toEqual([
       "Versichertennummer", "Geburtsdatum", "Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft",
-      "Angabe, was schon vorhanden ist", "Foto vom Bad", "Einverständnis des Kunden",
+      "Angabe, was schon vorhanden ist", "Foto vom Bad",
     ]);
   });
 
   it("an empty card counts like no card", () => {
     const f = facts(offer({}, { on: true, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] }));
-    expect(f.gaps).toEqual(["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad", "Einverständnis des Kunden"]);
+    expect(f.gaps).toEqual(["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad"]); // no consent gap (owner 2026-12-03)
   });
 
   it("unknown Kasse, no tray, renting without consent, level shower existing", () => {

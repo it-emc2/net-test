@@ -241,8 +241,8 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka().entryBeforeCm).toBe("52,5");
     expect(within(screen.getByTestId("ka-after")).getByText("folgt aus der Duschwanne")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("checkbox", { name: /Ich bin einverstanden/ }));
-    expect(ka().consent).toBe(true);
+    // no consent tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht
+    expect(screen.queryByRole("checkbox", { name: /Ich bin einverstanden/ })).toBeNull();
     expect(ka().on).toBe(true);
   });
 
@@ -282,7 +282,7 @@ describe("Kassenantrag: the answers on the step", () => {
     await letEmc2Apply();
     await toStep();
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 0 von 7 Angaben");
-    expect(screen.getByTestId("ka-status").textContent).toContain("Einverständnis fehlt");
+    expect(screen.getByTestId("ka-status").textContent).not.toContain("Einverständnis");
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 1 von 7 Angaben");
     setCustomerMode(true);

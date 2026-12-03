@@ -7,12 +7,12 @@
 // status line for the office is internal.
 import { useQuery } from "@tanstack/react-query";
 import { pathOf } from "@oc/api-contract";
-import { PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_CONSENT_DRAFT, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, type Pflegekasse } from "@oc/domain";
+import { PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, type Pflegekasse } from "@oc/domain";
 import { Camera, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiFailure, call } from "../../../shared/api/index.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
-import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Check, Input, Label, cn } from "../../../shared/ui/index.js";
+import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Input, Label, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { OfferText } from "../fields.js";
@@ -204,7 +204,6 @@ function StatusLine({ a }: { a: Answers }) {
   return (
     <div className="grid gap-1 rounded-lg bg-muted px-4 py-3 text-[0.95rem]" data-testid="ka-status" aria-live="polite">
       <p className="m-0"><strong>{statusLine(s)}</strong>{s.missing.length ? <> · {missingLine(s)}</> : null}</p>
-      {!s.consent ? <p className="m-0">{TEXT.noConsent}</p> : null}
     </div>
   );
 }
@@ -234,7 +233,6 @@ export function KassenantragStep() {
           <InsuredText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
         </div>
       </fieldset>
-      <Check id="ka-consent" checked={a.consent} onChange={(consent) => setKa({ consent })}>{KASSENANTRAG_CONSENT_DRAFT}</Check>
       <Internal><StatusLine a={a} /></Internal>
     </Card>
   );

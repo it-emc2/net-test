@@ -184,7 +184,7 @@ export function kassenantragFacts(input: FactsInput): KassenantragFacts {
   if (!existingAnswered) gaps.push("Angabe, was schon vorhanden ist");
   if (existing.includes("ebenerdige-dusche")) gaps.push("Begründung, warum die vorhandene Dusche nicht ausreicht");
   if (!files.length) gaps.push("Foto vom Bad");
-  if (!consent) gaps.push("Einverständnis des Kunden");
+  // no gap for a missing consent tick (owner 2026-12-03): the tick left the step, the signed Vollmacht covers the application
 
   return {
     offerNumber: input.offerNumber,
