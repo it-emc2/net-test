@@ -16,6 +16,7 @@ import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Check, Input, 
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { OfferText } from "../fields.js";
+import { InsuredText } from "./InsuredText.js";
 import {
   KA, PHOTO_LIMIT, QUICK_PICKS, TEXT, addOwnPoint, answersOf, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
   isSelected, ownPoints, photoKey, pickHelper, pickKasse, showStep, statusLine, statusOf, toggleExisting, toggleHard, type Answers, type Existing, type Helper,
@@ -229,8 +230,8 @@ export function KassenantragStep() {
         <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
         {/* the Kundendaten fields the other offer types ask (documents and the Antragsmappe read them) */}
         <div className="grid gap-3 sm:grid-cols-2">
-          <OfferText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
-          <OfferText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
+          <InsuredText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
+          <InsuredText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
         </div>
       </fieldset>
       <Check id="ka-consent" checked={a.consent} onChange={(consent) => setKa({ consent })}>{KASSENANTRAG_CONSENT_DRAFT}</Check>

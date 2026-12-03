@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useOfferStore } from "../src/features/offer/index.js";
+import { checkStep, useOfferStore } from "../src/features/offer/index.js";
 import { checkKundendaten } from "../src/features/steps/kundendaten/required.js";
 import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
@@ -296,6 +296,62 @@ describe("Kassenantrag: the answers on the step", () => {
     useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Frau", firstName: "Erika", lastName: "Muster", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
     const problem = checkKundendaten();
     expect(problem?.message ?? "").not.toMatch(/Kassenantrag|schwer|Einstieg|Foto|Versicherten|Geburt|Einverst/);
+  });
+});
+
+describe("Kassenantrag: Versichertennummer, Geburtsdatum, Pflegegrad seit are checked (owner 2026-12-03)", () => {
+  const KVNR = "Die Versichertennummer besteht aus einem Buchstaben und 9 Ziffern (z. B. A123456789).";
+  it("the Versichertennummer: stored normalised when left; an invalid one shows the message and stops „Weiter“; empty is fine", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const field = screen.getByLabelText("Versichertennummer (falls zur Hand)");
+    await userEvent.type(field, "a 123 456 789");
+    await userEvent.tab();
+    expect(offer().Kundendaten.kk_versichertennr).toBe("A123456789");
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, "12345");
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull(); // not while typing
+    await userEvent.tab();
+    expect(screen.getByTestId("Kundendaten-kk_versichertennr-error").textContent).toBe(KVNR);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(offer().Kundendaten.kk_versichertennr).toBe("12345");
+    expect(checkStep("Kassenantrag")).toEqual({ message: "Bitte in „Antrag Pflegekasse“ prüfen: Versichertennummer", focus: "#Kundendaten-kk_versichertennr" });
+    await userEvent.clear(field);
+    await userEvent.tab();
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+  });
+
+  it("the Geburtsdatum: a future one is refused with its message", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const field = screen.getByLabelText("Geburtsdatum (falls zur Hand)");
+    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 1}-01-01` } });
+    fireEvent.blur(field);
+    expect(screen.getByTestId("Kundendaten-kk_geburtsdatum-error").textContent).toBe("Das Geburtsdatum darf nicht in der Zukunft liegen.");
+    expect(checkStep("Kassenantrag")?.message).toBe("Bitte in „Antrag Pflegekasse“ prüfen: Geburtsdatum");
+    fireEvent.change(field, { target: { value: "1940-02-03" } });
+    fireEvent.blur(field);
+    expect(screen.queryByTestId("Kundendaten-kk_geburtsdatum-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+  });
+
+  it("Kundendaten: „Pflegegrad seit“ in the future shows the message and „Weiter“ names the field", async () => {
+    await open("bu");
+    await kassenkunde();
+    await radio("Kunde hat Pflegegrad?", "Ja");
+    const field = await screen.findByLabelText("Pflegegrad seit");
+    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 2}-11` } });
+    fireEvent.blur(field);
+    expect(screen.getByTestId("Kundendaten-kk_pflegegradSeit-error").textContent).toBe("„Pflegegrad seit“ darf nicht in der Zukunft liegen.");
+    useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Herr", firstName: "Max", lastName: "Muster", pflegegrad: "2", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
+    expect(checkKundendaten()).toEqual({ message: "Bitte in „Kundendaten“ prüfen: Pflegegrad seit", focus: "#Kundendaten-kk_pflegegradSeit" });
+    fireEvent.change(field, { target: { value: "2024-06" } });
+    expect(checkKundendaten()).toBeNull();
   });
 });
 

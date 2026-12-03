@@ -31,6 +31,24 @@ const KNOWN: Record<string, (s: Scenario) => void> = {
     r.answer.body = JSON.stringify({ error: { ...JSON.parse(r.answer.body).error, signatureStored: true } });
     s.acts[s.acts.length - 1]!.view.doc.error = TEXT.signedNotFinished;
   },
+  // owner 2026-12-03: the page checks birth date, Versichertennummer and „Pflegegrad seit“ before it
+  // sends (rules.ts checkInsuredFields) and sends a valid one normalised — „Pflegegrad seit“ 2024-06 → 06/2024
+  "kasse: last document completes the request": (s) => {
+    for (const r of s.acts.flatMap((a) => a.requests)) {
+      const e = (r.body as any)?.editedFields;
+      if (e?.kk_pflegegradSeit === "2024-06") e.kk_pflegegradSeit = "06/2024";
+    }
+  },
+  // owner 2026-12-03: the recording's anonymised „ANON“ is no birth date and no Versichertennummer —
+  // the page would refuse it; the person-2 form is replayed with valid stand-ins in its place
+  "two persons: Vollmacht of person 2": (s) => {
+    const VALID: Record<string, string> = { geburtsdatum: "01.02.1940", kk_versichertennr: "A123456789" };
+    for (const r of [...s.requests, ...s.acts.flatMap((a) => a.requests)]) {
+      for (const [k, v] of Object.entries(VALID)) r.answer.body = r.answer.body.replace(new RegExp(`(data-edit-field=\\\\?"${k}\\\\?" value=\\\\?")ANON(\\\\?")`, "g"), `$1${v}$2`);
+      const e = (r.body as any)?.editedFields;
+      if (e) for (const [k, v] of Object.entries(VALID)) if (e[k] === "ANON") e[k] = v;
+    }
+  },
   "document cannot be loaded": (s) => { s.view.doc = { message: TEXT.docFailed, buttons: [], error: null, editable: [], typing: [false, false], uploading: [false, false], preview: [false, false] }; },
 };
 function expected(s0: Scenario): Scenario {

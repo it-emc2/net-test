@@ -26,6 +26,7 @@ import {
   DEFAULT_EXPIRY_DAYS, REQUIRED_FIELDS_BY_KEY, baseDocKey, buildGreetingLine, deriveBitrixTarget, deriveCustomerType,
   docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isPartnerKey, payloadWithPaymentChoice, recomputeStatus, resolveFields,
 } from "./fields.js";
+import { insuredFieldProblems, normalisedEdits } from "./insured.js";
 import { documentHtml, documentPdf, signedPdf, type SigningRenderer } from "./documents.js";
 import { ahTotalsOfPayload } from "../documents/index.js";
 import {
@@ -819,7 +820,7 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
         }
       }
       // AH Zusatzblatt: a named Bevollmächtigte/r must sign too.
-      const editedFields = b.editedFields || {};
+      let editedFields = b.editedFields || {};
       if (key === "zusatzblatt") {
         const bevName = String(editedFields.bevollmaechtigterName || "").trim();
         if (bevName && !isValidSignature(extraFields.bevollmaechtigterSignature)) {
@@ -835,6 +836,11 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
         const fields = resolveFields(sr, { key, editedFields });
         const missing = required.filter(([f]) => !String(fields[f] || "").trim()).map(([, label]) => label);
         if (missing.length) return fail(req, reply, 400, "BAD_REQUEST", `Bitte füllen Sie alle Felder aus: ${missing.join(", ")}`);
+        // owner 2026-12-03: birth date, Versichertennummer and „Pflegegrad seit“ are checked here (today's
+        // signing page has no checks of its own) and stored normalised (insured.ts)
+        const invalid = insuredFieldProblems(fields, required.map(([f]) => f));
+        if (invalid.length) return fail(req, reply, 400, "BAD_REQUEST", invalid.join(" "));
+        editedFields = normalisedEdits(editedFields);
       }
 
       // Carry shared fields into the snapshot so the next document is prefilled.

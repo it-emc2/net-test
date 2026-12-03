@@ -7,11 +7,14 @@
 //  3. salutation, first and last name; whether the landlord's approval is needed (Badumbau,
 //     Badewannentür, Handlauf); with a contact person: their name and address; the care level
 //     once "Ja" is chosen; e-mail addresses must be addresses
+//  4. (owner 2026-12-03) a filled birth date, Versicherungsnummer or „Pflegegrad seit“ must be valid
+//     (insured.ts) — „Bitte in „Kundendaten“ prüfen: <labels>“
 // Wording: today's message names two of these fields by an unclear label ("1" for the care
 // level, "Email"); here every field is named by the label on the page.
 import type { StepProblem } from "../../offer/index.js";
 import { useOfferStore } from "../../offer/index.js";
 import { markupProblem } from "../markup/rules.js";
+import { invalidInsuredFields } from "./insured.js";
 
 type Fields = Record<string, unknown>;
 const KD = "Kundendaten";
@@ -55,6 +58,9 @@ export function checkKundendaten(): StepProblem | null {
   if (markup) return markup;
   if (!offer.Kundendaten?.date) st.patch(KD as never, { date: today() } as never);
   const missing = missingFields(offer.activeOffer, offer.Kundendaten ?? {});
-  if (!missing.length) return null;
-  return { message: `Bitte in „Kundendaten“ ausfüllen: ${missing.map(([label]) => label).join(", ")}`, focus: missing[0]![1] };
+  if (missing.length) return { message: `Bitte in „Kundendaten“ ausfüllen: ${missing.map(([label]) => label).join(", ")}`, focus: missing[0]![1] };
+  // owner 2026-12-03: a filled birth date / Versicherungsnummer / „Pflegegrad seit“ must be valid (insured.ts)
+  const invalid = invalidInsuredFields(offer.activeOffer, offer.Kundendaten ?? {});
+  if (invalid.length) return { message: `Bitte in „Kundendaten“ prüfen: ${invalid.map(([label]) => label).join(", ")}`, focus: invalid[0]![1] };
+  return null;
 }

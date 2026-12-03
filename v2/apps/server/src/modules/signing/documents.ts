@@ -4,6 +4,7 @@
 // for DOCX + signing HTML, ADR 008). Until then production uses UNAVAILABLE_SIGNING_RENDERER;
 // the contract test plugs in the legacy templates.
 import { baseDocKey, isAhOffer, payloadWithPaymentChoice, type SrLike } from "./fields.js";
+import { printable } from "./insured.js";
 
 type Mode = "pdf" | "display";
 export interface SigningRenderer {
@@ -29,8 +30,10 @@ export const UNAVAILABLE_SIGNING_RENDERER: SigningRenderer = {
 const angebotFor = (r: SigningRenderer, data: any, opts: { mode: Mode; sr: SrLike; doc: any }) =>
   isAhOffer(opts.sr) ? r.ahAngebotHtml(data, opts) : r.angebotHtml(data, opts);
 
-/** Template HTML for the non-offer documents, or null for an unknown key. */
-function formHtml(r: SigningRenderer, sr: SrLike, key: string, doc: any, mode: Mode): string | null {
+/** Template HTML for the non-offer documents, or null for an unknown key. Birth date, KVNR and
+ *  „Pflegegrad seit“ are printed normalised where they can be read (insured.ts printable; owner 2026-12-03). */
+function formHtml(r: SigningRenderer, srIn: SrLike, key: string, docIn: any, mode: Mode): string | null {
+  const { sr, doc } = printable(srIn as any, docIn);
   if (baseDocKey(key) === "vollmacht") return r.vollmachtHtml(sr, doc, mode);
   if (baseDocKey(key) === "abtretung") return r.abtretungHtml(sr, doc, mode);
   if (key === "zusatzblatt") return r.zusatzblattHtml(sr, doc, mode);

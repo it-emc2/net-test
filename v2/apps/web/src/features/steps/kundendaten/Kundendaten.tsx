@@ -9,6 +9,7 @@ import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js
 import { Button, Card, CardTitle, Check, Choices, Field, Input, Label, SelectField, TextAreaField, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { OfferChoice, OfferText } from "../fields.js";
+import { InsuredText } from "./InsuredText.js";
 import { MAIN_OPTIONS, PARTNER_ENTRIES, budgetReadout, chooseHasCareLevel, followNames, parseEuro, toggleCopay, toggleMainOption, type MainOption } from "./care.js";
 import { Markup } from "../markup/Markup.js";
 import { markupChanges, markupTextSection } from "../markup/rules.js";
@@ -131,15 +132,15 @@ function InsuranceFields({ type }: { type: string | null }) {
       {/* birth date and insurance number are not asked for a Badumbau (as today) */}
       {type !== "bu" ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <OfferText section={KD} name="kk_geburtsdatum" label="Geburtsdatum" type="date" />
-          <OfferText section={KD} name="kk_versichertennr" label="Versicherungsnummer" placeholder="z. B. A123456789" autoComplete="off" />
+          <InsuredText section={KD} name="kk_geburtsdatum" label="Geburtsdatum" type="date" />
+          <InsuredText section={KD} name="kk_versichertennr" label="Versicherungsnummer" placeholder="z. B. A123456789" autoComplete="off" />
         </div>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {picker ? <KasseNameField /> : <OfferText section={KD} name="kassenkundeName" label="Name der Krankenkasse" placeholder="z. B. AOK Nord" autoComplete="off" />}
         <OfferText section={KD} name="kk_krankenkasseAdresse" label="Adresse der Krankenkasse" placeholder="Straße, PLZ Ort" autoComplete="off" />
       </div>
-      <OfferText section={KD} name="kk_pflegegradSeit" label="Pflegegrad seit" type="month" />
+      <InsuredText section={KD} name="kk_pflegegradSeit" label="Pflegegrad seit" type="month" />
     </>
   );
 }
@@ -260,10 +261,10 @@ function SecondPerson() {
       </div>
       <OfferChoice section={KD} name="partnerPflegegrad" label="Pflegegrad Partner" options={["1", "2", "3", "4", "5"]} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <OfferText section={KD} name="partnerGeburtsdatum" label="Geburtsdatum Partner" type="date" />
-        <OfferText section={KD} name="partnerKvnr" label="KVNR Partner" autoComplete="off" />
+        <InsuredText section={KD} name="partnerGeburtsdatum" label="Geburtsdatum Partner" type="date" />
+        <InsuredText section={KD} name="partnerKvnr" label="KVNR Partner" autoComplete="off" />
         <OfferText section={KD} name="partnerKassenkundeName" label="Name der Krankenkasse Partner" placeholder="z. B. AOK Nord" autoComplete="off" />
-        <OfferText section={KD} name="partnerPflegegradSeit" label="Pflegegrad seit (Partner)" type="month" />
+        <InsuredText section={KD} name="partnerPflegegradSeit" label="Pflegegrad seit (Partner)" type="month" />
       </div>
       <OfferText section={KD} name="partnerKrankenkasseAdresse" label="Adresse der Krankenkasse (Partner)" autoComplete="off" />
     </Card>

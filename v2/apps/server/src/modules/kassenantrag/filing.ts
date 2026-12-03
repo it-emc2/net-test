@@ -1,7 +1,7 @@
 // Kassenantrag — filing (thin I/O around the pure core): one record per deal, then the
 // Antragsmappe in the deal's timeline and a task for the office. Never sends anything to the Kasse;
 // never moves the deal. Each Bitrix step is non-fatal, logged, and its outcome stored.
-import { Offer, User } from "../../platform/models.js";
+import { Offer, SigningRequest, User } from "../../platform/models.js";
 import type { DealWrites } from "../../integrations/bitrix-deal.js";
 import type { PdfEngine } from "../../integrations/gotenberg.js";
 import { kassenantragFacts, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type KassenantragFacts } from "./facts.js";
@@ -34,6 +34,8 @@ export interface FileRequest {
   by: string;
   /** the deal as crm.deal.get answered it, when the caller read it already (stage trigger) */
   deal?: Record<string, any> | null;
+  /** what person 1 typed on the signed Vollmacht / Abtretung (signedPersonFields); undefined → looked up by the offer number */
+  signed?: Record<string, string> | undefined;
 }
 export type FileResult =
   | { ok: true; already: true }
@@ -64,6 +66,28 @@ export async function signerOf(payload: any): Promise<string> {
   return String(u?.name || [u?.firstName, u?.lastName].filter(Boolean).join(" ") || "").trim();
 }
 
+/** the fields the insured person (person 1) typed on the signing form: the signing request's prefill
+ *  (the birth date typed there is carried into it, not into the offer) and the edited fields of the
+ *  SIGNED Vollmacht / Abtretung (not the `_p2` documents of person 2); a later document wins. */
+const SIGNED_KEYS = ["geburtsdatum", "kk_versichertennr", "pflegegrad", "kk_pflegegradSeit", "kassenkundeName", "kk_krankenkasseAdresse"] as const;
+export function signedPersonFields(sr: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  const put = (src: any) => { for (const k of SIGNED_KEYS) { const v = String(src?.[k] ?? "").trim(); if (v) out[k] = v; } };
+  put({ geburtsdatum: sr?.prefill?.geburtsdatum });
+  for (const key of ["vollmacht", "abtretung", "abtretung_ah"]) {
+    const doc = (sr?.documents ?? []).find((x: any) => x?.key === key && x?.status === "signed");
+    if (doc) put(doc.editedFields);
+  }
+  return out;
+}
+
+/** the newest signing request of the offer with a signed document (stage trigger: the offer may have been signed online before) */
+export async function signedFieldsOfOffer(offerNumber: string): Promise<Record<string, string>> {
+  if (!offerNumber) return {};
+  const sr: any = await SigningRequest.findOne({ offerNumber, "documents.status": "signed" }).sort({ createdAt: -1 }).lean().catch(() => null);
+  return sr ? signedPersonFields(sr) : {};
+}
+
 /** the newest stored Badumbau offer of a Kassenkunde for the deal (stage trigger) */
 export async function newestKasseBuOffer(dealId: string): Promise<{ offerNumber: string; payload: any } | null> {
   const q = { $or: [{ dealId }, { "payload.auftragId": dealId }, { "payload.postal.auftragId": dealId }, { "payload.dealId": dealId }, { "payload.Kundendaten.dealId": dealId }, { "payload.bitrixDealId": dealId }] };
@@ -77,7 +101,7 @@ export async function newestKasseBuOffer(dealId: string): Promise<{ offerNumber:
 export function kassenantragService(d: KassenantragDeps) {
   const now = d.now ?? (() => new Date());
 
-  async function facts(payload: any, offerNumber: string): Promise<KassenantragFacts> {
+  async function facts(payload: any, offerNumber: string, signed?: Record<string, string>): Promise<KassenantragFacts> {
     let workLines: string[] = [], materialLines: string[] = [];
     try {
       const { data } = await d.renderData(payload);
@@ -86,7 +110,7 @@ export function kassenantragService(d: KassenantragDeps) {
     } catch (err) {
       d.log.warn({ err: msg(err), offerNumber }, "kassenantrag: offer lines could not be read — letter without work lines");
     }
-    return kassenantragFacts({ payload, offerNumber, workLines, materialLines });
+    return kassenantragFacts({ payload, offerNumber, workLines, materialLines, signed });
   }
 
   async function photosOf(f: KassenantragFacts): Promise<EvidencePhoto[]> {
@@ -112,7 +136,8 @@ export function kassenantragService(d: KassenantragDeps) {
     const magicplanLink = magicplanLinkOf(deal);
     let f: KassenantragFacts, pdf: Buffer, signerName: string;
     try {
-      f = await facts(r.payload, r.offerNumber);
+      const signed = r.signed ?? await signedFieldsOfOffer(r.offerNumber);
+      f = await facts(r.payload, r.offerNumber, signed);
       signerName = await signerOf(r.payload);
       const html = mappeHtml(f, await photosOf(f), { magicplanLink, signerName, companyName: d.companyName, today: now() });
       pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
@@ -170,7 +195,7 @@ export function kassenantragService(d: KassenantragDeps) {
     if (!signingQualifies(sr)) return null;
     const payload = sr.payloadSnapshot || {};
     return fileKassenantrag({
-      dealId: String(sr.bitrixEntityId), offerNumber: String(sr.offerNumber || payload.offerNumber || ""), payload, trigger: "signing",
+      dealId: String(sr.bitrixEntityId), offerNumber: String(sr.offerNumber || payload.offerNumber || ""), payload, trigger: "signing", signed: signedPersonFields(sr),
       by: String(payload?.Kundendaten?.ansprechpartner || "signing"),
     });
   }
