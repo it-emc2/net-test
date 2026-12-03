@@ -70,6 +70,19 @@ describe("app shell", () => {
     expect(router.state.location.pathname).toBe("/deal/4711/bwt/Kundendaten");
   });
 
+  it("„Zum Hauptmenü“ is the first thing in the step column, above Kundendaten (owner 2026-12-03)", async () => {
+    fakeServer(BASE);
+    renderApp(`/deal/${TEMP}/bl/bl`);
+    await screen.findByText("10,00 €");
+    const home = screen.getByRole("button", { name: "Zum Hauptmenü" });
+    const nav = home.closest("nav")!;
+    expect(nav.getAttribute("aria-label")).toBe("Schritte");
+    const firstStep = nav.querySelector("a")!;
+    expect(firstStep.textContent).toContain("Kundendaten");
+    expect(home.compareDocumentPosition(firstStep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.firstElementChild).toBe(home);
+  });
+
   it("back to the Hauptmenü empties the store and asks for no price", async () => {
     const s = fakeServer(BASE);
     renderApp(`/deal/${TEMP}/bl/bl`);
