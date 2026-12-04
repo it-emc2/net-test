@@ -66,10 +66,120 @@ export function timeLabel(a: Appointment): string {
   return s && d ? `${s} · ${d}` : s ?? d ?? "Dauer offen";
 }
 
-export interface DeviceDraft { key: string; offerType?: string; title?: string; localAt?: number; dirty?: boolean; conflict?: boolean }
+/** a record of IndexedDB "oc-local"/drafts as add-on local-store.js + deal-draft.js write it */
+export interface DeviceDraft {
+  key: string; offerType?: string; title?: string; localAt?: number; dirty?: boolean; conflict?: boolean;
+  payload?: Record<string, unknown>;
+  /** the server revision this state was built on; null = unknown */
+  baseRevision?: number | null;
+  syncedRevision?: number | null; syncedAt?: number | null;
+  /** the temporary key this deal draft was started under, while the server has not joined them */
+  adoptFrom?: string;
+  /** fingerprint of the state last sent (see `sentMark`) */
+  sentMark?: string;
+  step?: string;
+}
 export function shownDrafts(all: DeviceDraft[]): DeviceDraft[] {
   const pending = all.filter((r) => r.dirty || r.conflict);
   return pending.concat(all.filter((r) => !r.dirty && !r.conflict).slice(0, 3)).slice(0, 8);
 }
 export const draftState = (r: DeviceDraft) => (r.conflict ? "⚠ an anderer Stelle geändert" : r.dirty ? "● wartet auf Internet" : "✓ übertragen");
 export const isTempKey = (k: string) => TEMP_DRAFT_KEY_RE.test(k);
+
+// ---------- device work that is not on the server yet (legacy retirement A1-04, F-14…F-17) ----------
+// Four stores of today's UI can hold it (same origin). What counts as unsent, and what an upload does:
+//  oc-local drafts       dirty or conflict → unsent. Upload = save into the deal draft (PUT
+//                        /api/deals/:key/draft) on the revision it was built on, exactly as the add-on's
+//                        own sync (deal-draft.js pushOne). Base unknown (null, or still `adoptFrom` a
+//                        temporary key): no server draft → 0; a server draft that is our own last sent
+//                        state (`sentMark`) → its revision; any other server draft → newer, kept.
+//                        A record already in conflict is never uploaded. A 409 of the server → kept.
+//                        Revision numbers are unique per deal, so a base of another variant is refused
+//                        by the server too (never overwrites the wrong variant).
+//  nt-offline-save-queue every record is unsent. kind "offer" (POST /api/offers, its own endpoint in
+//                        v2): no stored offer → upload; stored offer with the same content → already
+//                        there; stored offer changed after the device saved → newer, kept; else upload.
+//                        kind "draft" (named drafts, POST /api/drafts, not in the API contract) and
+//                        any other kind: counted only.
+//  nt-local-docs         every record is unsent (a copy of a queued named draft): counted only.
+//  nt-session-recovery   snapshots with no "sent" marker: counted only, not "unsent".
+// The device copy is deleted only after the server confirmed the save.
+
+/** fingerprint of a sent state — the same function as deal-draft.js `mark` */
+export function sentMark(json: string): string {
+  let x = 5381;
+  for (let i = 0; i < json.length; i++) x = ((x << 5) + x + json.charCodeAt(i)) | 0;
+  return `${json.length}:${x}`;
+}
+
+export const isUnsentDraft = (r: DeviceDraft) => !!(r.dirty || r.conflict);
+
+/** the revision to save on when it is known from the device alone; null = ask the server first */
+export const knownBase = (r: DeviceDraft): number | null =>
+  !r.adoptFrom && typeof r.baseRevision === "number" && r.baseRevision >= 0 ? r.baseRevision : null;
+
+/** base unknown: decide with the server draft (null = there is none) */
+export function baseFromServer(r: DeviceDraft, server: { revision: number; payload: unknown } | null): number | "newer" {
+  if (!server) return 0;
+  if (r.sentMark && sentMark(JSON.stringify(server.payload)) === r.sentMark) return server.revision; // our own save whose answer was lost
+  return "newer";
+}
+
+/** a save the old production UI queued offline (OfflineSaveQueue.js `trySaveOrQueue`) */
+export interface QueuedSave {
+  id: string;
+  kind?: "draft" | "offer" | "log" | string;
+  /** offer: the offer number; draft: "draft:<type>:<name>" */
+  offerKey?: string;
+  url?: string;
+  body?: { offerNumber?: string; offerType?: string; name?: string; payload?: Record<string, unknown>; pricing?: unknown; savedAt?: string; clientSaveId?: string };
+  createdAt?: string;
+  failures?: number;
+  stuck?: boolean;
+}
+/** the old app's readable copy of a queued named draft (LocalDocsStore.js `save`) */
+export interface LocalDoc { key: string; kind?: string; offerType?: string; name?: string; payload?: unknown; savedAt?: string }
+/** a form snapshot of the old app (session-recovery.js `currentSnapshot`); `key` = "current" | "h:<offer>" */
+export interface SessionSnapshot { key: string; payload?: Record<string, unknown>; offerType?: string; step?: string; savedAt?: string }
+
+export const isUploadableQueued = (q: QueuedSave) => q.kind === "offer" && q.url === "/api/offers" && !!q.body?.offerNumber && !!q.body.payload;
+
+/** same content, whatever the key order */
+export function sameContent(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown => Array.isArray(v) ? v.map(norm)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, norm((v as Record<string, unknown>)[k])])) : v;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+/** a queued offer against the stored one (null = none stored) */
+export function queuedOfferDecision(q: QueuedSave, stored: { payload?: unknown; updatedAt?: unknown } | null): "upload" | "already" | "newer" {
+  if (!stored) return "upload";
+  if (sameContent(stored.payload, q.body?.payload)) return "already";
+  const server = Date.parse(String(stored.updatedAt ?? "")), device = Date.parse(String(q.createdAt ?? ""));
+  if (!Number.isFinite(device) || !Number.isFinite(server) || server > device) return "newer"; // unknown order: never overwrite
+  return "upload";
+}
+
+/** what an upload did */
+export type UploadOutcome = { status: "done" } | { status: "kept"; message: string } | { status: "failed"; message: string };
+export const NEWER_ON_SERVER = "Auf dem Server liegt ein neuerer Stand. Ihr Stand bleibt auf diesem Gerät. Bitte im Büro melden.";
+
+/** the line after „Alle hochladen“ */
+export function uploadSummary(outcomes: UploadOutcome[]): string {
+  const n = (s: UploadOutcome["status"]) => outcomes.filter((o) => o.status === s).length;
+  const parts = [`${n("done")} von ${outcomes.length} übertragen`];
+  if (n("kept")) parts.push(`${n("kept")} bleiben auf dem Gerät (Server hat neueren Stand – bitte im Büro melden)`);
+  if (n("failed")) parts.push(`${n("failed")} fehlgeschlagen – bitte erneut versuchen`);
+  return parts.join(" · ") + ".";
+}
+
+/** counts of what is still only on this device; `nothingUnsent` is the office's per-tablet check */
+export function deviceSummary(drafts: DeviceDraft[], queue: QueuedSave[], docs: LocalDoc[], snapshots: SessionSnapshot[]) {
+  const unsentDrafts = drafts.filter(isUnsentDraft).length;
+  const queuedOffers = queue.filter(isUploadableQueued).length;
+  const queuedOther = queue.length - queuedOffers;
+  return {
+    unsentDrafts, queuedOffers, queuedOther, localDocs: docs.length, snapshots: snapshots.length,
+    nothingUnsent: unsentDrafts + queue.length + docs.length === 0,
+  };
+}

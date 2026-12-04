@@ -623,6 +623,8 @@ export const endpoints = {
   importDealDraft: { method: "POST", path: "/api/deals/:dealId/draft/import", request: ImportDealDraftRequestSchema, response: SaveDealDraftResponseSchema },
   /** „Termin hat nicht stattgefunden“: the deal goes back to „Besichtigungstermin vereinbaren“; body: comment, reason */
   moveBesichtigung: { method: "POST", path: "/api/bitrix/deal/:id/move-besichtigung", response: z.looseObject({ commentFailed: z.boolean().nullish(), plannerSynced: z.boolean().nullish() }) },
+  /** „An Planung übergeben“ (P7-5 A): the deal goes to the Bitrix stage „Zuteilen“; body {} */
+  moveZuteilen: { method: "POST", path: "/api/bitrix/deal/:id/move-zuteilen", response: z.looseObject({ ok: z.boolean().nullish() }) },
   /** the lean planning API (route-plannung #35) through our server, which holds the key: one day, ~3 KB; query: date=YYYY-MM-DD (default today) → { ok, updatedAt, plan } */
   planningToday: { method: "GET", path: "/api/planning/v2/today", response: z.looseObject({ ok: z.boolean().nullish(), plan: z.looseObject({}).nullish() }) },
   /** the lean week, 7 days of short entries; query: from=YYYY-MM-DD → { ok, from, days } */

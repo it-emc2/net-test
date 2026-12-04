@@ -1,37 +1,39 @@
-// Reads and deletes the device copies of drafts (IndexedDB "oc-local", written by today's UI, ADR 025).
-// Read-only otherwise: writing them stays with today's UI until the saving is ported.
+// The device copies of deal drafts: IndexedDB "oc-local" (written by today's UI through the add-ons
+// local-store.js + deal-draft.js, ADR 025). Store "drafts" (keyPath "key"), store "history"
+// (autoIncrement id, field "key"). React reads them, deletes them, and — after the server confirmed
+// an upload — removes the uploaded copy (upload.ts).
+import { openExisting, readAll } from "./idb.js";
 import type { DeviceDraft } from "./rules.js";
 
-const open = () => new Promise<IDBDatabase>((res, rej) => {
-  const r = indexedDB.open("oc-local");
-  r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-});
+const DB = "oc-local";
 
 export async function deviceDrafts(): Promise<DeviceDraft[]> {
   try {
-    const db = await open();
-    if (!db.objectStoreNames.contains("drafts")) { db.close(); return []; }
-    const list = await new Promise<DeviceDraft[]>((res, rej) => {
-      const q = db.transaction("drafts").objectStore("drafts").getAll();
-      q.onsuccess = () => res(q.result as DeviceDraft[]);
-      q.onerror = () => rej(q.error);
-    });
-    db.close();
+    const list = (await readAll<DeviceDraft>(DB, "drafts")).map((r) => r.value);
     return list.sort((a, b) => (b.localAt ?? 0) - (a.localAt ?? 0));
   } catch { return []; } // no IndexedDB (private mode): nothing on the device to show
 }
 
+/** the copy as it is now (null when gone) — to see whether it changed during an upload */
+export async function deviceDraft(key: string): Promise<DeviceDraft | null> {
+  return (await deviceDrafts()).find((r) => r.key === key) ?? null;
+}
+
+/** the copy and its device history */
 export async function removeDeviceDraft(key: string): Promise<void> {
-  const db = await open();
-  await new Promise<void>((res, rej) => {
-    const t = db.transaction(["drafts", "history"], "readwrite");
-    t.objectStore("drafts").delete(key);
-    const h = t.objectStore("history"); // history rows are keyed by id, key is a field
-    const c = h.openCursor();
-    c.onsuccess = () => { const cur = c.result; if (cur) { if ((cur.value as { key?: string }).key === key) cur.delete(); cur.continue(); } };
-    t.oncomplete = () => res();
-    t.onerror = t.onabort = () => rej(t.error);
-  });
-  db.close();
+  const db = await openExisting(DB);
+  if (!db) return;
+  try {
+    await new Promise<void>((res, rej) => {
+      const stores = ["drafts", "history"].filter((s) => db.objectStoreNames.contains(s));
+      const t = db.transaction(stores, "readwrite");
+      t.objectStore("drafts").delete(key);
+      if (stores.includes("history")) {
+        const c = t.objectStore("history").openCursor(); // history rows are keyed by id, key is a field
+        c.onsuccess = () => { const cur = c.result; if (cur) { if ((cur.value as { key?: string }).key === key) cur.delete(); cur.continue(); } };
+      }
+      t.oncomplete = () => res();
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  } finally { db.close(); }
 }

@@ -2,7 +2,9 @@
 // offer started without a deal number. Today's UI reads and writes the SAME draft, so a step
 // that is not rebuilt yet can be continued there and back without losing anything.
 //  - opening an offer loads its draft; none yet → a new, empty offer
-//  - every change is saved AUTOSAVE_MS after the last one (and kept in a localStorage snapshot when the page goes away); `flushDraft()` saves at once
+//  - every change is saved AUTOSAVE_MS after the last one; `flushDraft()` saves at once
+//  - every change is also kept on the device within about a second (device-copy.ts); a save that
+//    got no answer is sent again until the server has it (save-retry.ts, retry-policy.ts)
 //  - a draft changed elsewhere in the meantime is never overwritten (server answers 409)
 import { FIRST_VARIANT_ID } from "@oc/api-contract";
 import { isNewOfferType, pricingRulesOf, type NewOfferType, type Offer } from "@oc/domain";
@@ -10,34 +12,18 @@ import { useEffect, useState } from "react";
 import { ApiFailure, call } from "../../../shared/api/index.js";
 import { todayIso } from "../../../shared/lib/format.js";
 import { usePrefs } from "../../../shared/lib/prefs.js";
+import { isRetryable } from "../../../shared/offline/retry-policy.js";
+import { applySnapshot, dropSnapshot, hasSnapshot, settleSnapshot, useDeviceCopy, writeSnapshot } from "./device-copy.js";
+import { forgetUnanswered, hasUnanswered, ownSaveVersion, pauseRetry, rememberUnanswered, scheduleRetry, sendKey, stopRetry } from "./save-retry.js";
 import { useOfferStore, type OpenVariant } from "./store.js";
 import { snapshotKey, variantOfType, variantQuery } from "./variants.js";
 
 export const AUTOSAVE_MS = 2500;
+/** a save without an answer after this long counts as "no connection" (and is sent again) */
+export const SAVE_TIMEOUT_MS = 30_000;
 
-// Synchronous device snapshot (localStorage): the page may go away within the autosave delay and
-// a request or IndexedDB write may not finish during unload. `revision` = server revision it is based on.
-// One per deal and variant (variants.ts snapshotKey: the first variant keeps today's key).
-interface Snapshot { at: number; revision: number; offerType: string; payload: unknown }
-export function writeSnapshot(): void {
-  const { offer, dealId, variantId, version, savedVersion, revision } = useOfferStore.getState();
-  if (!offer || !dealId || version === savedVersion) return;
-  try { localStorage.setItem(snapshotKey(dealId, variantId), JSON.stringify({ at: Date.now(), revision, offerType: offer.activeOffer, payload: offer } satisfies Snapshot)); } catch { /* full / private mode: the server draft remains */ }
-}
-const readSnapshot = (key: string): Snapshot | null => { try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; } };
-export const dropSnapshot = (key: string) => { try { localStorage.removeItem(key); } catch { /* ignore */ } };
-
-/** A snapshot based on the server revision that is still current holds newer input → open it as
- *  unsaved changes (uploaded by autosave / "Speichern"). A snapshot of an older revision never wins. */
-function applySnapshot(dealId: string, variant: OpenVariant, type: NewOfferType, serverRevision: number): boolean {
-  const key = snapshotKey(dealId, variant.id);
-  const snap = readSnapshot(key);
-  if (!snap) return false;
-  if (snap.revision !== serverRevision || snap.offerType !== type || !snap.payload) { dropSnapshot(key); return false; }
-  useOfferStore.getState().load(snap.payload as Offer, dealId, serverRevision, variant);
-  useOfferStore.setState({ version: 1 }); // dirty: savedVersion stays 0
-  return true;
-}
+// The device copy (snapshot) of unsaved input: device-copy.ts. Sending a failed save again: save-retry.ts.
+export { dropSnapshot, writeSnapshot };
 
 export type OpenState =
   | { status: "loading" }
@@ -132,7 +118,11 @@ export function useOpenOffer(dealId: string, type: NewOfferType, variant?: strin
   return state.for === want ? state : { status: "loading" };
 }
 
-export type SaveStatus = { state: "idle" } | { state: "saving" } | { state: "saved"; at: Date } | { state: "conflict" } | { state: "failed"; message: string };
+/** `failed` with `unsent`: no answer (no connection, timeout, server error) — the input is kept
+ *  (`onDevice`: the device copy is written) and, with `auto`, sent again by itself. */
+export type SaveStatus =
+  | { state: "idle" } | { state: "saving" } | { state: "saved"; at: Date } | { state: "conflict" }
+  | { state: "failed"; message: string; unsent?: { auto: boolean; onDevice: boolean } };
 
 let inFlight: Promise<SaveStatus> | null = null;
 let last: SaveStatus = { state: "idle" };
@@ -146,27 +136,65 @@ export function useSaveStatus(): SaveStatus {
   return status;
 }
 
+const NO_ANSWER = "Der Server hat nicht rechtzeitig geantwortet.";
+
 /** Saves the open offer now if it has unsaved changes. One save at a time; resolves with the outcome. */
 export function flushDraft(): Promise<SaveStatus> {
   if (inFlight) return inFlight.then(() => flushDraft());
-  const s = useOfferStore.getState(), { offer, dealId, variantId, version, savedVersion, revision } = s;
+  const s = useOfferStore.getState(), { offer, dealId, variantId, version, savedVersion, revision, opening } = s;
   if (!offer || !dealId || version === savedVersion) return Promise.resolve({ state: "idle" });
+  pauseRetry(); // this is the try
   tell({ state: "saving" });
-  const query = variantQuery(s);
-  inFlight = call("saveDealDraft", { params: { dealId }, ...(query ? { query } : {}), body: { offerType: offer.activeOffer, payload: offer, baseRevision: revision } })
-    .then((r): SaveStatus => {
-      // only if the same offer is still open (the user may have gone to the Hauptmenü or another variant meanwhile)
-      const now = useOfferStore.getState();
-      if (now.dealId === dealId && now.variantId === variantId) {
-        now.saved(version, r.revision);
-        if (useOfferStore.getState().version === version) dropSnapshot(snapshotKey(dealId, variantId)); // nothing newer typed meanwhile
+  const query = variantQuery(s), key = snapshotKey(dealId, variantId), sent = sendKey(dealId, variantId, opening, revision);
+  const stillOpen = () => { const now = useOfferStore.getState(); return now.dealId === dealId && now.variantId === variantId; };
+  /** the server has `version` as `newRevision` (answered now, or found after a lost answer) */
+  const landed = (sentVersion: number, newRevision: number): SaveStatus => {
+    stopRetry(); forgetUnanswered();
+    // only if the same offer is still open (the user may have gone to the Hauptmenü or another variant meanwhile)
+    if (stillOpen()) {
+      useOfferStore.getState().saved(sentVersion, newRevision);
+      if (useOfferStore.getState().version === sentVersion) dropSnapshot(key); // nothing newer typed meanwhile
+      else writeSnapshot(); // the newer input, now based on the new revision
+    } else settleSnapshot(key, opening, sentVersion, revision, newRevision);
+    return tell({ state: "saved", at: new Date() });
+  };
+  const ctl = new AbortController(), timeout = setTimeout(() => ctl.abort(), SAVE_TIMEOUT_MS);
+  inFlight = call("saveDealDraft", { params: { dealId }, ...(query ? { query } : {}), body: { offerType: offer.activeOffer, payload: offer, baseRevision: revision }, signal: ctl.signal })
+    .then((r) => landed(version, r.revision))
+    .catch(async (err: unknown): Promise<SaveStatus> => {
+      const status = err instanceof ApiFailure ? err.status : 0; // no ApiFailure: aborted by the timeout
+      if (status === 409) {
+        // sent again after a lost answer: is the server's newer draft this device's own save?
+        if (hasUnanswered(sent)) {
+          const d = await call("dealDraft", { params: { dealId }, ...(query ? { query } : {}) }).catch(() => null);
+          const own = d ? ownSaveVersion(sent, d.payload) : null;
+          if (d && own !== null) {
+            const r = landed(own, d.revision);
+            if (stillOpen() && useOfferStore.getState().version !== own && usePrefs.getState().autosave) setTimeout(() => { void flushDraft(); }, 0); // what was typed after that send
+            return r;
+          }
+        }
+        stopRetry(); forgetUnanswered();
+        return tell({ state: "conflict" });
       }
-      return tell({ state: "saved", at: new Date() });
+      const message = err instanceof ApiFailure ? err.message : NO_ANSWER;
+      if (!isRetryable(status)) { stopRetry(); return tell({ state: "failed", message }); }
+      rememberUnanswered(sent, version, offer);
+      const open = stillOpen();
+      const onDevice = open ? writeSnapshot() : hasSnapshot(key);
+      const auto = open && usePrefs.getState().autosave; // autosave off: the user sends it with "Speichern"
+      if (auto) scheduleRetry(retryNow); else stopRetry();
+      return tell({ state: "failed", message, unsent: { auto, onDevice } });
     })
-    .catch((err: unknown): SaveStatus =>
-      tell(err instanceof ApiFailure && err.status === 409 ? { state: "conflict" } : { state: "failed", message: err instanceof ApiFailure ? err.message : "Speichern fehlgeschlagen." }))
-    .finally(() => { inFlight = null; });
+    .finally(() => { clearTimeout(timeout); inFlight = null; });
   return inFlight;
+}
+
+/** Sends a save that got no answer again, now — if it is waiting for that and saving is
+ *  automatic. Called by the retry timer and by the app shell (back online, page visible again). */
+export function retryNow(): void {
+  if (last.state !== "failed" || !last.unsent?.auto || !usePrefs.getState().autosave) return;
+  void flushDraft();
 }
 
 /** The newer state of the deal's draft replaces what is open here (after a save was refused
@@ -182,6 +210,7 @@ export async function reloadDraft(): Promise<boolean> {
     dropSnapshot(snapshotKey(dealId, variantId));
     useOfferStore.getState().load(d.payload as unknown as Offer, dealId, d.revision, { id: d.variantId ?? variantId ?? FIRST_VARIANT_ID, name: d.variantName ?? variantName, known: variantKnown || !!d.variantId });
     useOfferStore.getState().setRelated(d.related ?? []);
+    stopRetry(); forgetUnanswered();
     tell({ state: "idle" });
     return true;
   } catch { return false; }
@@ -195,13 +224,14 @@ export function useAutosave(): void {
   const dealId = useOfferStore((s) => s.dealId);
   const auto = usePrefs((p) => p.autosave);
   const variantId = useOfferStore((s) => s.variantId);
-  useEffect(() => { tell({ state: "idle" }); }, [dealId, variantId]); // another offer or variant: its own saving state
+  useEffect(() => { stopRetry(); tell({ state: "idle" }); }, [dealId, variantId]); // another offer or variant: its own saving state
+  useDeviceCopy(); // what is typed is on the device within about a second
   useEffect(() => {
     if (!dirty || !auto) return;
     const t = setTimeout(() => { void flushDraft(); }, AUTOSAVE_MS);
     return () => clearTimeout(t);
   }, [version, dirty, auto]);
-  useEffect(() => writeSnapshot, []); // leaving the offer in-app: nothing may be lost (Hauptmenü also saves at once)
+  useEffect(() => () => { writeSnapshot(); }, []); // leaving the offer in-app: nothing may be lost (Hauptmenü also saves at once)
 }
 
 /** The page goes away (reload, close, tab discarded): keep the input at once. Called by the app

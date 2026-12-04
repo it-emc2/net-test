@@ -140,6 +140,7 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
   const saving = useSaveStatus();
   useEffect(() => {
     if (saving.state === "conflict") toast.error("Dieses Angebot wurde an anderer Stelle geändert. Bitte laden Sie die Seite neu.", { duration: Infinity, id: "save" });
+    else if (saving.state === "failed" && saving.unsent?.onDevice) toast.dismiss("save"); // kept on the device and sent again: the header says so calmly
     else if (saving.state === "failed") toast.error(`Nicht gespeichert: ${saving.message}`, { duration: Infinity, id: "save" });
     else if (saving.state === "saved") toast.dismiss("save");
   }, [saving]);

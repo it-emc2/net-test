@@ -10,8 +10,12 @@ import { expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../src");
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
 
+// The one exception: the upload of a save the OLD app queued on the device (features/home/upload.ts) replays it
+// unchanged — that offer is an old-app offer and must stay one. Such a line is marked `// old-app-replay`.
+const REPLAY = /\/\/ old-app-replay$/;
+
 it("every saveOffer call carries client: \"react\"", () => {
-  const calls = files(ROOT).flatMap((f) => readFileSync(f, "utf8").split("\n").flatMap((line, i) => (line.includes('call("saveOffer"') ? [{ at: `${f.slice(ROOT.length + 1)}:${i + 1}`, marked: /call\("saveOffer", \{ body: \{ client: "react",/.test(line) }] : [])));
+  const calls = files(ROOT).flatMap((f) => readFileSync(f, "utf8").split("\n").flatMap((line, i) => (line.includes('call("saveOffer"') ? [{ at: `${f.slice(ROOT.length + 1)}:${i + 1}`, marked: /call\("saveOffer", \{ body: \{ client: "react",/.test(line) || REPLAY.test(line) }] : [])));
   expect(calls.length).toBeGreaterThan(0);
   expect(calls.filter((c) => !c.marked).map((c) => c.at)).toEqual([]);
 });
