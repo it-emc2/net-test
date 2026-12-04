@@ -9,7 +9,7 @@ import { BusinessConfig, CONFIG_SCHEMA } from "./platform/business-config.js";
 import { AppConfig, Draft, Offer, Product } from "./platform/models.js";
 import { vigorPriceFetcher } from "./integrations/vigor.js";
 import { registerOffersExternal, registerOffersRead, registerOffersWrite, resolveAnsprechpartner } from "./modules/offers/index.js";
-import { registerDealDrafts } from "./modules/deal-drafts/index.js";
+import { getDealDraft, registerDealDrafts } from "./modules/deal-drafts/index.js";
 import { registerEinbauskizze } from "./modules/einbauskizze/index.js";
 import { registerSends } from "./modules/sends/index.js";
 import { createSentAwarePricing, sentOfferRecorder } from "./modules/sends/index.js";
@@ -95,6 +95,7 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
     publicDir: cfg.WEB_PUBLIC_DIR ?? LEGACY_PUBLIC, logicDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/src/logic`,
     fontAwesomeDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/node_modules/@fortawesome/fontawesome-free`, authSecret: cfg.AUTH_SECRET,
     startUi: cfg.START_UI, secureCookie,
+    tempDraftType: async (key) => { const draft: any = await getDealDraft(key); return draft?.offerType ? String(draft.offerType) : null; },
     indexInjections: ['<script src="/v2/addons/deal-link.js" defer></script>', '<script src="/v2/addons/local-store.js" defer></script>', '<script src="/v2/addons/deal-draft.js" defer></script>', '<script src="/v2/addons/ux.js" defer></script>', '<script src="/v2/addons/header.js" defer></script>', '<script src="/v2/addons/quickwins.js" defer></script>', '<script src="/v2/addons/send-guard.js" defer></script>', '<script src="/v2/addons/offer-record.js" defer></script>', '<script src="/v2/addons/kosten-edit.js" defer></script>'],
   });
   await registerCatalog(app, {

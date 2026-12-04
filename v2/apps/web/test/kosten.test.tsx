@@ -5,6 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
+import { isStale, recomputeOutcome } from "../src/features/steps/kosten/recompute-rules.js";
 import { eur, labelOf, percent, sections, stripBrand, sums } from "../src/features/steps/kosten/rules.js";
 import reference from "./fixtures/kosten.json" with { type: "json" };
 import { BASE, fakeServer, renderApp } from "./helpers.js";
@@ -45,12 +46,35 @@ describe("Kosten shows what today's UI does", () => {
 });
 
 describe("Kosten — rules and what goes beyond the recordings", () => {
-  it("\"Preis neu berechnen\" asks the server for the price again", async () => {
-    const server = await open(reference.scenarios[0]!.price);
+  it("\"Preis neu berechnen\" asks ONCE with today's prices (forceRecompute) and shows that answer; automatic requests never force", async () => {
+    const stored = reference.scenarios[0]!.price as Record<string, unknown>;
+    const server = fakeServer({ ...BASE, "POST /api/price": (body) => ({ body: (body as { forceRecompute?: boolean }).forceRecompute ? { ...stored, total: 4321 } : { ...stored, _stale: true } }) });
+    renderApp(`/deal/${KEY}/bu/Kosten`);
     const button = await screen.findByRole("button", { name: "Preis neu berechnen" });
-    const before = server.count("POST /api/price");
+    expect(screen.getByTestId("kosten-stale").textContent).toBe("Preis evtl. veraltet — bitte neu berechnen.");
+    const before = server.calls.filter((c) => c.key === "POST /api/price");
+    expect(before.every((c) => !(c.body as Record<string, unknown>).forceRecompute)).toBe(true);
     await userEvent.setup().click(button);
-    await waitFor(() => expect(server.count("POST /api/price")).toBe(before + 1));
+    await screen.findByText("Preis neu berechnet.");
+    const after = server.calls.filter((c) => c.key === "POST /api/price");
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.at(-1)!.body).toMatchObject({ activeOffer: "bu", forceRecompute: true });
+    expect(screen.queryByTestId("kosten-stale")).toBeNull(); // the forced answer is the one shown
+    expect(useOfferStore.getState().offer).not.toHaveProperty("forceRecompute"); // only in that request, never stored
+  });
+
+  it("a pinned price (sent offer) stays — the button says so instead of „neu berechnet“", async () => {
+    await open({ ...(reference.scenarios[0]!.price as Record<string, unknown>), _locked: true });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Preis neu berechnen" }));
+    expect(await screen.findByText("Angebot ist gesperrt — Preis kann nicht neu berechnet werden.")).toBeTruthy();
+  });
+
+  it("recompute rules: stale flag and outcome", () => {
+    expect(isStale({ _stale: true })).toBe(true);
+    expect(isStale({ total: 1 })).toBe(false);
+    expect(isStale(null)).toBe(false);
+    expect(recomputeOutcome({ total: 1 })).toEqual({ kind: "done", text: "Preis neu berechnet." });
+    expect(recomputeOutcome({ _locked: true }).kind).toBe("locked");
   });
 
   it("Handlauf and Badelift have their React Kosten too — no link to today's view any more", async () => {

@@ -12,11 +12,17 @@
 //  Transfer into a new offer (as today's applyPlanningAppointmentToForm): first/last name, street/PLZ/city, phone, e-mail,
 //    bitrixContactId, customerNumber (API, else the contact id — as today's UI), auftragId = deal, else contact, else id;
 //    the salutation comes with the data; the Bitrix contact then fills the Anrede and EMPTY fields only.
+//  Alltagshilfe from an appointment: the planner's Reisezone (`zone`, 1–5) is chosen as if its zone button had been
+//    tapped (today: script.js applyPlanningAppointmentToForm, button data-zone-min = (zone − 1) × 10 + 10) — see ahZoneMinutes.
+import { phoneDigits } from "../../shared/lib/phone.js";
+
 export interface Termin {
   order?: number; id: string; status: "fixed" | "planned" | "cancelled"; offerType?: string | null; dealId?: string | number | null; bitrixContactId?: string | number | null;
   customerNumber?: string | number | null; salutation?: string; firstName?: string; lastName?: string; name?: string; street?: string; zip?: string; city?: string; address?: string;
   phone?: string | null; email?: string | null; hinweise?: string | null; adresshinweise?: string | null; start?: string; end?: string; durationMinutes?: number;
   tightByMinutes?: number; driveKmBefore?: number; driveKmAfter?: number; driveMinutesBefore?: number; driveMinutesAfter?: number; stageAlert?: unknown;
+  /** the planner's travel zone 1–5 (today's planning entry has it; not in the stub of the lean API — to confirm with the service) */
+  zone?: number | string | null;
 }
 export interface Plan {
   date: string; generatedAt?: string; dayLocked?: boolean; departure?: string | null; returnAt?: string | null; totalKm?: number; termine: Termin[];
@@ -32,7 +38,7 @@ export interface PlanningEntry {
   id?: string; entryId: string; name?: string; address?: string; phone?: string; email?: string; importDealId?: string | number; contactId?: string | number;
   manualStartMinutes?: number; duration?: number; cancelled?: boolean; locked?: boolean; dayLocked?: boolean; taetigkeitenBadge?: string; hinweise?: string; adresshinweise?: string;
   street?: string; postalCode?: string; city?: string; dateLabel: string; salutation?: string; firstName?: string; lastName?: string; customerNumber?: string | number;
-  tightBy?: number; stageAlert?: string; driveBefore?: { min?: number; km?: number }; driveAfter?: { min?: number; km?: number };
+  tightBy?: number; stageAlert?: string; driveBefore?: { min?: number; km?: number }; driveAfter?: { min?: number; km?: number }; zone?: number | string;
 }
 
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -56,6 +62,7 @@ export function entryOf(t: Termin, dateLabel: string, dayLocked: boolean): Plann
     ...(Number(t.tightByMinutes) > 0 ? { tightBy: Number(t.tightByMinutes) } : {}), ...(alertText(t.stageAlert) ? { stageAlert: alertText(t.stageAlert) } : {}),
     driveBefore: { ...(t.driveMinutesBefore != null ? { min: t.driveMinutesBefore } : {}), ...(t.driveKmBefore != null ? { km: t.driveKmBefore } : {}) },
     driveAfter: { ...(t.driveMinutesAfter != null ? { min: t.driveMinutesAfter } : {}), ...(t.driveKmAfter != null ? { km: t.driveKmAfter } : {}) },
+    ...(t.zone != null && t.zone !== "" ? { zone: t.zone } : {}),
   };
 }
 
@@ -107,7 +114,7 @@ export function pause(p: Plan["pause"], entries: PlanningEntry[]): { text: strin
   if (at != null) { const after = entries.findIndex((e) => Number(e.manualStartMinutes) > at); if (after !== -1) index = Math.max(after - 1, 0); }
   return { text: p.start && p.end ? `Pause ${p.start} – ${p.end}` : "Pause", index, from: p.start || "", to: p.end || "", min: Number(p.durationMinutes) };
 }
-export const phoneHref = (v?: string) => String(v || "").trim().replace(/[^+\d]/g, "");
+export const phoneHref = (v?: string) => phoneDigits(v);
 export const routeHref = (address: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
 export function fullRouteHref(entries: PlanningEntry[], origin: string): string | null {
   const stops = entries.filter((e) => !cancelled(e) && e.address).map((e) => e.address!);
@@ -141,6 +148,11 @@ export function prefill(e: PlanningEntry) {
     },
     auftragId: String(e.importDealId || e.contactId || e.id || ""),
   };
+}
+/** Alltagshilfe: the appointment's zone 1–5 → the minutes of that zone button (10 … 50); anything else → null (nothing is chosen) */
+export function ahZoneMinutes(zone: unknown): number | null {
+  const z = zone == null || zone === "" ? NaN : Number(zone);
+  return Number.isInteger(z) && z >= 1 && z <= 5 ? (z - 1) * 10 + 10 : null;
 }
 export type Enrichment = { salutation: string; email: string; phone: string; street: string; city: string; postalCode: string };
 export function enrichmentOf(c: Record<string, any> | null | undefined): Enrichment {

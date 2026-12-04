@@ -110,6 +110,24 @@
      field next to it (owner 2026-11-26). Tick boxes, radios and buttons keep the outer ring. */
   :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="color"]), textarea, select):focus-visible { outline-offset: -3px; }
 
+  /* A field keeps its height and place whatever happens in the cell next to it (owner 2026-12-04).
+     Two fields side by side share one row; a label + field cell is a grid whose rows stretch to that
+     row's height. When a password manager or the browser puts its own element into the focused
+     cell (the „···“ icon), that cell grows, and the OTHER field was stretched taller and pushed
+     down — the two fields no longer lined up. Rows of such a cell now pack at the top instead. */
+  :where(*):has(> label):has(> :is(input, textarea, select)) { align-content: start; }
+  /* LastPass ignores the "not for you" mark on our fields and still appends its icon holder
+     (`<div data-lastpass-icon-root>`, 0 × 0 px, its inline style is all !important) after the field.
+     As a grid item it cannot be taken out of the cell, so it costs one more row gap (the cell was
+     6.75 px taller). In such a cell the gap is switched off and given back as a margin between the
+     real children — the holder gets none. Measured with LastPass in the browser, 2026-12-04. */
+  .grid.gap-1\.5:has(> [data-lastpass-icon-root]) { row-gap: 0 !important; } /* !important: the gap utility is in a later layer */
+  .grid.gap-1\.5:has(> [data-lastpass-icon-root]) > * + *:not([data-lastpass-icon-root]) { margin-top: 0.375rem; }
+  /* The LastPass icon is shown on the login page only (owner 2026-12-04): customer fields are not
+     for a password manager. Its holder cannot be removed (`display` is set inline, !important), so
+     it is made invisible and untouchable everywhere the login form is not on the page. */
+  body:not(:has(#login-password)) [data-lastpass-icon-root] { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+
   /* Fields never grow wider than their place (owner 2026-11-27, seen on the iPad: „Pflegegrad seit“
      outside its card, a date field or a dropdown over the field next to it).
      Safari on iOS gives date, month and time fields — and dropdowns — a width of their own and does

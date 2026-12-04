@@ -7,6 +7,13 @@
 //  - a dry-wall position adds 2 h to the time on site (removing takes them off again); only
 //    positions with a width are stored
 //  - the ticked tasks give the automatic work-time suggestion stored in `Arbeitszeit`
+//  - Duschabtrennung and Duschvorhang (today: arbeitenAuto.js with angebotscheck.js WORK_RULES, after
+//    every user edit): a configured enclosure or a pick of the older Hassmann page ticks
+//    „Einbau der Duschabtrennung“ (unless „Abstandsprofil“ was ticked by hand — it covers the
+//    enclosure), a configured curtain ticks „Einbau eines Duschvorhangs“; nothing configured any
+//    more unticks them. The switches do not count (the configuration stays when switched off, as
+//    today). Deviation: the dry-wall positions are priced under „Duschabtrennung“ and so tick the
+//    enclosure in today's UI — not here (not an enclosure)
 import { addMinutes, derived } from "../arbeitszeit/rules.js";
 import { TASKS } from "./tasks.js";
 import { followPlate } from "../wandverkleidung/wc-plate.js";
@@ -55,14 +62,25 @@ const OPTIONAL_WANTS: readonly { task: string; has: (opt: Fields) => boolean; si
   { task: "install_shower_wc", has: (o) => wcTicked(o) && showerWc(o), sibling: "install_toilet" },
 ];
 
+/** Duschabtrennung / Duschvorhang: the installation of what is configured there */
+const configured = (section: Fields | undefined): boolean => { const c = section?.configurator as { lines?: unknown } | undefined; return Array.isArray(c?.lines) && c.lines.length > 0; };
+/** a pick of the older page „Hassmann Duschsysteme“ (`quickAdd` rows that are no configurator line) */
+const hassmann = (da: Fields | undefined): boolean => Array.isArray(da?.quickAdd) && (da.quickAdd as Fields[]).some((q) => q && String(q.kind ?? "").toLowerCase() !== "config");
+export interface Shower { duschabtrennung?: Fields; duschvorhang?: Fields }
+const SHOWER_WANTS: readonly { task: string; has: (s: Shower) => boolean; sibling?: string }[] = [
+  { task: "install_enclosure", has: (s) => configured(s.duschabtrennung) || hassmann(s.duschabtrennung), sibling: "install_distance_profile" },
+  { task: "install_shower_curtain", has: (s) => configured(s.duschvorhang) },
+];
+
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? v.split(",").filter(Boolean) : []);
 /** ticked tasks in page order; values the page does not know (older offers) stay at the end */
 const inPageOrder = (ticked: Set<string>): string[] => [...TASKS.map((t) => t.value).filter((v) => ticked.has(v)), ...[...ticked].filter((v) => !TASKS.some((t) => t.value === v))];
 const stored = (ticked: Set<string>): Fields => ({ workTasks: ticked.size ? inPageOrder(ticked) : undefined });
 
 /** The tasks the Umbauart and the chosen products decide, brought up to date. Nothing happens
- *  without an Umbauart (older offers); a task changed by hand is left alone. */
-export function syncTasks(dw: Fields, opt?: Fields): Fields {
+ *  without an Umbauart (older offers); a task changed by hand is left alone. `opt` / `shower`:
+ *  the sections of the other steps — their tasks are only touched when given. */
+export function syncTasks(dw: Fields, opt?: Fields, shower?: Shower): Fields {
   const kind = String(dw.umbauart ?? "");
   if (!kind) return {};
   const ticked = new Set(list(dw.workTasks));
@@ -72,11 +90,15 @@ export function syncTasks(dw: Fields, opt?: Fields): Fields {
     if (manual.has(task)) continue;
     if (want.has(task) || productWants(task, dw)) ticked.add(task); else ticked.delete(task);
   }
-  if (opt) for (const rule of OPTIONAL_WANTS) { // the tasks of the optional products (only where the offer has that section)
-    if (manual.has(rule.task)) continue;
-    const covered = !!rule.sibling && manual.has(rule.sibling) && ticked.has(rule.sibling);
-    if (!covered && rule.has(opt)) ticked.add(rule.task); else ticked.delete(rule.task);
-  }
+  const follow = <T,>(rules: readonly { task: string; has: (x: T) => boolean; sibling?: string }[], x: T) => {
+    for (const rule of rules) {
+      if (manual.has(rule.task)) continue;
+      const covered = !!rule.sibling && manual.has(rule.sibling) && ticked.has(rule.sibling); // the sibling ticked by hand covers the product
+      if (!covered && rule.has(x)) ticked.add(rule.task); else ticked.delete(rule.task);
+    }
+  };
+  if (opt) follow(OPTIONAL_WANTS, opt); // the tasks of the optional products (only where the offer has that section)
+  if (shower) follow(SHOWER_WANTS, shower);
   return stored(ticked);
 }
 export const chooseKind = (dw: Fields, kind: string): Fields => ({ umbauart: kind, ...syncTasks({ ...dw, umbauart: kind }) });
@@ -190,10 +212,17 @@ export function suggestion(dw: Fields, azMinutes: unknown, storedRows: unknown, 
   return { autoSuggestedTasks: rows, autoSuggestedHoursHHMM: hhmm(total), autoSuggestedHoursNumeric: Math.round((total / 60) * 100) / 100 };
 }
 
+const showerOf = (offer: Record<string, any>): Shower => ({ duschabtrennung: offer.duschabtrennung, duschvorhang: offer.duschvorhang });
+const mergedSection = (section: Fields | undefined, fields: Fields): Fields => {
+  const out = { ...(section ?? {}), ...fields };
+  for (const k of Object.keys(fields)) if (fields[k] === undefined) delete out[k];
+  return out;
+};
+
 /** One change of the offer for a change on this step: the tasks, and what follows in Arbeitszeit. */
 export function arbeitenChanges(offer: Record<string, any>, dwFields: Fields, laborDelta = 0): Record<string, Fields> {
   // as today: after every change the automatic ticking looks at the tasks again
-  dwFields = { ...dwFields, ...syncTasks({ ...(offer.duschwanne ?? {}), ...dwFields }, offer.optional) };
+  dwFields = { ...dwFields, ...syncTasks({ ...(offer.duschwanne ?? {}), ...dwFields }, offer.optional, showerOf(offer)) };
   const dw = { ...(offer.duschwanne ?? {}), ...dwFields };
   const az: Fields = { ...(offer.Arbeitszeit ?? {}), ...suggestion(dw, offer.pricingRules?.azMinutes, offer.Arbeitszeit?.autoSuggestedTasks, offer.wandverkleidung ?? {}, offer.optional) };
   if (laborDelta) { az.laborHoursHHMM = addMinutes(az.laborHoursHHMM, laborDelta); az.laborHoursSource = "manual"; }
@@ -214,9 +243,20 @@ export function optChanges(offer: Record<string, any>, optFields: Fields, dwFiel
   const opt: Fields = { ...(offer.optional ?? {}), ...optFields };
   for (const k of Object.keys(optFields)) if (optFields[k] === undefined) delete opt[k];
   const before = { ...(offer.duschwanne ?? {}), ...dwFields }; // the bathtub of the Wanne picker lives on the duschwanne path
-  const tasks = syncTasks(before, opt);
+  const tasks = syncTasks(before, opt, showerOf(offer));
   const same = !("workTasks" in tasks) || JSON.stringify(tasks.workTasks ?? null) === JSON.stringify((offer.duschwanne ?? {}).workTasks ?? null);
   const dw = { ...before, ...tasks };
   const dwOut = { ...dwFields, ...(same ? {} : tasks) };
   return { optional: optFields, ...(Object.keys(dwOut).length ? { duschwanne: dwOut } : {}), Arbeitszeit: { ...(offer.Arbeitszeit ?? {}), ...suggestion(dw, offer.pricingRules?.azMinutes, offer.Arbeitszeit?.autoSuggestedTasks, offer.wandverkleidung ?? {}, opt) } };
+}
+
+/** One change of the offer for a change of the Duschabtrennung or the Duschvorhang: their fields,
+ *  and — only when the tasks they decide change — the tasks and the work-time suggestion. */
+export function showerChanges(offer: Record<string, any>, changes: { duschabtrennung?: Fields; duschvorhang?: Fields }): Record<string, Fields> {
+  const next: Record<string, any> = { ...offer };
+  for (const [k, f] of Object.entries(changes)) if (f) next[k] = mergedSection(offer[k], f);
+  const dw = offer.duschwanne ?? {};
+  const tasks = syncTasks(dw, next.optional, showerOf(next));
+  if (!("workTasks" in tasks) || JSON.stringify(tasks.workTasks ?? null) === JSON.stringify(dw.workTasks ?? null)) return changes as Record<string, Fields>;
+  return { ...changes, ...arbeitenChanges(next, tasks) } as Record<string, Fields>;
 }

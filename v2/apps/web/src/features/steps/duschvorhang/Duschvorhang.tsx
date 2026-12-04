@@ -10,6 +10,7 @@ import { call } from "../../../shared/api/index.js";
 import { Button, Card, CardTitle, Input, Switch, cn, IMG } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferStore } from "../../offer/index.js";
+import { showerChanges } from "../arbeiten/rules.js";
 import { TONES, drawing } from "./drawing.js";
 import { ART, SHAPES, buildLines, configLabel, curtainLabel, isCeilingSupport, legValues, type Catalog, type Item, type Leg, type Shape, type State } from "./plan.js";
 import { fieldsOf, isOn, qtyOf, setCeiling, setLeg, setQty, setShape, stateOf, toggleItem, type Kind } from "./rules.js";
@@ -79,7 +80,7 @@ export function Duschvorhang() {
     if (!remembered || !catalog) return;
     const now = section("duschabtrennung"), stored = section("duschvorhang");
     const f = fieldsOf(now, remembered, catalog, isOn(now, stored));
-    if (JSON.stringify([f.duschabtrennung.quickAdd, f.duschvorhang.configurator ?? null]) !== JSON.stringify([now.quickAdd ?? [], stored.configurator ?? null])) useOfferStore.getState().patchAll(f);
+    if (JSON.stringify([f.duschabtrennung.quickAdd, f.duschvorhang.configurator ?? null]) !== JSON.stringify([now.quickAdd ?? [], stored.configurator ?? null])) useOfferStore.getState().patchAll(showerChanges(useOfferStore.getState().offer ?? {}, f)); // with the task „Einbau eines Duschvorhangs“ (Arbeiten)
   });
   /** the switch: on marks the configuration as wanted; off keeps it and takes its lines out of the offer */
   const toggle = (to: boolean) => {
