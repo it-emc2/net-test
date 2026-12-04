@@ -1,7 +1,8 @@
 // Kassenantrag: the Pflegekassen list and its rules (KASSENANTRAG-PLAN §15, build prompt §4/§6/§9).
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, PFLEGEKASSEN, SHOWER_WHY_ENTRY, hasExistingShower,
+  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, KASSENANTRAG_OWNERSHIP, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, PFLEGEKASSEN,
+  SHOWER_WHY_ENTRY, applicationModeOf, effectiveOwnership, hasExistingShower, replacesTubByShower, someoneHelps,
   findKasse, kasseAddressPrefill, kasseLetterAddress, mayPrefillKasseAddress, normalizeKasse,
 } from "../src/index.js";
 
@@ -13,8 +14,19 @@ describe("Pflegekassen list", () => {
     expect(new Set(PFLEGEKASSEN.map((k) => k.id)).size).toBe(29);
     for (const k of PFLEGEKASSEN) {
       expect(k.address.length, k.id).toBeGreaterThanOrEqual(2);
-      expect(["mail", "post", "both"]).toContain(k.channel);
+      expect(["mail", "post", "both", "portal", ""]).toContain(k.channel);
     }
+  });
+  it("hasForm: the confirmed AOK PLUS entry (own form, by e-mail to service@plus.aok.de); otherwise it follows the form link", () => {
+    expect(byId("aok-plus")).toMatchObject({ hasForm: true, channel: "mail", email: "service@plus.aok.de" });
+    for (const k of PFLEGEKASSEN) expect(k.hasForm, k.id).toBe(/^https?:/.test(k.form));
+    expect(byId("tk").hasForm).toBe(false); // formlos
+  });
+  it("the letter mode: own form → „form“; no form or unknown Kasse → „informal“", () => {
+    expect(applicationModeOf(findKasse("AOK PLUS"))).toBe("form");
+    expect(applicationModeOf(findKasse("Techniker"))).toBe("informal");
+    expect(applicationModeOf(findKasse("Kleine Unbekannte BKK"))).toBe("informal");
+    expect(applicationModeOf(null)).toBe("informal");
   });
 });
 
@@ -81,5 +93,29 @@ describe("existing shower and care questions (owner 2026-12-03)", () => {
     expect(hasExistingShower(["haltegriffe", "ebenerdige-dusche"])).toBe(true);
     expect(hasExistingShower(["nichts"])).toBe(false);
     expect(hasExistingShower(undefined)).toBe(false);
+  });
+});
+
+describe("owner 2026-12-04: how often, Eigentum / Miete, tub → shower", () => {
+  it("„Wie oft?“ three answers with the letter's word; asked while someone helps", () => {
+    expect(KASSENANTRAG_HELP_FREQUENCY.map((o) => `${o.value}=${o.label}=${o.text}`)).toEqual(["taeglich=Täglich=täglich", "mehrmals-woche=Mehrmals pro Woche=mehrmals pro Woche", "gelegentlich=Gelegentlich=gelegentlich"]);
+    expect(someoneHelps("angehoerige")).toBe(true);
+    expect(someoneHelps("pflegedienst")).toBe(true);
+    expect(someoneHelps("niemand")).toBe(false);
+    expect(someoneHelps("")).toBe(false);
+  });
+  it("Eigentum / Miete: the step's answer wins, Kundendaten's „Eigentum“ / „Miete“ is the default, else unanswered", () => {
+    expect(KASSENANTRAG_OWNERSHIP.map((o) => o.value)).toEqual(["eigentum", "miete"]);
+    expect(effectiveOwnership("miete", "Eigentum")).toBe("miete");
+    expect(effectiveOwnership("", "Eigentum")).toBe("eigentum");
+    expect(effectiveOwnership(undefined, "Miete")).toBe("miete");
+    expect(effectiveOwnership("", "")).toBe("");
+    expect(effectiveOwnership("vielleicht", "Untermiete")).toBe("");
+  });
+  it("tub → shower: remove_tub AND install_tray, nothing else", () => {
+    expect(replacesTubByShower(["remove_tub", "install_tray", "x"])).toBe(true);
+    expect(replacesTubByShower(["remove_tub", "install_bathtub"])).toBe(false);
+    expect(replacesTubByShower(["remove_showertub", "install_tray"])).toBe(false);
+    expect(replacesTubByShower(undefined)).toBe(false);
   });
 });

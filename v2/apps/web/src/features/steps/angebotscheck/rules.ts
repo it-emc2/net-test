@@ -11,10 +11,11 @@
 //  - v2 only (owner 2026-12-03): while the step „Antrag Pflegekasse“ is shown for this offer (the
 //    caller passes `{ kassenantrag: kassenantragStepShown(…) }`, the step list's own condition), a
 //    group „Antrag Pflegekasse“ with hints (gelb, never rot) on what the Kassen reject: the existing
-//    equipment unanswered or an existing shower without a reason, the care situation unanswered, and
+//    equipment unanswered or an existing shower without a reason, the care situation unanswered (who
+//    helps; how often while someone helps — owner 2026-12-04), and
 //    a like-for-like replacement (kassenantrag-rules.ts likeForLike). Absent for every other offer
 import { markupView } from "../markup/rules.js";
-import { answersOf, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
+import { answersOf, asksFrequency, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
 import { NONE_TEXT, isNone, type NoneCat } from "../optional/none.js";
 
 type Fields = Record<string, unknown>;
@@ -113,6 +114,7 @@ export const KA_CHECK_TEXT = {
   existing: "Nicht beantwortet: Was ist schon vorhanden? Kassen lehnen ab, wenn schon eine Dusche vorhanden ist und der Antrag dazu nichts sagt.",
   showerWhy: "Eine Dusche ist schon vorhanden – bitte angeben, warum sie nicht ausreicht.",
   helper: "Nicht beantwortet: Wer hilft heute beim Waschen?",
+  helpFrequency: "Nicht beantwortet: Wie oft wird geholfen?",
   likeForLike: "Ersatz gleicher Art (z. B. Dusche gegen Dusche) – Kassen lehnen das häufig als Modernisierung ab. Bitte im Antrag begründen, warum der Tausch pflegebedingt nötig ist.",
 } as const;
 
@@ -200,7 +202,7 @@ export const RULES: readonly Rule[] = [
     applies: ({ ka }) => !!ka,
     test: ({ ka }) => (!ka!.existing.length ? KA_CHECK_TEXT.existing : showerExists(ka!) && !ka!.showerWhy.length ? KA_CHECK_TEXT.showerWhy : null) },
   { id: "kassenantrag-pflegesituation", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Pflegesituation", severity: "gelb",
-    applies: ({ ka }) => !!ka, test: ({ ka }) => !ka!.helper && KA_CHECK_TEXT.helper },
+    applies: ({ ka }) => !!ka, test: ({ ka }) => (!ka!.helper ? KA_CHECK_TEXT.helper : asksFrequency(ka!) && !ka!.helpFrequency ? KA_CHECK_TEXT.helpFrequency : null) },
   // shower → shower is answered by the reason why the existing shower is not sufficient; bathtub → bathtub has no such answer
   { id: "kassenantrag-gleiche-art", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Ersatz gleicher Art", severity: "gelb",
     applies: ({ ka, dw }) => !!ka && likeForLike(dw) !== null,

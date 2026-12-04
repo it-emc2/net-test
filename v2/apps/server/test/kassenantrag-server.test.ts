@@ -213,14 +213,17 @@ const file = (payload: any, trigger: "signing" | "stage" = "signing", dealId = "
 describe("filing", () => {
   it("once: deal read → comment with the Antragsmappe → task (override responsible, auditors [6, 2586], deal link, deadline); record stored", async () => {
     const photo = await upload();
-    const r = await file(PAYLOAD({ on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", consent: true, files: [{ id: photo.json().id, name: "bad.jpg" }], helper: "pflegedienst", existing: ["nichts"] }));
+    const r = await file(PAYLOAD({ on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", consent: true, files: [{ id: photo.json().id, name: "bad.jpg" }], helper: "pflegedienst", helpFrequency: "taeglich", existing: ["nichts"] }));
     expect(r).toEqual({ ok: true, already: false, status: "filed", gaps: [], taskId: "9911", commentId: "777" });
     const c = calls();
     expect(c.map((x) => x.method)).toEqual(["crm.deal.get", "crm.timeline.comment.add", "tasks.task.add"]);
     expect(c[0]).toEqual(sent("GET", "crm.deal.get", { id: 4711 }));
     expect(c[1]).toEqual(sent("POST", "crm.timeline.comment.add", { fields: {
       ENTITY_ID: 4711, ENTITY_TYPE: "deal",
-      COMMENT: "Konfigurator: Unterlagen für den Antrag an die BARMER liegen bereit (ANG2026-1204-110000). Vollständig. Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet.",
+      // BARMER has its own form: the form comes first in the attachments; the photo and the plan exist
+      COMMENT: "Konfigurator: Unterlagen für den Antrag an die BARMER liegen bereit (ANG2026-1204-110000). Vollständig. " +
+        "Anlagen für die Kasse: das ausgefüllte Antragsformular der Pflegekasse, die Vollmacht der Versicherten, das Angebot ANG2026-1204-110000 zu den geplanten Maßnahmen, " +
+        "die Abtretungserklärung der Versicherten, den Grundriss des Bades (Bestandsplan), Fotos des Bades. Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet.",
       FILES: [["Antragsmappe_ANG2026-1204-110000.pdf", PDF.toString("base64")]],
     } }));
     const task = new URLSearchParams(c[2]!.params);
@@ -240,7 +243,7 @@ describe("filing", () => {
     // the reason built from the answers (owner 2026-12-03) — in the task's copy text and in the Mappe; no stock paragraph
     for (const t of [desc, htmls[0]!]) {
       expect(t).toContain("Im Bad befindet sich heute eine Badewanne; die Einstiegshöhe beträgt ca. 55 cm.");
-      expect(t).toContain("Beim Waschen ist die Versicherte heute auf die Hilfe eines Pflegedienstes angewiesen. Die Maßnahme erleichtert die häusliche Pflege erheblich.");
+      expect(t).toContain("Beim Waschen ist die Versicherte heute täglich auf die Hilfe eines Pflegedienstes angewiesen. Die Maßnahme erleichtert die häusliche Pflege erheblich.");
       expect(t).toContain("Die Einstiegshöhe sinkt dabei von ca. 55 cm auf ca. 2,6 cm.");
       expect(t).not.toContain("Aufgrund der bestehenden körperlichen Einschränkungen");
     }
@@ -381,7 +384,7 @@ describe("„Antrag neu erstellen“", () => {
   async function firstMappe() {
     const ids: string[] = [];
     for (const name of ["a.jpg", "b.jpg"]) ids.push((await upload({ key: "4711", name })).json().id);
-    const answers = { on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", files: ids.map((id) => ({ id, name: "x.jpg" })), helper: "pflegedienst", existing: ["nichts"] };
+    const answers = { on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", files: ids.map((id) => ({ id, name: "x.jpg" })), helper: "pflegedienst", helpFrequency: "taeglich", existing: ["nichts"] };
     await storeOffer(NR, PAYLOAD(answers), new Date("2026-12-01"));
     await file(PAYLOAD(answers));
     calls(); htmls.length = 0;
@@ -416,7 +419,10 @@ describe("„Antrag neu erstellen“", () => {
     const comment = new URLSearchParams(c[1]!.params);
     expect(comment.get("fields[COMMENT]")).toBe(
       "Antragsmappe neu erstellt (Version 2) – ersetzt die Mappe vom 04.12.2026. " +
-      "Konfigurator: Unterlagen für den Antrag an die BARMER liegen bereit (ANG2026-1204-110000). Vollständig. Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet. " +
+      "Konfigurator: Unterlagen für den Antrag an die BARMER liegen bereit (ANG2026-1204-110000). Vollständig. " +
+      // the photos are no longer in the app: not listed as attachments of this version
+      "Anlagen für die Kasse: das ausgefüllte Antragsformular der Pflegekasse, die Vollmacht der Versicherten, das Angebot ANG2026-1204-110000 zu den geplanten Maßnahmen, " +
+      "die Abtretungserklärung der Versicherten, den Grundriss des Bades (Bestandsplan). Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet. " +
       "Die Fotos vom Bad liegen der ersten Antragsmappe vom 04.12.2026 bei.");
     expect(comment.get("fields[FILES][0][0]")).toBe("Antragsmappe_ANG2026-1204-110000_Version2.pdf");
     const tc = new URLSearchParams(c[2]!.params);

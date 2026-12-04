@@ -229,7 +229,7 @@ export type MainContactResponse = z.infer<typeof MainContactResponseSchema>;
 // top level `kassenantrag` (@oc/domain WizardPayloadSchema) — the server only reads them.
 export const PflegekasseSchema = z.object({
   id: z.string(), name: z.string(), aliases: z.array(z.string()), address: z.array(z.string()),
-  email: z.string(), channel: z.enum(["mail", "post", "both"]), form: z.string(),
+  email: z.string(), channel: z.enum(["mail", "post", "both", "portal", ""]), form: z.string(), hasForm: z.boolean(),
 });
 export type PflegekasseDto = z.infer<typeof PflegekasseSchema>;
 export const PflegekassenResponseSchema = z.object({ kassen: z.array(PflegekasseSchema) });

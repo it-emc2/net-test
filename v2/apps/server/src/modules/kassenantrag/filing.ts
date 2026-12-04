@@ -9,8 +9,10 @@ import { Offer, SigningRequest, User } from "../../platform/models.js";
 import { draftOfNumber } from "../deal-drafts/index.js";
 import type { DealWrites } from "../../integrations/bitrix-deal.js";
 import type { PdfEngine } from "../../integrations/gotenberg.js";
-import { gapsSentence, kassenantragFacts, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type KassenantragFacts } from "./facts.js";
+import { kassenantragFacts, type KassenantragFacts } from "./facts.js";
 import { MAPPE_MARGINS, mappeHtml, type EvidencePhoto } from "./letter.js";
+import { gapsSentence, nextBusinessDeadline, taskDescription, taskTitle, timelineComment } from "./office.js";
+import type { AttachmentInput } from "./sentences.js";
 import { KassenantragFile, KassenantragRecord } from "./store.js";
 
 export const KASSE_STAGE_ID = "C38:UC_ON3GS1";
@@ -168,7 +170,7 @@ export async function newestKasseBuOffer(dealId: string): Promise<{ offerNumber:
 export function kassenantragService(d: KassenantragDeps) {
   const now = d.now ?? (() => new Date());
 
-  async function facts(payload: any, offerNumber: string, signed?: Record<string, string>): Promise<KassenantragFacts> {
+  async function facts(payload: any, offerNumber: string, signed?: Record<string, string>, signerName = ""): Promise<KassenantragFacts> {
     let workLines: string[] = [], materialLines: string[] = [];
     try {
       const { data } = await d.renderData(payload);
@@ -177,7 +179,7 @@ export function kassenantragService(d: KassenantragDeps) {
     } catch (err) {
       d.log.warn({ err: msg(err), offerNumber }, "kassenantrag: offer lines could not be read — letter without work lines");
     }
-    return kassenantragFacts({ payload, offerNumber, workLines, materialLines, signed });
+    return kassenantragFacts({ payload, offerNumber, workLines, materialLines, signed, signerName });
   }
 
   async function photosOf(f: KassenantragFacts): Promise<EvidencePhoto[]> {
@@ -201,13 +203,14 @@ export function kassenantragService(d: KassenantragDeps) {
       catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: deal read failed — magicplan link unknown"); deal = null; }
     }
     const magicplanLink = magicplanLinkOf(deal);
-    let f: KassenantragFacts, pdf: Buffer, signerName: string;
+    let f: KassenantragFacts, pdf: Buffer, att: AttachmentInput;
     try {
       const signed = r.signed ?? await signedFieldsOfOffer(r.offerNumber);
       const payload = await withCurrentAnswers(r.dealId, r.offerNumber, r.payload, d.log);
-      f = await facts(payload, r.offerNumber, signed);
-      signerName = await signerOf(payload);
-      const html = mappeHtml(f, await photosOf(f), { magicplanLink, signerName, companyName: d.companyName, today: now() });
+      f = await facts(payload, r.offerNumber, signed, await signerOf(payload));
+      const photos = await photosOf(f);
+      att = { photos: photos.length, plan: !!magicplanLink };
+      const html = mappeHtml(f, photos, { magicplanLink, companyName: d.companyName, today: now() });
       pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
     } catch (err) {
       // release the claim: a later trigger may try again
@@ -218,7 +221,7 @@ export function kassenantragService(d: KassenantragDeps) {
     const out = { commentId: null as string | null, taskId: null as string | null, commentError: null as string | null, taskError: null as string | null };
     try {
       const c = await d.deals.addTimelineComment({
-        entityType: "deal", entityId: r.dealId, comment: timelineComment(f),
+        entityType: "deal", entityId: r.dealId, comment: timelineComment(f, att),
         attachments: [{ filename: `Antragsmappe_${r.offerNumber}.pdf`, base64: pdf.toString("base64") }],
       });
       out.commentId = c?.result != null ? String(c.result) : null;
@@ -229,7 +232,7 @@ export function kassenantragService(d: KassenantragDeps) {
     try {
       const t = await d.deals.addTask({
         TITLE: taskTitle(f),
-        DESCRIPTION: taskDescription(f, { trigger: r.trigger, magicplanLink, signerName, companyName: d.companyName }),
+        DESCRIPTION: taskDescription(f, { trigger: r.trigger, magicplanLink, companyName: d.companyName, ...att }),
         RESPONSIBLE_ID: d.responsibleId ?? TASK_RESPONSIBLE_DEFAULT,
         AUDITORS: TASK_AUDITORS,
         UF_CRM_TASK: [`D_${r.dealId}`],
@@ -307,9 +310,9 @@ export function kassenantragService(d: KassenantragDeps) {
       let f: KassenantragFacts, pdf: Buffer, photos: EvidencePhoto[];
       try {
         const payload = await withCurrentAnswers(r.dealId, offerNumber, stored.payload, d.log);
-        f = await facts(payload, offerNumber, await signedFieldsOfOffer(offerNumber));
+        f = await facts(payload, offerNumber, await signedFieldsOfOffer(offerNumber), await signerOf(payload));
         photos = await photosOf(f);
-        const html = mappeHtml(f, photos, { magicplanLink, signerName: await signerOf(payload), companyName: d.companyName, today: started });
+        const html = mappeHtml(f, photos, { magicplanLink, companyName: d.companyName, today: started });
         pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
       } catch (err) {
         d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: rebuilding the Antragsmappe failed — nothing changed");
@@ -320,7 +323,7 @@ export function kassenantragService(d: KassenantragDeps) {
       let commentId: string | null;
       try {
         const c = await d.deals.addTimelineComment({
-          entityType: "deal", entityId: r.dealId, comment: rebuildComment(timelineComment(f), { version, previousAt, photosMissing, photosIn }),
+          entityType: "deal", entityId: r.dealId, comment: rebuildComment(timelineComment(f, { photos: photos.length, plan: !!magicplanLink }), { version, previousAt, photosMissing, photosIn }),
           attachments: [{ filename: `Antragsmappe_${offerNumber}_Version${version}.pdf`, base64: pdf.toString("base64") }],
         });
         commentId = c?.result != null ? String(c.result) : null;

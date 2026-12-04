@@ -8,7 +8,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pathOf } from "@oc/api-contract";
 import {
-  PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type Pflegekasse,
+  PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, KASSENANTRAG_OWNERSHIP, KASSENANTRAG_SHOWER_WHY,
+  KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type Pflegekasse,
 } from "@oc/domain";
 import { Camera, FileText, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -20,9 +21,10 @@ import { flushDraft, useOfferField, useOfferStore, useOfferType, useSaveStatus }
 import { OfferText } from "../fields.js";
 import { InsuredText } from "./InsuredText.js";
 import {
-  KA, PHOTO_LIMIT, QUICK_PICKS, REBUILD, TEXT, addOwnPoint, rebuildDeal, rebuildDone, rebuildExplain, answersOf, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
-  isSelected, ownPoints, photoKey, pickHelper, pickKasse, pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
-  type Answers, type Existing, type Helper, type YesNo,
+  KA, PHOTO_LIMIT, QUICK_PICKS, REBUILD, TEXT, addOwnPoint, rebuildDeal, rebuildDone, rebuildExplain, answersOf, asksFrequency, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions,
+  isSelected, landlordText, missingLine, ownPoints, ownershipFromKundendaten, ownershipShown, photoKey, pickFrequency, pickHelper, pickKasse, pickOwnership, pickYesNo, showStep, showerExists,
+  statusLine, statusOf, toggleExisting, toggleHard,
+  type Answers, type Existing, type Frequency, type Helper, type Ownership, type YesNo,
 } from "./kassenantrag-rules.js";
 import { reducePhoto } from "./photo-reduce.js";
 import { toBase64 } from "./uploads.js";
@@ -118,36 +120,50 @@ function ShowerWhy({ a }: { a: Answers }) {
   );
 }
 
-/** Ja / Nein; tapping the chosen one again clears it */
-function YesNoQuestion({ testId, legend, value, onPick }: { testId: string; legend: string; value: YesNo; onPick: (v: YesNo) => void }) {
+/** one of a few answers as pressed chips; tapping the chosen one again clears it (a radio cannot) */
+function PickOne<V extends string>({ testId, legend, options, value, onPick, wide, children }: {
+  testId: string; legend: string; options: readonly { value: V; label: string }[]; value: string; onPick: (v: V) => void; wide?: boolean; children?: React.ReactNode;
+}) {
   return (
     <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid={testId}>
       <legend className="mb-2 p-0 font-semibold">{legend}</legend>
       <div className="flex flex-wrap gap-2">
-        {KASSENANTRAG_YES_NO.map((o) => (
+        {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={value === o.value} data-part="chip"
-            className={cn(CHIP, "min-w-16 justify-center", value === o.value ? CHIP_ON : CHIP_OFF, "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring")}
+            className={cn(CHIP, wide && "min-w-16 justify-center", value === o.value ? CHIP_ON : CHIP_OFF, "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring")}
             onClick={() => onPick(o.value)}>{o.label}</button>
         ))}
       </div>
+      {children}
     </fieldset>
+  );
+}
+
+/** Ja / Nein; tapping the chosen one again clears it */
+function YesNoQuestion({ testId, legend, value, onPick }: { testId: string; legend: string; value: YesNo; onPick: (v: YesNo) => void }) {
+  return <PickOne testId={testId} legend={legend} options={KASSENANTRAG_YES_NO} value={value} onPick={onPick} wide />;
+}
+
+/** „Eigentum oder Miete?“ — Kundendaten's answer is the default; the landlord's consent is shown from Kundendaten, not asked again */
+function Ownership({ a }: { a: Answers }) {
+  const kd = (useOfferStore((s) => (s.offer as Fields | null)?.[KD]) ?? {}) as Fields;
+  const shown = ownershipShown(a, kd);
+  return (
+    <PickOne testId="ka-ownership" legend={TEXT.ownership} options={KASSENANTRAG_OWNERSHIP} value={shown}
+      onPick={(v) => setKa({ ownership: pickOwnership(answersOf(offerNow()?.[KA]).ownership, v as Ownership) })}>
+      {ownershipFromKundendaten(a, kd) ? <p className="m-0 text-[0.95rem] text-muted-foreground" data-part="default">{TEXT.ownershipDefault}</p> : null}
+      {shown === "miete" ? <p className="m-0" data-part="landlord">{TEXT.landlord} <strong>{landlordText(kd)}</strong></p> : null}
+    </PickOne>
   );
 }
 
 function HelperAndExisting({ a }: { a: Answers }) {
   return (
     <>
-      <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="ka-helper">
-        <legend className="mb-2 p-0 font-semibold">{TEXT.helper}</legend>
-        <div className="flex flex-wrap gap-2">
-          {KASSENANTRAG_HELPERS.map((h) => (
-            // one of three; tapping the chosen one again clears it (a radio cannot)
-            <button key={h.value} type="button" aria-pressed={a.helper === h.value} data-part="chip"
-              className={cn(CHIP, a.helper === h.value ? CHIP_ON : CHIP_OFF, "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring")}
-              onClick={() => setKa({ helper: pickHelper(answersOf(offerNow()?.[KA]).helper, h.value as Helper) })}>{h.label}</button>
-          ))}
-        </div>
-      </fieldset>
+      <PickOne testId="ka-helper" legend={TEXT.helper} options={KASSENANTRAG_HELPERS} value={a.helper}
+        onPick={(v) => setKa({ helper: pickHelper(answersOf(offerNow()?.[KA]).helper, v as Helper) })} />
+      {asksFrequency(a) ? <PickOne testId="ka-frequency" legend={TEXT.helpFrequency} options={KASSENANTRAG_HELP_FREQUENCY} value={a.helpFrequency}
+        onPick={(v) => setKa({ helpFrequency: pickFrequency(answersOf(offerNow()?.[KA]).helpFrequency, v as Frequency) })} /> : null}
       {asksStrain(a) ? <YesNoQuestion testId="ka-strain" legend={TEXT.carerStrained} value={a.carerStrained}
         onPick={(v) => setKa({ carerStrained: pickYesNo(answersOf(offerNow()?.[KA]).carerStrained, v) })} /> : null}
       <YesNoQuestion testId="ka-upgrade" legend={TEXT.upgradePending} value={a.upgradePending}
@@ -319,6 +335,7 @@ export function KassenantragStep() {
       <Hard a={a} />
       <HelperAndExisting a={a} />
       <Entry a={a} />
+      <Ownership a={a} />
       <Photos a={a} />
       <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" data-testid="ka-person">
         <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>

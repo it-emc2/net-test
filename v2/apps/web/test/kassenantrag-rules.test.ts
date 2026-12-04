@@ -6,6 +6,7 @@ import { addChip, confirmChip, discardChip, removeChip } from "../src/features/a
 import {
   addOwnPoint, answersOf, asksStrain, chipsOf, entryAfterCm, kasseSuggestions, likeForLike, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
   pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
+  asksFrequency, landlordText, ownershipFromKundendaten, ownershipShown, pickFrequency, pickOwnership,
 } from "../src/features/steps/kundendaten/kassenantrag-rules.js";
 import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
 import { flagOn } from "../src/shared/lib/feature-flags.js";
@@ -36,7 +37,10 @@ describe("Kassenantrag: the answers", () => {
   it("reads a missing or partly stored object as empty answers", () => {
     expect(answersOf(undefined)).toEqual({
       on: false, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [], showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "",
+      helpFrequency: "", ownership: "",
     });
+    expect(answersOf({ helpFrequency: "taeglich", ownership: "miete" })).toMatchObject({ helpFrequency: "taeglich", ownership: "miete" });
+    expect(answersOf({ helpFrequency: "stündlich", ownership: "Eigentum" })).toMatchObject({ helpFrequency: "", ownership: "" });
     expect(answersOf({ existing: ["dusche"], showerWhy: ["Einstieg zu hoch", ""], showerEntryCm: 18, carerStrained: "ja", upgradePending: "vielleicht" }))
       .toMatchObject({ existing: ["dusche"], showerWhy: ["Einstieg zu hoch"], showerEntryCm: "18", carerStrained: "ja", upgradePending: "" });
     expect(answersOf({ on: true, helper: "jemand", existing: ["haltegriffe", "x"], files: [{ id: "a1", name: "f.jpg" }, { name: "ohne id" }] }))
@@ -122,27 +126,59 @@ describe("Kassenantrag: the entry height after the work", () => {
   });
 });
 
-describe("Kassenantrag: the status „X von 7“", () => {
-  it("counts the seven answers and names what is missing (no consent, owner 2026-12-03)", () => {
+describe("Kassenantrag: the status „X von 8“", () => {
+  const KD_FULL = { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02", wohnsituation: "Eigentum" };
+  it("counts the eight answers and names what is missing (no consent, owner 2026-12-03)", () => {
     const empty = statusOf(answersOf({ on: true }), {});
-    expect(statusLine(empty)).toBe("Antrag: 0 von 7 Angaben");
-    expect(missingLine(empty)).toBe("fehlt: schwerfällt, wer hilft, vorhanden, Einstieg heute, Foto, Versichertennummer, Geburtsdatum – kein Hindernis, das Büro wird informiert.");
+    expect(statusLine(empty)).toBe("Antrag: 0 von 8 Angaben");
+    expect(missingLine(empty)).toBe("fehlt: schwerfällt, wer hilft, vorhanden, Einstieg heute, Foto, Versichertennummer, Geburtsdatum, Eigentum oder Miete – kein Hindernis, das Büro wird informiert.");
     expect(empty).not.toHaveProperty("consent");
     const some = statusOf(answersOf({ on: true, hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "55", consent: true }), { kk_versichertennr: "A1" });
-    expect(statusLine(some)).toBe("Antrag: 5 von 7 Angaben");
-    expect(some.missing).toEqual(["Foto", "Geburtsdatum"]);
-    const all = statusOf(answersOf({ hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "52,5", files: [{ id: "f1" }], consent: true }), { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02" });
-    expect(statusLine(all)).toBe("Antrag: 7 von 7 Angaben");
+    expect(statusLine(some)).toBe("Antrag: 5 von 8 Angaben");
+    expect(some.missing).toEqual(["Foto", "Geburtsdatum", "Eigentum oder Miete"]);
+    const all = statusOf(answersOf({ hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "52,5", files: [{ id: "f1" }], consent: true }), KD_FULL);
+    expect(statusLine(all)).toBe("Antrag: 8 von 8 Angaben");
     expect(missingLine(all)).toBe("");
   });
-  it("while a shower is ticked as existing, its reason is an eighth answer; strain and upgrade are not counted", () => {
-    const base = { hard: ["x"], helper: "angehoerige", entryBeforeCm: "18", files: [{ id: "f1" }] };
+  it("Eigentum oder Miete counts from Kundendaten or from the step", () => {
+    const base = { hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "50", files: [{ id: "f1" }] };
     const kd = { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02" };
-    const open = statusOf(answersOf({ ...base, existing: ["dusche"], carerStrained: "ja", upgradePending: "nein" }), kd);
-    expect(statusLine(open)).toBe("Antrag: 7 von 8 Angaben");
+    expect(statusOf(answersOf(base), kd).missing).toEqual(["Eigentum oder Miete"]);
+    expect(statusOf(answersOf({ ...base, ownership: "miete" }), kd).missing).toEqual([]);
+  });
+  it("while a shower is ticked as existing, its reason counts; while someone helps, „wie oft“ counts; strain and upgrade never", () => {
+    const base = { hard: ["x"], helper: "angehoerige", helpFrequency: "taeglich", entryBeforeCm: "18", files: [{ id: "f1" }] };
+    const open = statusOf(answersOf({ ...base, existing: ["dusche"], carerStrained: "ja", upgradePending: "nein" }), KD_FULL);
+    expect(statusLine(open)).toBe("Antrag: 9 von 10 Angaben");
     expect(open.missing).toEqual(["warum Dusche nicht reicht"]);
-    expect(statusLine(statusOf(answersOf({ ...base, existing: ["dusche"], showerWhy: ["Einstieg zu hoch"] }), kd))).toBe("Antrag: 8 von 8 Angaben");
-    expect(statusLine(statusOf(answersOf({ ...base, existing: ["haltegriffe"], showerWhy: ["Einstieg zu hoch"] }), kd))).toBe("Antrag: 7 von 7 Angaben");
+    expect(statusLine(statusOf(answersOf({ ...base, existing: ["dusche"], showerWhy: ["Einstieg zu hoch"] }), KD_FULL))).toBe("Antrag: 10 von 10 Angaben");
+    expect(statusLine(statusOf(answersOf({ ...base, existing: ["haltegriffe"], showerWhy: ["Einstieg zu hoch"] }), KD_FULL))).toBe("Antrag: 9 von 9 Angaben");
+    const noFrequency = statusOf(answersOf({ ...base, helpFrequency: "", existing: ["haltegriffe"] }), KD_FULL);
+    expect(noFrequency.missing).toEqual(["wie oft geholfen wird"]);
+    expect(statusOf(answersOf({ ...base, helper: "niemand", existing: ["haltegriffe"] }), KD_FULL).total).toBe(8);
+  });
+});
+
+describe("Kassenantrag: „Wie oft?“ and „Eigentum oder Miete?“ (owner 2026-12-04)", () => {
+  it("„Wie oft?“ is asked while Angehörige or the Pflegedienst help; tapped again → cleared", () => {
+    expect(asksFrequency({ helper: "angehoerige" })).toBe(true);
+    expect(asksFrequency({ helper: "pflegedienst" })).toBe(true);
+    expect(asksFrequency({ helper: "niemand" })).toBe(false);
+    expect(asksFrequency({ helper: "" })).toBe(false);
+    expect(pickFrequency("", "taeglich")).toBe("taeglich");
+    expect(pickFrequency("taeglich", "taeglich")).toBe("");
+    expect(pickFrequency("taeglich", "gelegentlich")).toBe("gelegentlich");
+  });
+  it("Kundendaten's answer is shown as the default; the step's own answer wins; the landlord's consent is read, never asked", () => {
+    expect(ownershipShown({ ownership: "" }, { wohnsituation: "Miete" })).toBe("miete");
+    expect(ownershipFromKundendaten({ ownership: "" }, { wohnsituation: "Miete" })).toBe(true);
+    expect(ownershipShown({ ownership: "eigentum" }, { wohnsituation: "Miete" })).toBe("eigentum");
+    expect(ownershipFromKundendaten({ ownership: "eigentum" }, { wohnsituation: "Miete" })).toBe(false);
+    expect(ownershipShown({ ownership: "" }, {})).toBe("");
+    expect(pickOwnership("", "miete")).toBe("miete");
+    expect(pickOwnership("miete", "miete")).toBe("");
+    expect(landlordText({ vermieterGenehmigung: "Noch ausstehend" })).toBe("Noch ausstehend");
+    expect(landlordText({})).toBe("nicht angegeben – bitte in Kundendaten ergänzen");
   });
 });
 

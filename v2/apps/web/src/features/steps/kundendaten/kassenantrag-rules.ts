@@ -19,6 +19,12 @@
 //    (chips + own point, the same mechanism as „Was fällt schwer?“, but NOT proposed to the shared list)
 //    and with „Einstieg zu hoch“ an optional cm field. Unticking the shower hides the follow-up and
 //    keeps what was stored (the server reads it only while a shower is ticked)
+//  - owner 2026-12-04: „Wie oft wird geholfen?“ täglich / mehrmals pro Woche / gelegentlich (only while
+//    Angehörige or Pflegedienst help; tapped again → cleared), and „Eigentum oder Miete?“ — Kundendaten
+//    asks the same („Angabe zur Wohnsituation“): its answer shows as the default, a tap here stores the
+//    step's own answer under `kassenantrag.ownership` (editable after sending, ADR 039). The landlord's
+//    consent is NOT asked again: the step shows Kundendaten's answer. Both are counted in the status
+//    line (frequency only while asked) and are warn-only
 //  - „Ist die Pflege im Bad für die helfende Person körperlich belastend?“ (only while Angehörige or
 //    Pflegedienst helps) and „Wurde eine Höherstufung des Pflegegrads beantragt?“: Ja / Nein, tapped
 //    again → cleared. Both are extra facts for the reason, not counted in the status line
@@ -27,8 +33,8 @@
 //    the same rule as the server's Antragsmappe (modules/kassenantrag/facts.ts trayHeightCm)
 //  - Versichertennummer and Geburtsdatum are the Kundendaten fields of the other offer types
 //    (`kk_versichertennr`, `kk_geburtsdatum`), so documents and the Antragsmappe read them
-//  - status „Antrag: X von N Angaben“ ; internal, never an error. N = 7, or 8 while a shower is ticked
-//    as existing (then „warum Dusche nicht reicht“ is one of them)
+//  - status „Antrag: X von N Angaben“ ; internal, never an error. N = 8, plus 1 while a shower is ticked
+//    as existing („warum Dusche nicht reicht“), plus 1 while someone helps („wie oft geholfen wird“)
 //  - the Kasse: suggestions from the Pflegekassen list while typing (stays free text); a picked one
 //    fills „Adresse der Krankenkasse“ only when that is empty and the list address is a full one
 //  - „Antrag neu erstellen“ (owner 2026-12-04): the answers stay changeable after the offer was sent
@@ -38,8 +44,9 @@
 //    (timeline comment + a comment on the office task). Disabled while saving or running. Internal:
 //    hidden in the Kundenmodus. The first Mappe is never made here (signing / deal stage do that)
 import {
-  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_FILES_PER_KEY, KASSENANTRAG_HELPERS,
-  hasExistingShower, kasseAddressPrefill, normalizeKasse, type KassenantragYesNo, type Pflegekasse,
+  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_FILES_PER_KEY, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS,
+  effectiveOwnership, hasExistingShower, kasseAddressPrefill, normalizeKasse, someoneHelps,
+  type KassenantragHelpFrequency, type KassenantragOwnership, type KassenantragYesNo, type Pflegekasse,
 } from "@oc/domain";
 import { isDraftKey } from "@oc/api-contract";
 import { kassenantragStepShown } from "../../offer/index.js";
@@ -53,9 +60,12 @@ export type Helper = "" | (typeof KASSENANTRAG_HELPERS)[number]["value"];
 export type Existing = (typeof KASSENANTRAG_EXISTING)[number]["value"];
 export interface PhotoRef { id: string; name: string }
 export type YesNo = KassenantragYesNo;
+export type Frequency = KassenantragHelpFrequency;
+export type Ownership = KassenantragOwnership;
 export interface Answers {
   on: boolean; hard: string[]; entryBeforeCm: string; consent: boolean; files: PhotoRef[]; helper: Helper; existing: Existing[];
   showerWhy: string[]; showerEntryCm: string; carerStrained: YesNo; upgradePending: YesNo;
+  helpFrequency: Frequency; ownership: Ownership;
 }
 
 export const TEXT = {
@@ -71,6 +81,11 @@ export const TEXT = {
   showerEntryLabel: "Einstieg der vorhandenen Dusche in cm",
   carerStrained: "Ist die Pflege im Bad für die helfende Person körperlich belastend?",
   upgradePending: "Wurde eine Höherstufung des Pflegegrads beantragt?",
+  helpFrequency: "Wie oft wird geholfen?",
+  ownership: "Eigentum oder Miete?",
+  ownershipDefault: "Aus Kundendaten übernommen.",
+  landlord: "Zustimmung des Vermieters (aus Kundendaten):",
+  landlordNone: "nicht angegeben – bitte in Kundendaten ergänzen",
   entry: "Einstieg heute",
   entryLabel: "Einstieg heute in cm",
   after: "→ danach",
@@ -94,6 +109,8 @@ const str = (v: unknown) => (v == null ? "" : String(v));
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
 const HELPERS: readonly string[] = KASSENANTRAG_HELPERS.map((h) => h.value);
 const EXISTING: readonly string[] = KASSENANTRAG_EXISTING.map((e) => e.value);
+const FREQUENCIES: readonly string[] = KASSENANTRAG_HELP_FREQUENCY.map((e) => e.value);
+const OWNERSHIPS: readonly string[] = ["eigentum", "miete"];
 
 /** the step exists: switch on, Badumbau, Kassenkunde, no application yet and EmC2 may apply (`kd`: the offer's Kundendaten) */
 export const showStep = (flag: boolean, type: string | null | undefined, kd: unknown): boolean => kassenantragStepShown(flag, type, kd);
@@ -116,6 +133,8 @@ export function answersOf(stored: unknown): Answers {
     showerEntryCm: str(k.showerEntryCm),
     carerStrained: yesNo(k.carerStrained),
     upgradePending: yesNo(k.upgradePending),
+    helpFrequency: (FREQUENCIES.includes(str(k.helpFrequency)) ? str(k.helpFrequency) : "") as Frequency,
+    ownership: (OWNERSHIPS.includes(str(k.ownership)) ? str(k.ownership) : "") as Ownership,
   };
 }
 
@@ -151,7 +170,21 @@ export function toggleExisting(existing: readonly Existing[], value: Existing, o
 /** a shower is ticked as existing → „Warum reicht die vorhandene Dusche nicht aus?“ is asked */
 export const showerExists = (a: Pick<Answers, "existing">): boolean => hasExistingShower(a.existing);
 /** „Ist die Pflege … belastend?“ is asked only while Angehörige or the Pflegedienst help */
-export const asksStrain = (a: Pick<Answers, "helper">): boolean => a.helper === "angehoerige" || a.helper === "pflegedienst";
+export const asksStrain = (a: Pick<Answers, "helper">): boolean => someoneHelps(a.helper);
+/** „Wie oft wird geholfen?“ — asked like „belastend?“ */
+export const asksFrequency = asksStrain;
+/** tapped again → cleared */
+export const pickFrequency = (current: Frequency, value: Frequency): Frequency => (current === value ? "" : value);
+
+// ---- „Eigentum oder Miete?“ (owner 2026-12-04) ----
+/** what the step shows as chosen: its own answer, else Kundendaten's `wohnsituation` */
+export const ownershipShown = (a: Pick<Answers, "ownership">, kd: Fields): Ownership => effectiveOwnership(a.ownership, kd.wohnsituation);
+/** the shown answer comes from Kundendaten (the step has none of its own) */
+export const ownershipFromKundendaten = (a: Pick<Answers, "ownership">, kd: Fields): boolean => !a.ownership && !!ownershipShown(a, kd);
+/** a tap stores the step's own answer; tapping the step's own answer again clears it (Kundendaten's counts again) */
+export const pickOwnership = (current: Ownership, value: Ownership): Ownership => (current === value ? "" : value);
+/** the landlord's consent as Kundendaten holds it — shown, never asked twice */
+export const landlordText = (kd: Fields): string => str(kd.vermieterGenehmigung).trim() || TEXT.landlordNone;
 /** Ja / Nein, tapped again → cleared */
 export const pickYesNo = (current: YesNo, value: YesNo): YesNo => (current === value ? "" : value);
 
@@ -191,19 +224,25 @@ export function entryAfterCm(duschwanne: unknown): number | null {
 export const cmText = (n: number): string => `${String(n).replace(".", ",")} cm`;
 
 // ---- status ----
-export const STATUS_PARTS = ["schwerfällt", "wer hilft", "vorhanden", "Einstieg heute", "Foto", "Versichertennummer", "Geburtsdatum"] as const;
+export const STATUS_PARTS = ["schwerfällt", "wer hilft", "vorhanden", "Einstieg heute", "Foto", "Versichertennummer", "Geburtsdatum", "Eigentum oder Miete"] as const;
 /** counted only while a shower is ticked as existing */
 export const STATUS_SHOWER_PART = "warum Dusche nicht reicht";
+/** counted only while someone helps */
+export const STATUS_FREQUENCY_PART = "wie oft geholfen wird";
 export interface Status { count: number; total: number; missing: string[] }
-/** the seven answers counted, plus the reason for the existing shower while one is ticked. Not
+/** the eight answers counted, plus the reason for the existing shower while one is ticked and how
+ *  often someone helps while someone does. Not
  *  counted: „belastend?“ and „Höherstufung?“ (extra facts; „Nein“ is as complete as „Ja“). No consent
  *  tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht; `consent` stays in the stored shape for older offers. */
 export function statusOf(a: Answers, kd: Fields): Status {
   const parts: [string, boolean][] = [
-    [STATUS_PARTS[0], a.hard.length > 0], [STATUS_PARTS[1], !!a.helper], [STATUS_PARTS[2], a.existing.length > 0],
+    [STATUS_PARTS[0], a.hard.length > 0], [STATUS_PARTS[1], !!a.helper],
+    ...(asksFrequency(a) ? [[STATUS_FREQUENCY_PART, !!a.helpFrequency] as [string, boolean]] : []),
+    [STATUS_PARTS[2], a.existing.length > 0],
     ...(showerExists(a) ? [[STATUS_SHOWER_PART, a.showerWhy.length > 0] as [string, boolean]] : []),
     [STATUS_PARTS[3], !!a.entryBeforeCm.trim()], [STATUS_PARTS[4], a.files.length > 0],
     [STATUS_PARTS[5], !!str(kd.kk_versichertennr).trim()], [STATUS_PARTS[6], !!str(kd.kk_geburtsdatum).trim()],
+    [STATUS_PARTS[7], !!ownershipShown(a, kd)],
   ];
   return { count: parts.filter(([, g]) => g).length, total: parts.length, missing: parts.filter(([, g]) => !g).map(([n]) => n) };
 }

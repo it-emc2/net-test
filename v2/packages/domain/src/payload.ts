@@ -107,6 +107,10 @@ export const WizardPayloadSchema = z.looseObject({
     carerStrained: z.string().optional(),
     /** „Wurde eine Höherstufung des Pflegegrads beantragt?“: "" | ja | nein */
     upgradePending: z.string().optional(),
+    /** „Wie oft wird geholfen?“: "" | taeglich | mehrmals-woche | gelegentlich (KASSENANTRAG_HELP_FREQUENCY; asked while helper is angehoerige / pflegedienst) */
+    helpFrequency: z.string().optional(),
+    /** „Eigentum oder Miete?“: "" | eigentum | miete (KASSENANTRAG_OWNERSHIP); "" → Kundendaten `wohnsituation` counts */
+    ownership: z.string().optional(),
   }).optional(),
 });
 export type KassenantragAnswers = NonNullable<WizardPayload["kassenantrag"]>;

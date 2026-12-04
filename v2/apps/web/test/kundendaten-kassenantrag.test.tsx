@@ -183,7 +183,7 @@ describe("Kassenantrag: the answers on the step", () => {
     await userEvent.click(within(hard).getByText("Toilette zu niedrig"));
     expect(ka()).toEqual({
       on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [],
-      showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "",
+      showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "", helpFrequency: "", ownership: "",
     });
   });
 
@@ -227,8 +227,18 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka().helper).toBe("angehoerige");
     await userEvent.click(within(helper).getByRole("button", { name: "Angehörige" }));
     expect(ka().helper).toBe("");
+    expect(screen.queryByTestId("ka-frequency")).toBeNull(); // nobody helps → „Wie oft?“ not asked
     await userEvent.click(within(helper).getByRole("button", { name: "Pflegedienst" }));
     expect(ka().helper).toBe("pflegedienst");
+    // owner 2026-12-04: how often (one of three, tapped again → cleared)
+    const often = screen.getByRole("group", { name: "Wie oft wird geholfen?" });
+    await userEvent.click(within(often).getByRole("button", { name: "Mehrmals pro Woche" }));
+    expect(ka().helpFrequency).toBe("mehrmals-woche");
+    await userEvent.click(within(often).getByRole("button", { name: "Täglich" }));
+    expect(ka().helpFrequency).toBe("taeglich");
+    await userEvent.click(within(often).getByRole("button", { name: "Täglich" }));
+    expect(ka().helpFrequency).toBe("");
+    await userEvent.click(within(often).getByRole("button", { name: "Täglich" }));
 
     const existing = screen.getByTestId("ka-existing");
     await userEvent.click(within(existing).getByText("Haltegriffe"));
@@ -248,6 +258,28 @@ describe("Kassenantrag: the answers on the step", () => {
     // no consent tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht
     expect(screen.queryByRole("checkbox", { name: /Ich bin einverstanden/ })).toBeNull();
     expect(ka().on).toBe(true);
+  });
+
+  it("„Eigentum oder Miete?“: Kundendaten's answer is the default; a tap stores the step's own; Miete shows Kundendaten's landlord answer, not a second question", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    useOfferStore.getState().patch("Kundendaten" as never, { wohnsituation: "Eigentum" } as never);
+    await toStep();
+    const own = screen.getByRole("group", { name: "Eigentum oder Miete?" });
+    expect(within(own).getByRole("button", { name: "Eigentum" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(own).getByText("Aus Kundendaten übernommen.")).toBeTruthy();
+    expect(ka()).toBeUndefined();
+    await userEvent.click(within(own).getByRole("button", { name: "Miete" }));
+    expect(ka().ownership).toBe("miete");
+    expect(offer().Kundendaten.wohnsituation).toBe("Eigentum"); // Kundendaten untouched
+    expect(within(own).queryByText("Aus Kundendaten übernommen.")).toBeNull();
+    expect(within(own).getByText("nicht angegeben – bitte in Kundendaten ergänzen")).toBeTruthy();
+    expect(within(own).queryAllByRole("button").map((b) => b.textContent)).toEqual(["Eigentum", "Miete"]); // no landlord question here
+    useOfferStore.getState().patch("Kundendaten" as never, { vermieterGenehmigung: "Ja" } as never);
+    await waitFor(() => expect(within(own).getByText("Ja")).toBeTruthy());
+    await userEvent.click(within(own).getByRole("button", { name: "Miete" })); // tapped again → the step's answer is cleared, Kundendaten's counts
+    expect(ka().ownership).toBe("");
+    expect(within(own).getByRole("button", { name: "Eigentum" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("an existing shower asks why it is not sufficient (chips, own point, cm with „Einstieg zu hoch“); nothing proposed to the shared list", async () => {
@@ -341,13 +373,13 @@ describe("Kassenantrag: the answers on the step", () => {
     await open("bu");
     await letEmc2Apply();
     await toStep();
-    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 0 von 7 Angaben");
+    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 0 von 8 Angaben");
     expect(screen.getByTestId("ka-status").textContent).not.toContain("Einverständnis");
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
-    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 1 von 7 Angaben");
+    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 1 von 8 Angaben");
     // an existing shower adds its reason as an answer of its own
     await userEvent.click(within(screen.getByTestId("ka-existing")).getByText("Ebenerdige Dusche"));
-    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 2 von 8 Angaben");
+    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 2 von 9 Angaben");
     expect(screen.getByTestId("ka-status").textContent).toContain("warum Dusche nicht reicht");
     setCustomerMode(true);
     await waitFor(() => expect(screen.queryByTestId("ka-status")).toBeNull());
