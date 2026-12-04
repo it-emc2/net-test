@@ -2,6 +2,7 @@
 // our server which holds the key). Same screen as today's „Heutige Termine Planung“ / „Wochenkalender
 // Vertrieb“, other data source. Pure functions — no React, no DOM.
 //  Today: plan.termine in the planner's order (`order`); status fixed = „Termin fixiert“, cancelled = shown, not openable.
+//  Slot: „Slot n“ = position among the day's appointments that take place (see slotNumbers).
 //  Search: lower case, no accents, ß = ss, over name, address, phone, e-mail and the date label.
 //  Departure row: plan.departure + the first drive (min/km) + startLocation; return row: plan.returnAt + the last
 //    appointment that takes place; travel rows from driveMinutesAfter/Km; pause card from plan.pause (+ charge).
@@ -67,6 +68,22 @@ export function todayModel(payload: TodayPayload | null | undefined) {
   const home = sl ? { name: sl.name || "Firma", address: [sl.street, [sl.zip, sl.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") } : null;
   return { plan, entries, dateLabel, home };
 }
+
+/**
+ * Slot numbers of the day („Slot 1“, „Slot 2“ …), keyed by entryId.
+ * The lean planning API has no slot field, so the number is the position in the planner's order.
+ * Cancelled appointments get no number: the slot belongs to an appointment that takes place.
+ * Pass the WHOLE day (not the search result), so a filtered list keeps the numbers.
+ */
+export function slotNumbers(day: readonly PlanningEntry[]): Map<string, number> {
+  const slots = new Map<string, number>();
+  for (const entry of day) {
+    if (cancelled(entry)) continue;
+    slots.set(entry.entryId, slots.size + 1);
+  }
+  return slots;
+}
+export const slotLabel = (slot: number) => `Slot ${slot}`;
 
 export const normalize = (v: unknown) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
 const blob = (e: PlanningEntry) => [e.name, e.address, e.phone, e.email, e.dateLabel].filter(Boolean).join(" ");

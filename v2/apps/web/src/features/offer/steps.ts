@@ -73,9 +73,6 @@ export const STEP_GROUPS: Partial<Record<NewOfferType, readonly StepGroup[]>> = 
     { title: "Material für Handläufe", num: "II", steps: ["hlk"] },
   ],
 };
-/** the group that starts with this step, if any */
-export const groupStartingAt = (type: NewOfferType, step: string): StepGroup | undefined =>
-  STEP_GROUPS[type]?.find((g) => g.steps[0] === step);
 
 /** What a step still needs before "Weiter" goes on. */
 export interface StepProblem {

@@ -2,9 +2,9 @@
 // only the active step is mounted). The address decides which offer is open.
 import { isDraftKey } from "@oc/api-contract";
 import { isNewOfferType, type NewOfferType } from "@oc/domain";
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
-import { ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck, Minus, TriangleAlert } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, type MouseEvent } from "react";
 import { usePrefs } from "../../shared/lib/prefs.js";
 import { Alert, Button, ButtonLink, Card, CardTitle, Page, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
@@ -14,11 +14,13 @@ import { flushDraft, legacyAddress, newTempKey, openInLegacy, useAutosave, useOp
 import { MONEY_IN_HEADER_HIDES, useNav, useWide } from "./model/nav.js";
 import { useOfferStore } from "./model/store.js";
 import { StepDrawer } from "./StepDrawer.js";
+import { StepList } from "./step-list/StepList.js";
+import { useStepListState } from "./step-list/useStepListState.js";
 import { TEXT as VARIANT, variantInSearch, variantSearch } from "./model/variants.js";
 import { usePrice } from "./model/usePrice.js";
 import { TEXT as SECOND } from "./model/second-offer.js";
 import { useFeatureFlags } from "../../shared/lib/feature-flags.js";
-import { OFFER_TITLES, askBeforeLeaving, checkStep, firstStep, groupStartingAt, isConditionalStep, isReferenzStep, isStepOf, stepLabel, stepStatuses, visibleSteps, type StepStatus } from "./steps.js";
+import { OFFER_TITLES, askBeforeLeaving, checkStep, firstStep, isConditionalStep, isReferenzStep, isStepOf, stepLabel, stepStatuses, visibleSteps, type StepStatus } from "./steps.js";
 
 /** status of every step, derived from the offer (memoized; follows typing with a delay, never blocks it) */
 function useStatuses(type: NewOfferType): Record<string, StepStatus> {
@@ -37,75 +39,6 @@ function useVisibleSteps(type: NewOfferType): { steps: readonly string[]; known:
   const joined = useOfferStore((s) => visibleSteps(type, { offer: s.offer, flag }).join("|"));
   return useMemo(() => ({ steps: joined.split("|"), known }), [joined, known]);
 }
-const countsIn = (st: Record<string, StepStatus>) => {
-  const k = Object.values(st).map((v) => v.kind).filter((v) => v !== "off" && v !== "none");
-  return { done: k.filter((v) => v === "done").length, total: k.length };
-};
-/** the missing items only: no "Bitte in „Schritt“ ausfüllen:" prefix, short forms of long field labels */
-const SHORT: [RegExp, string][] = [[/Genehmigung des Vermieters erforderlich\??/g, "Vermieter-Genehmigung"], [/\?/g, ""]];
-export const shortReason = (m: string): string => {
-  const t = SHORT.reduce((t, [re, to]) => t.replace(re, to), m.replace(/^Bitte (?:in „[^“]*“ ausfüllen|füllen Sie alle Pflichtfelder in „[^“"]*["“] aus):\s*/, "")).trim();
-  return /^Bitte prüfen Sie die rot markierten Pflichtfelder\.?$/.test(t) ? "Pflichtfelder rot markiert" : t; // never the generic "Weiter" sentence itself
-};
-const WORDS: Partial<Record<StepStatus["kind"], string>> = { done: "erledigt", open: "offen", off: "nicht gewählt" };
-function StatusIcon({ s }: { s: StepStatus }) {
-  const c = "size-5 shrink-0";
-  switch (s.kind) {
-    case "done": return <CircleCheck aria-hidden className={cn(c, "text-step-done")} />;
-    case "warn": return <TriangleAlert aria-hidden className={cn(c, "text-amber-500")} />;
-    case "check": return <CircleAlert aria-hidden className={cn(c, "text-destructive")} />;
-    case "off": return <Minus aria-hidden className={cn(c, "text-muted-foreground")} />;
-    case "open": return <Circle aria-hidden className={cn(c, "text-muted-foreground")} />;
-    default: return <span aria-hidden className="size-2 shrink-0 rounded-full bg-step-idle mx-1.5" />;
-  }
-}
-
-/** The step list with a status per step (done / warning / open / not chosen) and the progress on top. */
-function StepList({ type, steps, base, q, current, statuses, onLeave }: { type: NewOfferType; steps: readonly string[]; base: string; q: string; current: string; statuses: Record<string, StepStatus>; onLeave: (e: MouseEvent, to: string) => void }) {
-  const { done, total } = countsIn(statuses);
-  return (
-    <div className="grid gap-2">
-      {total ? (
-        <div>
-          <p className="m-0 text-[0.9rem] text-muted-foreground" data-testid="step-progress">{done} von {total} Schritten erledigt</p>
-          <div role="progressbar" aria-label="Fortschritt" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-step-done transition-[width]" style={{ width: `${(done / total) * 100}%` }} />
-          </div>
-        </div>
-      ) : null}
-      <ol className="m-0 grid list-none gap-1 p-0">
-        {steps.map((s) => {
-          const group = groupStartingAt(type, s);
-          const st = statuses[s] ?? { kind: "none" as const };
-          const active = s === current;
-          const right = st.kind === "check" ? `${st.open} offen` : "";
-          const said = st.kind === "warn" ? st.reason : st.kind === "check" ? `${st.open} offen` : WORDS[st.kind];
-          return (
-            <li key={s}>
-              {group ? <p className="mb-1 mt-3 text-[0.85rem] font-semibold uppercase tracking-wide text-muted-foreground">{group.num ? `${group.num} · ` : ""}{group.title}</p> : null}
-              <NavLink
-                to={`${base}/${s}${q}`} onClick={(e) => { if (s !== current) onLeave(e, `${base}/${s}${q}`); }} data-state={st.kind} aria-label={said ? `${stepLabel(s)} – ${said}` : stepLabel(s)} title={said ? `${stepLabel(s)} – ${said}` : undefined}
-                className={cn(
-                  "flex min-h-12 items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-foreground no-underline transition-colors hover:bg-accent-weak",
-                  active && "border-accent bg-accent-weak font-bold", st.kind === "off" && "text-muted-foreground",
-                )}
-              >
-                <StatusIcon s={st} />
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate">{stepLabel(s)}</span>
-                  {st.kind === "warn" ? <span className="line-clamp-2 text-[0.85rem] font-normal text-amber-700 dark:text-amber-400">{shortReason(st.reason)}</span> : null}
-                  {st.kind === "off" ? <span className="text-[0.85rem] font-normal">nicht gewählt</span> : null}
-                </span>
-                {right ? <span className={cn("ml-2 shrink-0 text-[0.85rem] font-normal", st.kind === "check" ? "text-destructive" : "text-muted-foreground")}>{right}</span> : null}
-              </NavLink>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
 /** A step that has no React screen yet: continue with the same offer and step in today's UI. */
 export function StepInLegacy() {
   const { dealId = "", step = "" } = useParams();
@@ -201,6 +134,7 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
   useEffect(() => { setOfferType(type); return () => setOfferType(null); }, [type, setOfferType]); // the offer's accent colour, as today
   useAutosave();
   const statuses = useStatuses(type);
+  const stepListUi = useStepListState(`${dealId}/${type}`); // the groups the user opened, shared by PC column and drawer
   useEffect(() => cancelFocus, []); // leaving the offer: nothing is focused afterwards
   // a failed save is also a toast — it must not be overlooked while typing further down
   const saving = useSaveStatus();
@@ -244,6 +178,8 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
     const home = () => { void flushDraft().then(() => navigate("/")); };
     if (askBeforeLeaving(step, home)) setDrawer(false); else home();
   };
+  // one list, shown in the drawer (narrow) or in the PC column
+  const stepList = <StepList type={type} steps={shown.steps} current={step} statuses={statuses} hrefOf={(s) => `${base}/${s}${q}`} onLeave={leaveTo} ui={stepListUi} />;
   const title = `${OFFER_TITLES[type]}${temp ? " · noch ohne Auftragsnummer" : ` · Auftrag ${dealId}`}`;
   return (
     // Wide screens (iPad landscape, desktop): the step list is a sidebar that stays in view (the
@@ -263,13 +199,13 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
         {/* on a PC with room the header shows the total instead (HeaderTotal) — never both */}
         <div data-testid="bar-money" className={cn("contents", MONEY_IN_HEADER_HIDES)}><BarMoney base={base} fallback={<Total />} className="max-[479px]:min-w-0 max-[479px]:shrink" /></div>
       </div> : null}
-      <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}><StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} /></StepDrawer>
+      <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}>{stepList}</StepDrawer>
       <nav aria-label="Schritte" className={cn("hidden content-start gap-4 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
         {/* first in the column, above Kundendaten (owner 2026-12-03): the way back is reachable without scrolling the step list.
             Save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
         <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>
         <p className="m-0 font-bold">{title}</p>
-        <StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} />
+        {stepList}
         {wide && sidebar ? <div data-testid="sidebar-money" className={cn("grid gap-4", MONEY_IN_HEADER_HIDES)}><Total /><SelfPayRows base={base} /></div> : null}
       </nav>
       <main className="grid content-start gap-4 pt-2 lg:pt-0">

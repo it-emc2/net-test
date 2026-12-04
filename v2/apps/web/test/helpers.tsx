@@ -39,6 +39,13 @@ export function renderApp(path: string) {
 }
 
 /** Versand (U-024): the Dokumentenstudio and "Angebot anpassen" sit in "Mehr Optionen", closed by default — open it */
+/** the compact step list hides closed groups and „nicht gewählt“ steps: this opens all of them in `nav` */
+export function showAllSteps(nav: HTMLElement) {
+  for (let closed = nav.querySelector<HTMLElement>('button[aria-expanded="false"]'); closed; closed = nav.querySelector<HTMLElement>('button[aria-expanded="false"]')) {
+    fireEvent.click(closed);
+  }
+}
+
 export function openMore() {
   const b = document.getElementById("zf-more-trigger");
   if (b && b.getAttribute("aria-expanded") !== "true") fireEvent.click(b);

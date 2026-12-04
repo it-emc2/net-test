@@ -1,13 +1,17 @@
 // Step status in the step list (U-011 D2): derived from the offer, shown in the sidebar.
+// The list is compact (owner 2026-12-04): closed groups and hidden „nicht gewählt“ steps, so the
+// status checks first open everything (showAll).
 import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { shortReason } from "../src/features/offer/OfferShell.js";
 import { useOfferStore } from "../src/features/offer/index.js";
-import { BASE, fakeServer, renderApp } from "./helpers.js";
+import { BASE, fakeServer, renderApp, showAllSteps } from "./helpers.js";
 
 const KEY = "t-0123456789abcdef01234567";
 const patch = (section: string, fields: Record<string, unknown>) => act(() => { (useOfferStore.getState().patch as any)(section, fields); });
-const link = (label: RegExp) => within(screen.getByRole("navigation", { name: "Schritte" })).getByRole("link", { name: label });
+const nav = () => screen.getByRole("navigation", { name: "Schritte" });
+const showAll = () => showAllSteps(nav());
+const link = (label: RegExp) => { showAll(); return within(nav()).getByRole("link", { name: label }); };
 const state = (label: RegExp) => link(label).getAttribute("data-state");
 async function open() {
   fakeServer({ ...BASE });
@@ -25,17 +29,48 @@ describe("step status", () => {
     expect(link(/^Duschwanne/)).toHaveAccessibleName("Duschwanne – erledigt");
     patch("duschwanne", { trayEnabled: false });
     await waitFor(() => expect(state(/^Duschwanne/)).toBe("off"));
-    expect(link(/^Duschwanne/)).toHaveTextContent("nicht gewählt");
+    expect(link(/^Duschwanne/)).toHaveTextContent(/^Duschwanne$/); // one line: the status is in the name only
     expect(link(/^Duschwanne/)).toHaveAccessibleName("Duschwanne – nicht gewählt");
   });
 
-  it("a step check that finds a problem → warning with its text under the step and in the name", async () => {
+  it("a step check that finds a problem → warning; its text in the name and the tooltip, not on the row", async () => {
     await open();
     patch("duschwanne", { addFlooring: true });
     await waitFor(() => expect(state(/^Fußboden/)).toBe("warn"));
-    const full = link(/^Fußboden/).getAttribute("aria-label")!.replace("Fußboden – ", "");
-    expect(full.length).toBeGreaterThan(3);
-    expect(link(/^Fußboden/)).toHaveTextContent(shortReason(full));
+    const name = link(/^Fußboden/).getAttribute("aria-label")!;
+    expect(name.replace("Fußboden – ", "").length).toBeGreaterThan(3);
+    expect(link(/^Fußboden/)).toHaveAttribute("title", name);
+    expect(link(/^Fußboden/)).toHaveTextContent(/^Fußboden$/);
+  });
+
+  it("compact list: groups closed except the current one; not chosen steps behind one row", async () => {
+    fakeServer({ ...BASE });
+    renderApp(`/deal/${KEY}/bu/Duschwanne`);
+    await screen.findByRole("navigation", { name: "Schritte" });
+    patch("duschwanne", { trayEnabled: false, addFlooring: false });
+    patch("wandverkleidung", { wvEnabled: false });
+    patch("duschabtrennung", { configEnabled: true, curtainEnabled: false });
+    const header = (name: RegExp) => within(nav()).getByRole("button", { name });
+    // the current step's group is open (and stays so), the others are closed
+    await waitFor(() => expect(within(nav()).queryByRole("link", { name: /^Fußboden/ })).toBeNull());
+    expect(header(/^II · Material für Badumbau/)).toHaveAttribute("aria-expanded", "true");
+    expect(header(/^I · Auszuführende Arbeiten/)).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav()).queryByRole("link", { name: /^Arbeiten/ })).toBeNull();
+    // the current step is shown although it is not chosen; the other three are behind the quiet row
+    expect(within(nav()).getByRole("link", { name: /^Duschwanne/ })).toHaveAttribute("data-state", "off");
+    expect(within(nav()).getByRole("link", { name: /^Duschabtrennung/ })).toBeTruthy();
+    const more = within(nav()).getByRole("button", { name: "3 nicht gewählt anzeigen" });
+    await userEvent.click(more);
+    expect(within(nav()).getByRole("link", { name: /^Fußboden/ })).toHaveAttribute("data-state", "off");
+    await userEvent.click(within(nav()).getByRole("button", { name: "3 nicht gewählt ausblenden" }));
+    expect(within(nav()).queryByRole("link", { name: /^Fußboden/ })).toBeNull();
+    // another group opens and closes with its header
+    await userEvent.click(header(/^I · Auszuführende Arbeiten/));
+    expect(within(nav()).getByRole("link", { name: /^Arbeiten/ })).toBeTruthy();
+    await userEvent.click(header(/^I · Auszuführende Arbeiten/));
+    expect(within(nav()).queryByRole("link", { name: /^Arbeiten/ })).toBeNull();
+    // the header counts done of the counted steps of its group (only the Duschabtrennung counts here)
+    expect(header(/^II · Material für Badumbau/)).toHaveTextContent(/0 von 1$/);
   });
 
   it("Optional: done with one pick; Wandverkleidung: off until switched on", async () => {
@@ -68,14 +103,14 @@ describe("step status", () => {
     await open();
     patch("duschwanne", { trayEnabled: false });
     patch("optional", { qty_ABC: "1" });
-    const nav = screen.getByRole("navigation", { name: "Schritte" });
     await waitFor(() => expect(state(/^Optionale Produkte/)).toBe("done"));
-    const kinds = Array.from(nav.querySelectorAll("a")).map((a) => a.getAttribute("data-state"));
-    const text = within(nav).getByTestId("step-progress").textContent!;
+    showAll();
+    const kinds = Array.from(nav().querySelectorAll("a")).map((a) => a.getAttribute("data-state"));
+    const text = within(nav()).getByTestId("step-progress").textContent!;
     const [, d, t] = /(\d+) von (\d+) Schritten erledigt/.exec(text)!;
     expect(Number(d)).toBe(kinds.filter((k) => k === "done").length);
     expect(Number(t)).toBe(kinds.filter((k) => !["off", "none"].includes(k!)).length);
-    expect(within(nav).getByRole("progressbar")).toHaveAttribute("aria-valuenow", d);
+    expect(within(nav()).getByRole("progressbar")).toHaveAttribute("aria-valuenow", d);
   });
 
   it("an old offer without switches: statuses come from what is stored", async () => {
@@ -85,10 +120,5 @@ describe("step status", () => {
     await waitFor(() => expect(state(/^Duschwanne/)).toBe("done"));
     expect(state(/^Duschabtrennung/)).toBe("done");
     expect(state(/^Duschvorhang/)).toBe("off");
-  });
-  it("reason line shows the missing items only, in short form", () => {
-    expect(shortReason("Bitte füllen Sie alle Pflichtfelder in „Fußboden\" aus: Fläche")).toBe("Fläche");
-    expect(shortReason("Bitte prüfen Sie die rot markierten Pflichtfelder.")).not.toMatch(/^Bitte/);
-    expect(shortReason("Bitte in „Kundendaten“ ausfüllen: Anrede, Genehmigung des Vermieters erforderlich?")).toBe("Anrede, Vermieter-Genehmigung");
   });
 });

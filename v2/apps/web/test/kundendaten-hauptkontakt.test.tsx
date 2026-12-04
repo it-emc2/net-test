@@ -51,7 +51,7 @@ describe("the question about the deal's main contact on leaving Kundendaten", ()
 
   it("also when the step is left through the step list", async () => {
     const { step } = await open();
-    await userEvent.click(screen.getAllByRole("link", { name: /^Arbeiten/ })[0]!);
+    await userEvent.click(screen.getAllByRole("link", { name: /^Arbeitszeit/ })[0]!); // a step outside the closed groups
     expect(await screen.findByTestId("kd-main-contact")).toBeInTheDocument();
     expect(step()).toBe("Kundendaten");
   });
