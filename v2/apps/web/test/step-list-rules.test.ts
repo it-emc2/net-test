@@ -64,8 +64,8 @@ describe("open / closed", () => {
     expect(groupOpen(steps, "Fussboden", false)).toBe(true);
     expect(groupOpen(steps, "Fussboden", undefined)).toBe(true);
   });
-  it("any other group is closed until the user opens it", () => {
-    expect(groupOpen(steps, "Kundendaten", undefined)).toBe(false);
+  it("any other group is open until the user closes it", () => {
+    expect(groupOpen(steps, "Kundendaten", undefined)).toBe(true);
     expect(groupOpen(steps, "Kundendaten", true)).toBe(true);
     expect(groupOpen(steps, "Kundendaten", false)).toBe(false);
   });
