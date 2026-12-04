@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkStep, useOfferStore } from "../src/features/offer/index.js";
 import { checkKundendaten } from "../src/features/steps/kundendaten/required.js";
 import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
-import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
+import { BASE, fakeServer, renderApp, showAllSteps, type Reply } from "./helpers.js";
 
 // jsdom draws no pictures: the reducer hands the chosen file on as it is
 vi.mock("../src/features/steps/kundendaten/photo-reduce.js", () => ({
@@ -46,7 +46,7 @@ async function letEmc2Apply() {
 }
 const nav = () => screen.getByRole("navigation", { name: "Schritte" });
 const stepLink = () => within(nav()).queryByRole("link", { name: /^Antrag Pflegekasse/ });
-const stepNames = () => within(nav()).getAllByRole("link").map((a) => (a.getAttribute("aria-label") ?? "").split(" – ")[0]);
+const stepNames = () => { showAllSteps(nav()); return within(nav()).getAllByRole("link").map((a) => (a.getAttribute("aria-label") ?? "").split(" – ")[0]); };
 const settle = () => new Promise((r) => setTimeout(r, 50));
 /** to the step through the step list; the questions are there at once */
 async function toStep() {
@@ -155,6 +155,7 @@ describe("Kassenantrag: Weiter / Zurück", () => {
     await kassenkunde();
     await settle();
     expect(screen.getByRole("link", { name: "Weiter zu Arbeiten" })).toBeTruthy();
+    await userEvent.click(within(nav()).getByRole("button", { name: /^I · Auszuführende Arbeiten/ })); // a closed group
     await userEvent.click(within(nav()).getByRole("link", { name: /^Arbeiten/ }));
     expect(await screen.findByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
   });

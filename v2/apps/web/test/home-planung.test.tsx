@@ -107,8 +107,12 @@ describe("panel", () => {
     expect(screen.getByTestId("planning-meta")).toHaveTextContent(/^4 Termin\(e\) für Dienstag, 17. November 2026 · aktualisiert \d\d:\d\d/);
     expect(within(card("a1")).getByRole("link", { name: /Kunde in Bitrix anrufen/ })).toHaveAttribute("href", "https://emczwei.bitrix24.de/crm/contact/details/5001/");
     expect(within(card("d4")).getByRole("button", { name: /Nicht verfügbar/ })).toBeDisabled();
+    // slots: position among the appointments that take place; the cancelled one has none
+    const slot = (id: string) => within(card(id)).queryByTestId("slot")?.textContent ?? null;
+    expect(["a1", "b2", "c3", "d4"].map(slot)).toEqual(["Slot 1", "Slot 2", "Slot 3", null]);
     await userEvent.type(screen.getByLabelText("Termine suchen"), "beispiel");
     expect(card("a1")).toBeNull();
+    expect(slot("b2")).toBe("Slot 2"); // the search does not renumber
     await userEvent.click(screen.getByRole("button", { name: "Suche löschen" }));
     expect(card("a1")).toBeTruthy();
   });
@@ -122,7 +126,7 @@ describe("panel", () => {
     expect(screen.getByTestId("charge")).toHaveTextContent("Laden: Ladesäule Test, 150 kW DC");
     expect(screen.getByTestId("return")).toHaveTextContent("Rückfahrt ab 15:45 · Ankunft ca. 15:45nach Firma (Test) · 50 Min · 40 km");
     const left = within(card("a1")).getByTestId("appt-left").textContent!;
-    expect(left).toMatch(/^09:00bis 10:30 · 90 MinBU#70001$/);
+    expect(left).toMatch(/^Slot 109:00bis 10:30 · 90 MinBU#70001$/);
     const notes = within(card("a1")).getByTestId("notes");
     expect(notes).toHaveTextContent("Hinterhaus, 2. Stock");
     expect(notes).toHaveTextContent("Hund im Haus");

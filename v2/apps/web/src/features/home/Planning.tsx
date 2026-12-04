@@ -10,7 +10,7 @@ import { toast } from "../../shared/ui/toaster.js";
 import type { DealDraftResponse, DealRelation, DealVariant, HomeSearchRow } from "@oc/api-contract";
 import { dealNumberTop, isNewOfferType, isSecondOfferType, type NewOfferType } from "@oc/domain";
 import { customerName, newTempKey, openSecondOffer, prefillNextOffer, relatedKey, relatedOfType, typeTitle, useOfferStore, variantsKey } from "../offer/index.js";
-import { cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
+import { cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
 import { CLASSIC_HOME } from "../../shared/lib/classic-ui.js";
 import { Modal } from "./Modal.js";
 import { DealStart } from "./HomeSearch.js";
@@ -236,6 +236,16 @@ export const Chip = ({ children, tone = "manual", className }: { children: React
 const Row = ({ children, className, ...p }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLDivElement>) => <div {...p} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-2.5", className)}>{children}</div>;
 const kmOf = (km?: number) => (km != null && km > 0 ? ` · ${Math.round(km)} km` : "");
 
+/** „Slot n“ of an appointment: large, bold, inverted — readable at arm's length in the car */
+function SlotBadge({ slot }: { slot: number | undefined }) {
+  if (slot === undefined) return null; // cancelled: no slot
+  return (
+    <span data-testid="slot" className="rounded-md bg-foreground px-2 py-0.5 text-lg font-bold leading-tight text-background">
+      {slotLabel(slot)}
+    </span>
+  );
+}
+
 /** address note + customer note: muted, two lines, the whole text on tap (and as tooltip) */
 function Notes({ e }: { e: PlanningEntry }) {
   const [open, setOpen] = useState(false);
@@ -257,6 +267,8 @@ export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }
   const [noShow, setNoShow] = useState<string | null>(null);
   const { plan, entries, dateLabel, home } = useMemo(() => todayModel(q.data), [q.data]);
   const shown = useMemo(() => searchEntries(entries, search), [entries, search]);
+  // numbered on the whole day, so the search never changes a slot
+  const slots = useMemo(() => slotNumbers(entries), [entries]);
   const mark = (id: string) => setDone((d) => new Set(d).add(id));
   // a saved draft or offer of the deal hides „Termin hat nicht statt gefunden.“ (own database, once per deal)
   const checked = useRef(new Set<string>());
@@ -331,6 +343,7 @@ export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }
               <div key={e.entryId} className="grid gap-2">
                 <article data-testid="appointment" data-id={e.entryId} className={cn("grid cursor-pointer grid-cols-[140px_1fr] gap-[14px] rounded-lg border-2 border-border p-4", active === e.entryId && "border-primary", off && "cursor-default opacity-70")} onClick={() => { if (!off) open(e); }}>
                   <div data-testid="appt-left" className="flex flex-col items-start gap-1.5 border-r border-border pr-3.5 text-[13px] text-muted-foreground">
+                    <SlotBadge slot={slots.get(e.entryId)} />
                     <span className="text-[1.4rem] font-medium tabular-nums leading-tight text-foreground">{hasStart ? clock(s) : "–"}</span>
                     <span className="whitespace-nowrap">{hasStart && hasDur ? `bis ${clock(s + d)} · ${d} Min` : hasDur ? `${d} Min` : "Dauer offen"}</span>
                     {e.taetigkeitenBadge ? <Chip tone={typeTone(e.taetigkeitenBadge)} className="self-start font-semibold">{String(e.taetigkeitenBadge).toUpperCase()}</Chip> : null}
