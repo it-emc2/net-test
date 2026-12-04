@@ -28,3 +28,9 @@ it("LastPass's icon holder costs no row gap in a field cell (2026-12-04)", () =>
   expect(css).toContain(".grid.gap-1\\.5:has(> [data-lastpass-icon-root]) { row-gap: 0 !important; }");
   expect(css).toContain("> * + *:not([data-lastpass-icon-root]) { margin-top: 0.375rem; }");
 });
+
+it("the LastPass icon is hidden everywhere except on the login page (2026-12-04)", () => {
+  expect(css).toContain("body:not(:has(#login-password)) [data-lastpass-icon-root] { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }");
+  // the id the rule relies on is the login form's password field
+  expect(readFileSync(resolve(import.meta.dirname, "../src/features/auth/LoginPage.tsx"), "utf8")).toContain('id="login-password"');
+});
