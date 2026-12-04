@@ -20,7 +20,7 @@ export class ApiFailure extends Error {
 // shared code knows no feature. The login itself (wrong password) and the session question
 // ("me": 401 = nobody logged in) answer 401 as part of their normal work and are not reported.
 const sessionLostListeners = new Set<() => void>();
-const ASKS_FOR_SESSION: ReadonlySet<string> = new Set<EndpointName>(["login", "me"]);
+const ASKS_FOR_SESSION: ReadonlySet<string> = new Set<EndpointName>(["login", "me", "confirmPassword"]); // their 401 means "wrong password" or "not logged in yet", never a session that ended
 /** Called for every 401 of a call made while signed in; returns the unregister function. */
 export function onSessionLost(listener: () => void): () => void {
   sessionLostListeners.add(listener);

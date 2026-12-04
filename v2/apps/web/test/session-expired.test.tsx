@@ -62,6 +62,7 @@ describe("session ended while editing", () => {
   it("only 401 of a call made while signed in ends the session — not the login or the session question", () => {
     expect(endsSession(401, "saveDealDraft")).toBe(true);
     expect(endsSession(401)).toBe(true); // a document route
+    expect(endsSession(401, "confirmPassword")).toBe(false); // a wrong password in the send release, not a lost session
     expect(endsSession(401, "login")).toBe(false);
     expect(endsSession(401, "me")).toBe(false);
     expect(endsSession(403, "saveDealDraft")).toBe(false);
