@@ -125,7 +125,22 @@ describe("Angebotscheck — „Antrag Pflegekasse“ (owner 2026-12-03, v2 only)
   it("an existing shower without a reason; with a reason, the rows are green", () => {
     expect(row({ kassenantrag: { existing: ["dusche"], helper: "niemand" } }, "kassenantrag-vorhanden")).toMatchObject({ status: "gelb", details: ["Eine Dusche ist schon vorhanden – bitte angeben, warum sie nicht ausreicht."] });
     expect(row({ kassenantrag: { existing: ["ebenerdige-dusche"], showerWhy: ["Einstieg zu hoch"], helper: "niemand" } }, "kassenantrag-vorhanden")!.status).toBe("gruen");
-    expect(row({ kassenantrag: { existing: ["nichts"], helper: "angehoerige" } }, "kassenantrag-pflegesituation")!.status).toBe("gruen");
+    expect(row({ kassenantrag: { existing: ["nichts"], helper: "angehoerige", helpFrequency: "taeglich" } }, "kassenantrag-pflegesituation")!.status).toBe("gruen");
+  });
+
+  it("two insured persons: person 2's care situation is checked too, marked", () => {
+    const kd = { ...KK, twoPersons: "8360", partnerPflegegrad: "2" };
+    expect(row({ Kundendaten: kd, kassenantrag: { existing: ["nichts"], helper: "niemand", p2: { helper: "angehoerige" } } }, "kassenantrag-pflegesituation"))
+      .toMatchObject({ status: "gelb", details: ["Person 2: Nicht beantwortet: Wie oft wird geholfen?"] });
+    expect(row({ Kundendaten: kd, kassenantrag: { existing: ["nichts"], helper: "niemand", p2: { helper: "niemand" } } }, "kassenantrag-pflegesituation")!.status).toBe("gruen");
+    // without a Pflegegrad of person 2 its answers are not checked
+    expect(row({ Kundendaten: { ...kd, partnerPflegegrad: "" }, kassenantrag: { existing: ["nichts"], helper: "niemand" } }, "kassenantrag-pflegesituation")!.status).toBe("gruen");
+  });
+
+  it("„Wie oft wird geholfen?“ unanswered while someone helps: a yellow hint (owner 2026-12-04, never blocking)", () => {
+    expect(row({ kassenantrag: { existing: ["nichts"], helper: "pflegedienst" } }, "kassenantrag-pflegesituation"))
+      .toMatchObject({ status: "gelb", details: ["Nicht beantwortet: Wie oft wird geholfen?"] });
+    expect(row({ kassenantrag: { existing: ["nichts"], helper: "niemand" } }, "kassenantrag-pflegesituation")!.status).toBe("gruen");
   });
 
   it("like-for-like: shower → shower and bathtub → bathtub warn; tub → shower never; a reason for the existing shower answers shower → shower", () => {

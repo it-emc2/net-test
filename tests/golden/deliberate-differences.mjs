@@ -116,7 +116,7 @@ export function expectedPricing(caseId, expected) {
   return out;
 }
 
-// Footer without bank details (management 2026-07-13, built 2026-12-04, ADR 041) — the offer
+// Footer without bank details (management 2026-07-13, built 2026-12-04, U-134) — the offer
 // templates no longer print „VR Bank … | IBAN … | BIC …“ in the page footer. Applies to EVERY
 // recorded offer whose footer has the line; nothing else in a footer changes.
 const BANK_LINE = /\bIBAN\b/;
