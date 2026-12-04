@@ -58,3 +58,43 @@ describe("the offer that was sent", () => {
     expect(identityDifferences(then, offerIdentity(offer()))).toEqual(CONTENT); // nothing to compare by: refused
   });
 });
+
+// Owner 2026-12-04: the answers of the step „Antrag Pflegekasse“ (`kassenantrag`) are read only by the
+// Antragsmappe — correcting them after the send or the signature is not a change of the offer.
+describe("the answers of „Antrag Pflegekasse“ after the send", () => {
+  const KA = { on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", files: [{ id: "a".repeat(24), name: "bad.jpg" }] };
+  const corrected = { ...KA, entryBeforeCm: "48", hard: [...KA.hard, "Toilette zu niedrig"], helper: "pflegedienst" };
+  /** the hash as it was made before "kassenantrag" joined the workflow sections */
+  const hashedBefore = (o: Record<string, any>) => {
+    const sorted = (v: any): any => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+    const { mail: _m, offerNumber: _n, activeOffer: _a, postal: _p, ...rest } = o, { ansprechpartner: _ap, ...kd } = rest.Kundendaten;
+    return createHash("sha256").update(JSON.stringify(sorted({ ...rest, Kundendaten: kd }))).digest("hex");
+  };
+
+  it("changing, adding or removing only the answers is the same offer", () => {
+    const sent = offerIdentity(offer({ kassenantrag: KA }));
+    expect(identityDifferences(sent, offerIdentity(offer({ kassenantrag: corrected })))).toEqual([]);
+    expect(identityDifferences(sent, offerIdentity(offer()))).toEqual([]);
+    expect(identityDifferences(offerIdentity(offer()), offerIdentity(offer({ kassenantrag: corrected })))).toEqual([]);
+  });
+
+  it("anything else changed with them is still a change (Kundendaten, positions)", () => {
+    const sent = offerIdentity(offer({ kassenantrag: KA }));
+    expect(identityDifferences(sent, offerIdentity(offer({ kassenantrag: corrected, Kundendaten: { ...offer().Kundendaten, kk_versichertennr: "B987654321" } })))).toEqual(CONTENT);
+    expect(identityDifferences(sent, offerIdentity(offer({ kassenantrag: corrected, duschwanne: { trayEnabled: true, addFlooring: true } })))).toEqual(CONTENT);
+  });
+
+  it("a send recorded before (hash with the answers) that kept its offer: compared by today's rules", () => {
+    const o = offer({ kassenantrag: KA });
+    expect(hashedBefore(o)).not.toBe(offerIdentity(o).contentHash); // else the test proves nothing
+    const then = { ...offerIdentity(o), contentHash: hashedBefore(o) };
+    expect(identityDifferences(then, offerIdentity(offer({ kassenantrag: corrected })), { sent: o, now: offer({ kassenantrag: corrected }) })).toEqual([]);
+  });
+
+  it("a letter recorded before (no offer kept): unchanged is fine; changed answers cannot be told apart and still count", () => {
+    const o = offer({ kassenantrag: KA });
+    const then = { ...offerIdentity(o), contentHash: hashedBefore(o) };
+    expect(identityDifferences(then, offerIdentity(o), { now: o })).toEqual([]);
+    expect(identityDifferences(then, offerIdentity(offer({ kassenantrag: corrected })), { now: offer({ kassenantrag: corrected }) })).toEqual(CONTENT);
+  });
+});

@@ -522,3 +522,106 @@ describe("Kassenantrag admin: the chip list", () => {
     expect(screen.queryByRole("link", { name: "Kassenantrag-Auswahl" })).toBeNull();
   });
 });
+
+// „Antrag neu erstellen“ (owner 2026-12-04): only when the deal has a Mappe; saves first; one run at a time
+describe("Kassenantrag: „Antrag neu erstellen“", () => {
+  const DEAL = "4711";
+  const FILED = { filed: true, status: "filed", createdAt: "2026-12-01T09:00:00.000Z", version: 1, rebuiltAt: null, busy: false };
+  const DONE = { ok: true, version: 2, previousAt: "2026-12-01T09:00:00.000Z", commentId: "777", gaps: [], taskComment: "added", photosMissing: 0, photosIn: null };
+  const SAVED: Reply = { body: { dealId: DEAL, revision: 2, changed: true } };
+  async function openDeal(handlers: Record<string, Reply | ((b: unknown) => Reply)>) {
+    const server = serverFor({ [`PUT /api/deals/${DEAL}/draft`]: SAVED, ...handlers });
+    renderApp(`/deal/${DEAL}/bu/Kundendaten`);
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    await letEmc2Apply();
+    await toStep();
+    return server;
+  }
+  const button = () => within(screen.getByTestId("ka-rebuild")).getByRole("button", { name: /Antrag neu erstellen|Wird neu erstellt/ });
+
+  it("no Mappe yet: no button (the status is asked, nothing else)", async () => {
+    const server = await openDeal({ [`GET /api/kassenantrag/deal/${DEAL}`]: { body: { filed: false } } });
+    await waitFor(() => expect(server.count(`GET /api/kassenantrag/deal/${DEAL}`)).toBe(1));
+    await settle();
+    expect(screen.queryByTestId("ka-rebuild")).toBeNull();
+    expect(server.count(`POST /api/kassenantrag/deal/${DEAL}/rebuild`)).toBe(0);
+  });
+
+  it("a draft without a deal number („t-…“): no status asked, no button", async () => {
+    const server = await open("bu", { "GET /api/kassenantrag/deal/*": { body: FILED } });
+    await letEmc2Apply();
+    await toStep();
+    await settle();
+    expect(server.calls.some((c) => c.key.startsWith("GET /api/kassenantrag/deal/"))).toBe(false);
+    expect(screen.queryByTestId("ka-rebuild")).toBeNull();
+  });
+
+  it("with a Mappe: the date and the explanation; tap → saved first, then rebuilt with the offer number; disabled while running; success said", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const order: string[] = [];
+    const server = await openDeal({
+      [`GET /api/kassenantrag/deal/${DEAL}`]: { body: FILED },
+      [`PUT /api/deals/${DEAL}/draft`]: () => { order.push("save"); return SAVED; },
+      [`POST /api/kassenantrag/deal/${DEAL}/rebuild`]: () => { order.push("rebuild"); return { body: DONE }; },
+    });
+    expect((await screen.findByTestId("ka-rebuild")).querySelector("[data-part=explain]")!.textContent).toBe(
+      "Die Antragsmappe wurde am 01.12.2026 erstellt. Nach einer Korrektur können Sie sie hier neu erstellen; das Büro erhält die neue Fassung in der Aufgabe.");
+    useOfferStore.getState().setTop({ offerNumber: "ANG2026-1201-090000" } as never);
+    await userEvent.click(within(screen.getByTestId("ka-entry")).getByRole("button", { name: "50 cm" })); // a correction, not saved yet
+    // the rebuild waits until the test lets it answer: the button is disabled meanwhile
+    const fetchNow = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => { if (String(url).endsWith("/rebuild")) await gate; return fetchNow(url, init); });
+    await userEvent.click(button());
+    await waitFor(() => expect(button().textContent).toContain("Wird neu erstellt"));
+    expect((button() as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await waitFor(() => expect(screen.getByTestId("ka-rebuild").querySelector("[data-part=result]")?.getAttribute("data-kind")).toBe("success"));
+    expect(screen.getByTestId("ka-rebuild").querySelector("[data-part=result]")!.textContent).toBe(
+      "Die Antragsmappe wurde neu erstellt (Version 2) und liegt im Auftrag. Das Büro findet den Hinweis in der Aufgabe.");
+    expect(order).toEqual(["save", "rebuild"]);
+    expect(server.calls.find((c) => c.key === `POST /api/kassenantrag/deal/${DEAL}/rebuild`)!.body).toEqual({ offerNumber: "ANG2026-1201-090000" });
+    expect(server.calls.find((c) => c.key === `PUT /api/deals/${DEAL}/draft`)!.body).toMatchObject({ payload: { kassenantrag: { entryBeforeCm: "50" } } });
+    expect((button() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("no task on the record, photos in the first Mappe: a warning that says so", async () => {
+    await openDeal({
+      [`GET /api/kassenantrag/deal/${DEAL}`]: { body: { ...FILED, version: 2, rebuiltAt: "2026-12-03T10:00:00.000Z" } },
+      [`POST /api/kassenantrag/deal/${DEAL}/rebuild`]: { body: { ...DONE, version: 3, taskComment: "no-task", photosMissing: 2, photosIn: { version: 1, at: "2026-12-01T09:00:00.000Z" } } },
+    });
+    expect((await screen.findByTestId("ka-rebuild")).textContent).toContain("Zuletzt neu erstellt am 03.12.2026 (Version 2).");
+    await userEvent.click(button());
+    await waitFor(() => expect(screen.getByTestId("ka-rebuild").querySelector("[data-part=result]")?.getAttribute("data-kind")).toBe("warning"));
+    expect(screen.getByTestId("ka-rebuild").querySelector("[data-part=result]")!.textContent).toBe(
+      "Die Antragsmappe wurde neu erstellt (Version 3) und liegt im Auftrag. Zu dieser Mappe gibt es keine Aufgabe – bitte geben Sie dem Büro Bescheid. Die Fotos vom Bad sind nicht enthalten; sie liegen der Mappe vom 01.12.2026 bei.");
+  });
+
+  it("the save fails: nothing is rebuilt, the error is said; a refused rebuild shows the server's text", async () => {
+    const server = await openDeal({
+      [`GET /api/kassenantrag/deal/${DEAL}`]: { body: FILED },
+      [`PUT /api/deals/${DEAL}/draft`]: { status: 500, body: { error: { code: "X", message: "kaputt", requestId: "t" } } },
+      [`POST /api/kassenantrag/deal/${DEAL}/rebuild`]: { status: 502, body: { error: { code: "KASSENANTRAG_PDF_FAILED", message: "Die Antragsmappe konnte nicht erstellt werden. Es hat sich nichts geändert – bitte versuchen Sie es später erneut.", requestId: "t" } } },
+    });
+    await screen.findByTestId("ka-rebuild");
+    await userEvent.click(within(screen.getByTestId("ka-entry")).getByRole("button", { name: "50 cm" }));
+    await userEvent.click(button());
+    const result = () => screen.getByTestId("ka-rebuild").querySelector("[data-part=result]");
+    await waitFor(() => expect(result()?.textContent).toContain("Das Angebot konnte nicht gespeichert werden – die Antragsmappe wurde nicht neu erstellt."));
+    expect(result()!.getAttribute("data-kind")).toBe("error");
+    expect(server.count(`POST /api/kassenantrag/deal/${DEAL}/rebuild`)).toBe(0);
+    // saved now (nothing left to save): the server refuses → its message
+    useOfferStore.getState().saved(useOfferStore.getState().version, 3);
+    await userEvent.click(button());
+    await waitFor(() => expect(result()?.textContent).toContain("Die Antragsmappe konnte nicht erstellt werden. Es hat sich nichts geändert"));
+  });
+
+  it("busy on the server: the button is disabled with a note; hidden in the Kundenmodus", async () => {
+    await openDeal({ [`GET /api/kassenantrag/deal/${DEAL}`]: { body: { ...FILED, busy: true } } });
+    await screen.findByTestId("ka-rebuild");
+    expect((button() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("ka-rebuild").querySelector("[data-part=running]")!.textContent).toBe("Die Antragsmappe wird gerade erstellt. Bitte versuchen Sie es in einer Minute erneut.");
+    setCustomerMode(true);
+    await waitFor(() => expect(screen.queryByTestId("ka-rebuild")).toBeNull());
+  });
+});

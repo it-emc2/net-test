@@ -436,6 +436,13 @@ export function dealWrites(bx: BitrixClient, opts: { offerLinkBase: string }) {
 
   /** a Bitrix task (main PR #321: "Neuen Link anfordern" on an expired signing link) */
   const addTask = (fields: Record<string, unknown>) => bx.post("tasks.task.add", { fields });
-  return { updateDealStage, updateDealAfterSigning, addTimelineComment, getDealContactId, ensurePartnerContact, changeMainContact, setDealOfferLink, addTask, createDeal, findDealByOrigin, addTimelineComments };
+  /** a comment on an existing Bitrix task (Kassenantrag: „Antrag neu erstellen“ points the office task to the new Mappe) */
+  const addTaskComment = (taskId: unknown, message: string) => {
+    const id = Number(taskId);
+    if (!Number.isFinite(id) || id <= 0) throw new Error("taskId must be a positive number");
+    if (!String(message ?? "").trim()) throw new Error("message is required");
+    return bx.post("task.commentitem.add", { TASKID: id, FIELDS: { POST_MESSAGE: String(message).trim() } });
+  };
+  return { updateDealStage, updateDealAfterSigning, addTimelineComment, getDealContactId, ensurePartnerContact, changeMainContact, setDealOfferLink, addTask, addTaskComment, createDeal, findDealByOrigin, addTimelineComments };
 }
 export type DealWrites = ReturnType<typeof dealWrites>;

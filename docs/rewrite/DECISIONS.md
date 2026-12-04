@@ -673,3 +673,17 @@ Tests: `packages/domain/test/einbauskizze.test.ts`, `apps/server/test/einbauskiz
 **Not verified at build time:** real Bitrix; whether `TRAGD9060` exists in the production product list; a fresh capture of the versand fixtures (edited by hand, capture scripts adjusted). **Open:** the old production server gets (1) and (3) only when `main` is updated; a second variant signed after the first also gets its cart.
 
 Tests: `tests/unit/duschwanne-accessories.test.js`, `tests/unit/email-bitrix-cart-names.test.js`, `packages/pricing/test/drain-successor.test.ts`, `apps/server/test/signing-hassmann-cart.test.ts`, the versand web tests.
+
+## ADR 039 — Kassenantrag: answers are a workflow key; the Mappe can be rebuilt (owner, 2026-12-04)
+
+**Context.** A sent offer is locked by a hash over its payload. The Antrag answers were part of it, so a correction forced „Neue Version“, and the Mappe was built once per deal.
+
+**Decision.**
+1. `kassenantrag` is in `WORKFLOW_KEYS` (`modules/sends/identity.ts`); `WORKFLOW_KEYS_V2` keeps the previous set for sends recorded with the older hash. The answers are read by neither pricing nor the offer documents nor the signing templates.
+2. The Mappe takes `kassenantrag` (this key only) from the newest draft of the deal with the same offer number; all else comes from the stored offer. This holds for the first Mappe too, so a correction between send and signing is not lost.
+3. Rebuild: `GET /api/kassenantrag/deal/:dealId` (status) and `POST …/rebuild`, registered only with `KASSENANTRAG=on`. Allowed only when a Mappe exists; atomic lock `rebuildingSince` (10 minutes); version counter and `rebuilds[]` on the record; new timeline comment, comment in the existing task (`task.commentitem.add`), never a second task. A failed PDF or timeline comment leaves the record unchanged.
+4. Photo retention is unchanged (deleted after the comment succeeds). From version 2 on the Mappe has no original photos; the comments point to the first Mappe.
+
+**Not verified at build time:** `task.commentitem.add` against real Bitrix (shape and webhook scope); a browser run. **Open:** a first Mappe stuck in `running` blocks the rebuild for good; sends recorded before this change without a stored offer still count an answer change as a change; `computeFingerprint` in `@oc/pricing` still includes the answers (kept identical to the legacy copy); keeping photos until the deal leaves the Kasse stages.
+
+Tests: `apps/server/test/offer-identity.test.ts`, `send-guard-audit.test.ts`, `kassenantrag-server.test.ts`, `apps/web/test/kundendaten-kassenantrag.test.tsx`.

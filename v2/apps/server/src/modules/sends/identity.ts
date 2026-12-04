@@ -11,15 +11,22 @@ import { createHash } from "node:crypto";
 // "postal" (the Post tab: address check, own PDFs for the letter) joined this list on 2026-11-17:
 // it was meant from the start ("post" never existed as a section) — a PDF added for the letter
 // after the offer was mailed made the offer count as changed, and signing or posting was refused.
+// "kassenantrag" (the answers of the step „Antrag Pflegekasse“) joined on 2026-12-04 (owner): they
+// are read only by the Antragsmappe and the office task (modules/kassenantrag) — not by the price,
+// the offer document or the signed documents — and must be correctable after the offer was sent or
+// signed, without a new version. Everything else of the offer stays as strict as before.
 const WORKFLOW_KEYS = new Set([
   "mail", "post", "postal", "zusammenfassung", "docSelection", "pricing", "forceRecompute",
   "bitrixDealId", "bitrixContactId", "dealId", "contactId", "auftragId", "offerNumber", "activeOffer", "offerType",
+  "kassenantrag",
 ]);
 /** compared on their own, so the message can name them */
 const AP_KEYS = new Set(["ansprechpartner", "emc2_contact"]);
 
+/** the list from 2026-11-17 until "kassenantrag" joined it — sends recorded then carry a hash made with it */
+const WORKFLOW_KEYS_V2 = new Set([...WORKFLOW_KEYS].filter((k) => k !== "kassenantrag"));
 /** the list as it was before "postal" joined it — sends recorded then carry a hash made with it */
-const WORKFLOW_KEYS_V1 = new Set([...WORKFLOW_KEYS].filter((k) => k !== "postal"));
+const WORKFLOW_KEYS_V1 = new Set([...WORKFLOW_KEYS_V2].filter((k) => k !== "postal"));
 
 function clean(v: unknown, top: boolean, inKundendaten = false, skip: ReadonlySet<string> = WORKFLOW_KEYS): unknown {
   if (v === null || v === undefined || v === "" || v === false) return undefined;
@@ -60,11 +67,13 @@ export function offerIdentity(payload: any, offerNumber = ""): OfferIdentity {
  *  compared by today's rules instead of by the hash it stored. */
 export interface Offers { sent?: unknown; now?: unknown }
 /** same content? The stored hash, else the sent offer hashed again by today's rules, else — a send
- *  that kept no offer (a letter) — the open offer hashed by the rules of that time. */
+ *  that kept no offer (a letter) — the open offer hashed by the rules of that time (both earlier
+ *  lists: which one the send was recorded under is not stored). Such a letter recorded before
+ *  2026-12-04 still counts changed Antrag answers as a change: what was sent is not known. */
 function sameContent(sent: OfferIdentity, now: OfferIdentity, offers: Offers): boolean {
   if (sent.contentHash === now.contentHash) return true;
   if (offers.sent && typeof offers.sent === "object") return hashOf(offers.sent, WORKFLOW_KEYS) === now.contentHash;
-  return offers.now !== undefined && hashOf(offers.now, WORKFLOW_KEYS_V1) === sent.contentHash;
+  return offers.now !== undefined && [WORKFLOW_KEYS_V2, WORKFLOW_KEYS_V1].some((keys) => hashOf(offers.now, keys) === sent.contentHash);
 }
 
 /**

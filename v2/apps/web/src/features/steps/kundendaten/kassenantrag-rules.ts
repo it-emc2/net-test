@@ -31,6 +31,12 @@
 //    as existing (then „warum Dusche nicht reicht“ is one of them)
 //  - the Kasse: suggestions from the Pflegekassen list while typing (stays free text); a picked one
 //    fills „Adresse der Krankenkasse“ only when that is empty and the list address is a full one
+//  - „Antrag neu erstellen“ (owner 2026-12-04): the answers stay changeable after the offer was sent
+//    or signed (the server does not count them as a change of the offer). When the deal (a Bitrix
+//    deal number, not a „t-…“ draft) has an Antragsmappe already, the step shows when it was made and
+//    the button; it saves the offer first, then asks the server for a new version of the Mappe
+//    (timeline comment + a comment on the office task). Disabled while saving or running. Internal:
+//    hidden in the Kundenmodus. The first Mappe is never made here (signing / deal stage do that)
 import {
   DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_FILES_PER_KEY, KASSENANTRAG_HELPERS,
   hasExistingShower, kasseAddressPrefill, normalizeKasse, type KassenantragYesNo, type Pflegekasse,
@@ -227,4 +233,44 @@ export function photoKey(offer: Fields | null | undefined, openedUnder: string |
   const deal = dealNumber(offer, openedUnder);
   if (isDraftKey(deal)) return deal;
   return isDraftKey(openedUnder) ? openedUnder : "";
+}
+
+// ---------------- „Antrag neu erstellen“ ----------------
+export const REBUILD = {
+  title: "Antragsmappe",
+  action: "Antrag neu erstellen",
+  busy: "Wird neu erstellt …",
+  running: "Die Antragsmappe wird gerade erstellt. Bitte versuchen Sie es in einer Minute erneut.",
+  saveFailed: "Das Angebot konnte nicht gespeichert werden – die Antragsmappe wurde nicht neu erstellt. Bitte prüfen Sie die Verbindung und versuchen Sie es erneut.",
+  saveConflict: "Dieses Angebot wurde inzwischen an anderer Stelle geändert – die Antragsmappe wurde nicht neu erstellt. Bitte laden Sie zuerst den neueren Stand.",
+  failed: "Die Antragsmappe konnte nicht neu erstellt werden.",
+} as const;
+
+/** TT.MM.JJJJ (Berlin) of a date the server sent; "" when there is none */
+export const dayOf = (v: unknown): string => {
+  const d = v instanceof Date ? v : typeof v === "string" && v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(d) : "";
+};
+/** the deal the Mappe belongs to: only a Bitrix deal number (a „t-…“ draft has no Mappe) */
+export const rebuildDeal = (dealId: string | null | undefined): string | null => (dealId && /^\d{1,12}$/.test(dealId) ? dealId : null);
+
+/** the line above the button */
+export function rebuildExplain(s: { createdAt: unknown; version: number; rebuiltAt: unknown }): string {
+  const first = `Die Antragsmappe wurde am ${dayOf(s.createdAt)} erstellt.`;
+  const newest = s.version > 1 && dayOf(s.rebuiltAt) ? ` Zuletzt neu erstellt am ${dayOf(s.rebuiltAt)} (Version ${s.version}).` : "";
+  return `${first}${newest} Nach einer Korrektur können Sie sie hier neu erstellen; das Büro erhält die neue Fassung in der Aufgabe.`;
+}
+
+export interface RebuildOutcome { version: number; taskComment: "added" | "failed" | "no-task"; photosMissing: number; photosIn: { version: number; at: unknown } | null }
+/** what the user reads after a rebuild: `kind` success / warning (the office task was not reached) */
+export function rebuildDone(r: RebuildOutcome): { kind: "success" | "warning"; text: string } {
+  const parts = [`Die Antragsmappe wurde neu erstellt (Version ${r.version}) und liegt im Auftrag.`];
+  if (r.taskComment === "added") parts.push("Das Büro findet den Hinweis in der Aufgabe.");
+  else if (r.taskComment === "no-task") parts.push("Zu dieser Mappe gibt es keine Aufgabe – bitte geben Sie dem Büro Bescheid.");
+  else parts.push("Der Hinweis in der Aufgabe konnte nicht geschrieben werden – bitte geben Sie dem Büro Bescheid.");
+  if (r.photosMissing > 0) {
+    const at = r.photosIn ? dayOf(r.photosIn.at) : "";
+    parts.push(r.photosIn && at ? `Die Fotos vom Bad sind nicht enthalten; sie liegen der Mappe vom ${at} bei.` : "Die Fotos vom Bad sind nicht enthalten.");
+  }
+  return { kind: r.taskComment === "added" ? "success" : "warning", text: parts.join(" ") };
 }
