@@ -111,6 +111,15 @@ export const WizardPayloadSchema = z.looseObject({
     helpFrequency: z.string().optional(),
     /** „Eigentum oder Miete?“: "" | eigentum | miete (KASSENANTRAG_OWNERSHIP); "" → Kundendaten `wohnsituation` counts */
     ownership: z.string().optional(),
+    /** person 2's care answers (two insured persons, owner 2026-12-04): the same keys as person 1's
+     *  care answers above (KASSENANTRAG_CARE_KEYS); person 1's stay the flat keys */
+    p2: z.looseObject({
+      hard: z.array(z.string()).optional(),
+      helper: z.string().optional(),
+      helpFrequency: z.string().optional(),
+      carerStrained: z.string().optional(),
+      upgradePending: z.string().optional(),
+    }).optional(),
   }).optional(),
 });
 export type KassenantragAnswers = NonNullable<WizardPayload["kassenantrag"]>;

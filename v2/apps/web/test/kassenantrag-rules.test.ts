@@ -7,6 +7,7 @@ import {
   addOwnPoint, answersOf, asksStrain, chipsOf, entryAfterCm, kasseSuggestions, likeForLike, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
   pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
   asksFrequency, landlordText, ownershipFromKundendaten, ownershipShown, pickFrequency, pickOwnership,
+  INSURED_FIELDS, asksSecondPerson, personLabel, withAnswers,
 } from "../src/features/steps/kundendaten/kassenantrag-rules.js";
 import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
 import { flagOn } from "../src/shared/lib/feature-flags.js";
@@ -234,5 +235,35 @@ describe("Kassenantrag admin: the chip lists", () => {
     expect(addChip(l, "neu")).toEqual({ confirmed: ["A", "B", "neu"], proposed: ["Alt"] });
     expect(addChip(l, "b")).toBeNull();
     expect(addChip(l, " ")).toBeNull();
+  });
+});
+
+describe("Kassenantrag: two insured persons (owner 2026-12-04)", () => {
+  const KD2 = { twoPersons: "8360", firstName: "Erika", lastName: "Muster", partnerFirstName: "Max", partnerLastName: "Muster", partnerPflegegrad: "2" };
+  it("the switch is shown with „2 Personen“ and a Pflegegrad of the second person; labels carry the names", () => {
+    expect(asksSecondPerson(KD2)).toBe(true);
+    expect(asksSecondPerson({ ...KD2, partnerPflegegrad: "" })).toBe(false);
+    expect(asksSecondPerson({ ...KD2, twoPersons: "" })).toBe(false);
+    expect(personLabel(KD2, 1)).toBe("Person 1 (Erika Muster)");
+    expect(personLabel({}, 2)).toBe("Person 2");
+  });
+  it("answers: person 1's care answers flat, person 2's in `p2`; the bathroom shared; other keys kept", () => {
+    const stored = { on: true, hard: ["A"], helper: "niemand", existing: ["nichts"], extra: 1 };
+    const after = withAnswers(stored, { hard: ["B"], helper: "pflegedienst", existing: ["haltegriffe"] }, 2);
+    expect(after).toEqual({ on: true, hard: ["A"], helper: "niemand", existing: ["haltegriffe"], extra: 1, p2: { hard: ["B"], helper: "pflegedienst" } });
+    expect(withAnswers(after, { helpFrequency: "taeglich" }, 2).p2).toEqual({ hard: ["B"], helper: "pflegedienst", helpFrequency: "taeglich" });
+    expect(withAnswers(after, { hard: ["C"] }, 1)).toMatchObject({ hard: ["C"], p2: { hard: ["B"] } });
+    expect(answersOf(after, 2)).toMatchObject({ hard: ["B"], helper: "pflegedienst", existing: ["haltegriffe"] });
+    expect(answersOf(after, 1)).toMatchObject({ hard: ["A"], helper: "niemand", existing: ["haltegriffe"] });
+    // an old offer (flat answers only): person 1; person 2 empty
+    expect(answersOf(stored, 2)).toMatchObject({ hard: [], helper: "", existing: ["nichts"] });
+  });
+  it("the status counts person 2's care answers and fields, marked", () => {
+    const kd = { ...KD2, kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02", wohnsituation: "Eigentum" };
+    const one = answersOf({ hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "50", files: [{ id: "f1" }], p2: { helper: "angehoerige" } });
+    const s = statusOf(one, kd, answersOf({ p2: { helper: "angehoerige" } }, 2));
+    expect(statusLine(s)).toBe("Antrag: 9 von 13 Angaben");
+    expect(s.missing).toEqual(["schwerfällt (Person 2)", "wie oft geholfen wird (Person 2)", "Versichertennummer (Person 2)", "Geburtsdatum (Person 2)"]);
+    expect(INSURED_FIELDS[2]).toEqual({ kvnr: "partnerKvnr", birth: "partnerGeburtsdatum" });
   });
 });

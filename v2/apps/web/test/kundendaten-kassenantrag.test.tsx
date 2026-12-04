@@ -282,6 +282,38 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(within(own).getByRole("button", { name: "Eigentum" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("two insured persons: a switch „Person 1 / Person 2“ for the care questions and the person's fields; the bathroom questions once", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    useOfferStore.getState().patch("Kundendaten" as never, { firstName: "Erika", lastName: "Muster", twoPersons: "8360", partnerFirstName: "Max", partnerLastName: "Muster", partnerPflegegrad: "2" } as never);
+    await toStep();
+    const sw = screen.getByRole("group", { name: "Fragen zur Pflege für" });
+    expect(within(sw).getAllByRole("button").map((b) => b.textContent)).toEqual(["Person 1 (Erika Muster)", "Person 2 (Max Muster)"]);
+    await userEvent.click(within(screen.getByTestId("ka-helper")).getByRole("button", { name: "Angehörige" }));
+    await userEvent.click(within(sw).getByRole("button", { name: "Person 2 (Max Muster)" }));
+    expect(within(screen.getByTestId("ka-helper")).getByRole("button", { name: "Angehörige" }).getAttribute("aria-pressed")).toBe("false");
+    await userEvent.click(within(screen.getByTestId("ka-helper")).getByRole("button", { name: "Pflegedienst" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).getByText("Toilette zu niedrig"));
+    await userEvent.click(within(screen.getByTestId("ka-existing")).getByText("Haltegriffe")); // a bathroom answer: shared
+    expect(ka()).toMatchObject({ helper: "angehoerige", hard: [], existing: ["haltegriffe"], p2: { helper: "pflegedienst", hard: ["Toilette zu niedrig"] } });
+    // person 2's own fields
+    await userEvent.type(screen.getByLabelText("Versichertennummer (falls zur Hand)"), "B987654321");
+    expect(offer().Kundendaten.partnerKvnr).toBe("B987654321");
+    expect(offer().Kundendaten.kk_versichertennr ?? "").toBe("");
+    expect(screen.getAllByTestId("ka-existing")).toHaveLength(1);
+    expect(screen.getByTestId("ka-status").textContent).toContain("(Person 2)");
+    await userEvent.click(within(sw).getByRole("button", { name: "Person 1 (Erika Muster)" }));
+    expect(within(screen.getByTestId("ka-helper")).getByRole("button", { name: "Angehörige" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("one person (or the second without a Pflegegrad): no switch", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    useOfferStore.getState().patch("Kundendaten" as never, { twoPersons: "8360", partnerFirstName: "Max", partnerPflegegrad: "" } as never);
+    await toStep();
+    expect(screen.queryByRole("group", { name: "Fragen zur Pflege für" })).toBeNull();
+  });
+
   it("an existing shower asks why it is not sufficient (chips, own point, cm with „Einstieg zu hoch“); nothing proposed to the shared list", async () => {
     const server = await open("bu");
     await letEmc2Apply();

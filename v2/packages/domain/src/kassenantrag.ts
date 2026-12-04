@@ -130,6 +130,57 @@ export const KASSENANTRAG_YES_NO = [
 ] as const;
 export type KassenantragYesNo = "" | (typeof KASSENANTRAG_YES_NO)[number]["value"];
 
+// ---------------- two insured persons (owner 2026-12-04) ----------------
+// One Antrag per insured person: the care questions are asked per person, the bathroom questions
+// once. Stored shape (no migration): person 1's care answers stay the flat keys they always were;
+// person 2's care answers live in `kassenantrag.p2`. Everything else is shared (the bathroom: what
+// exists and why a shower is not enough, heights, Eigentum / Miete, photos).
+export type InsuredPerson = 1 | 2;
+/** the answers asked per person */
+export const KASSENANTRAG_CARE_KEYS = ["hard", "helper", "helpFrequency", "carerStrained", "upgradePending"] as const;
+export type KassenantragCareKey = (typeof KASSENANTRAG_CARE_KEYS)[number];
+/** where person 2's care answers are stored */
+export const KASSENANTRAG_P2 = "p2";
+
+type Loose = Record<string, unknown>;
+const looseObject = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});
+const pick = (o: Loose, keys: readonly string[]): Loose => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+/**
+ * The stored answers as { shared, care: { 1, 2 } } — a pure normalizing read: an old payload (flat
+ * answers only) is person 1 with an empty person 2.
+ */
+export function splitKassenantrag(stored: unknown): { shared: Loose; care: Record<InsuredPerson, Loose> } {
+  const all = looseObject(stored);
+  const careKeys: readonly string[] = KASSENANTRAG_CARE_KEYS;
+  const shared = Object.fromEntries(Object.entries(all).filter(([k]) => !careKeys.includes(k) && k !== KASSENANTRAG_P2));
+  return { shared, care: { 1: pick(all, careKeys), 2: pick(looseObject(all[KASSENANTRAG_P2]), careKeys) } };
+}
+/** the flat answers of ONE person (the shape of a one-person offer): shared + that person's care answers */
+export function answersForPerson(stored: unknown, person: InsuredPerson): Loose {
+  const { shared, care } = splitKassenantrag(stored);
+  return { ...shared, ...care[person] };
+}
+
+const filled = (v: unknown) => String(v ?? "").trim() !== "";
+/** Kundendaten holds a second person („2 Personen“) */
+export const hasSecondPerson = (kd: unknown): boolean => {
+  const k = looseObject(kd);
+  return !!k.twoPersons && k.twoPersons !== "false";
+};
+/** the persons who get an Antrag: each with a Pflegegrad; person 1 also when nobody has one (as before, the gap tells the office) */
+export function insuredPersons(kd: unknown): InsuredPerson[] {
+  const k = looseObject(kd);
+  const second = hasSecondPerson(k) && filled(k.partnerPflegegrad);
+  return second && !filled(k.pflegegrad) ? [2] : second ? [1, 2] : [1];
+}
+/** „Erika Muster“ of person 1 or 2 ("" when no name is typed) */
+export function personName(kd: unknown, person: InsuredPerson): string {
+  const k = looseObject(kd);
+  const parts = person === 1 ? [k.firstName, k.lastName] : [k.partnerFirstName, k.partnerLastName];
+  return parts.map((x) => String(x ?? "").trim()).filter(Boolean).join(" ");
+}
+
 /** the photo upload: types and limits (server and web) */
 export const KASSENANTRAG_FILE_MIMES = ["image/jpeg", "image/png"] as const;
 export const KASSENANTRAG_FILE_MAX_BYTES = 8 * 1024 * 1024;

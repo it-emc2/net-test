@@ -259,6 +259,63 @@ describe("filing", () => {
     expect(new URLSearchParams(calls().find((c) => c.method === "tasks.task.add")!.params).get("fields[RESPONSIBLE_ID]")).toBe("248");
   });
 
+  it("two insured persons (owner 2026-12-04): one PDF per person in ONE comment, ONE task, one record; care answers per person, the bathroom once", async () => {
+    const photo = await upload();
+    const couple = PAYLOAD({
+      on: true, hard: ["In die Wanne einsteigen"], helper: "angehoerige", helpFrequency: "taeglich", entryBeforeCm: "55", existing: ["nichts"], files: [{ id: photo.json().id, name: "bad.jpg" }],
+      p2: { hard: ["Toilette zu niedrig"], helper: "pflegedienst" },
+    });
+    Object.assign(couple.Kundendaten, { twoPersons: "8360", partnerSalutation: "Herr", partnerFirstName: "Max", partnerLastName: "Muster", partnerPflegegrad: "2", partnerKassenkundeName: "AOK PLUS", partnerKvnr: "B987654321", partnerGeburtsdatum: "1938-05-06" });
+    const r = await file(couple);
+    expect(r).toMatchObject({ status: "filed", gaps: ["Person 2 (Max Muster): Angabe, wie oft geholfen wird"] });
+    const c = calls();
+    expect(c.map((x) => x.method)).toEqual(["crm.deal.get", "crm.timeline.comment.add", "tasks.task.add"]);
+    const comment = new URLSearchParams(c[1]!.params);
+    expect([comment.get("fields[FILES][0][0]"), comment.get("fields[FILES][1][0]")]).toEqual(["Antragsmappe_ANG2026-1204-110000_Person1.pdf", "Antragsmappe_ANG2026-1204-110000_Person2.pdf"]);
+    expect(comment.get("fields[COMMENT]")).toContain("Unterlagen für 2 Anträge liegen bereit (ANG2026-1204-110000), je versicherter Person eine Antragsmappe: Person 1 (Erika Muster) an die BARMER; Person 2 (Max Muster) an die AOK Plus.");
+    const task = new URLSearchParams(c[2]!.params);
+    expect(task.get("fields[TITLE]")).toBe("Antrag Pflegekasse: Muster Erika (BARMER) und Muster Max (AOK Plus) – ANG2026-1204-110000");
+    const desc = task.get("fields[DESCRIPTION]")!;
+    expect(desc).toContain("=== Person 1 (Erika Muster): Antrag an die BARMER ===");
+    expect(desc).toContain("=== Person 2 (Max Muster): Antrag an die AOK Plus ===");
+    expect(desc).toContain("die Vollmacht des Versicherten (Max Muster)");
+    // the photo is the bathroom's: in both Mappen, deleted once after the comment
+    expect(htmls).toHaveLength(2);
+    expect(htmls.every((h) => h.includes("data:image/jpeg;base64,"))).toBe(true);
+    // each letter: its own person, Kasse and care answers; it names the other application
+    expect(htmls[0]).toContain("Versicherte: Muster, Erika · geb. 03.02.1940 · Vers.-Nr. A123456789");
+    expect(htmls[0]).toContain("eine weitere pflegebedürftige Person (Max Muster); für sie wird ein eigener Antrag bei der AOK Plus gestellt.");
+    expect(htmls[0]).toContain("täglich auf die Hilfe von Angehörigen");
+    expect(htmls[1]).toContain("Versicherter: Muster, Max · geb. 06.05.1938 · Vers.-Nr. B987654321 · Pflegegrad 2");
+    expect(htmls[1]).toContain("<div>Pflegekasse bei der AOK PLUS – Die Gesundheitskasse</div>");
+    expect(htmls[1]).toContain("Situationsbeschreibung – Anlage zum Antrag");
+    expect(htmls[1]).toContain("eine weitere pflegebedürftige Person (Erika Muster); für sie wird ein eigener Antrag bei der BARMER gestellt.");
+    expect(htmls[1]).toContain("Die Toilette ist für ihn zu niedrig.");
+    expect(htmls[1]).toContain("auf die Hilfe eines Pflegedienstes angewiesen");
+    expect(htmls[1]).not.toContain("Angehörigen");
+    expect(await db().collection("kassenantrag_files").countDocuments({})).toBe(0);
+    // „Antrag neu erstellen“: both again, as version 2, one comment
+    await storeOffer("ANG2026-1204-110000", couple, new Date("2026-12-01"));
+    htmls.length = 0;
+    const rb = await app.inject({ method: "POST", url: "/api/kassenantrag/deal/4711/rebuild", headers: USER, payload: { offerNumber: "ANG2026-1204-110000" } });
+    expect(rb.statusCode, rb.body).toBe(200);
+    const again = new URLSearchParams(calls().find((x) => x.method === "crm.timeline.comment.add")!.params);
+    expect([again.get("fields[FILES][0][0]"), again.get("fields[FILES][1][0]")]).toEqual(["Antragsmappe_ANG2026-1204-110000_Person1_Version2.pdf", "Antragsmappe_ANG2026-1204-110000_Person2_Version2.pdf"]);
+    expect(htmls).toHaveLength(2);
+  });
+
+  it("only one of the two has a Pflegegrad: one letter as before; the co-user is named, no second application", async () => {
+    const one = PAYLOAD({ on: true, hard: ["X"], helper: "niemand", entryBeforeCm: "50", existing: ["nichts"] });
+    Object.assign(one.Kundendaten, { twoPersons: "8360", partnerFirstName: "Max", partnerLastName: "Muster", partnerPflegegrad: "" });
+    await file(one);
+    const comment = new URLSearchParams(calls()[1]!.params);
+    expect(comment.get("fields[FILES][0][0]")).toBe("Antragsmappe_ANG2026-1204-110000.pdf");
+    expect(comment.get("fields[FILES][1][0]")).toBeNull();
+    expect(htmls).toHaveLength(1);
+    expect(htmls[0]).toContain("Das Bad wird außerdem von Max Muster genutzt.");
+    expect(htmls[0]).not.toContain("eigener Antrag");
+  });
+
   it("twice: the second does nothing (no Bitrix call)", async () => {
     await file(PAYLOAD());
     calls();

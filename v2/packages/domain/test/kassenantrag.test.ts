@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, KASSENANTRAG_OWNERSHIP, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, PFLEGEKASSEN,
   SHOWER_WHY_ENTRY, applicationModeOf, effectiveOwnership, hasExistingShower, replacesTubByShower, someoneHelps,
+  KASSENANTRAG_CARE_KEYS, answersForPerson, hasSecondPerson, insuredPersons, personName, splitKassenantrag,
   findKasse, kasseAddressPrefill, kasseLetterAddress, mayPrefillKasseAddress, normalizeKasse,
 } from "../src/index.js";
 
@@ -117,5 +118,37 @@ describe("owner 2026-12-04: how often, Eigentum / Miete, tub → shower", () => 
     expect(replacesTubByShower(["remove_tub", "install_bathtub"])).toBe(false);
     expect(replacesTubByShower(["remove_showertub", "install_tray"])).toBe(false);
     expect(replacesTubByShower(undefined)).toBe(false);
+  });
+});
+
+describe("two insured persons (owner 2026-12-04): care per person, bathroom shared", () => {
+  const stored = { on: true, hard: ["A"], helper: "angehoerige", helpFrequency: "taeglich", existing: ["dusche"], entryBeforeCm: "50", ownership: "miete", files: [{ id: "f" }],
+    p2: { hard: ["B"], helper: "pflegedienst", upgradePending: "ja", existing: ["nichts"] } };
+  it("splits into shared and care per person; person 2's stray bathroom keys are ignored", () => {
+    expect(splitKassenantrag(stored)).toEqual({
+      shared: { on: true, existing: ["dusche"], entryBeforeCm: "50", ownership: "miete", files: [{ id: "f" }] },
+      care: { 1: { hard: ["A"], helper: "angehoerige", helpFrequency: "taeglich" }, 2: { hard: ["B"], helper: "pflegedienst", upgradePending: "ja" } },
+    });
+  });
+  it("an old payload (flat answers only) is person 1; person 2 is empty; nothing stored is never an error", () => {
+    const old = { on: true, hard: ["A"], helper: "niemand", existing: ["nichts"] };
+    expect(answersForPerson(old, 1)).toEqual(old);
+    expect(answersForPerson(old, 2)).toEqual({ on: true, existing: ["nichts"] });
+    expect(splitKassenantrag(undefined)).toEqual({ shared: {}, care: { 1: {}, 2: {} } });
+    expect(splitKassenantrag({ p2: "kaputt" }).care[2]).toEqual({});
+  });
+  it("the flat answers of each person: shared + own care", () => {
+    expect(answersForPerson(stored, 2)).toEqual({ on: true, existing: ["dusche"], entryBeforeCm: "50", ownership: "miete", files: [{ id: "f" }], hard: ["B"], helper: "pflegedienst", upgradePending: "ja" });
+    expect(KASSENANTRAG_CARE_KEYS).toEqual(["hard", "helper", "helpFrequency", "carerStrained", "upgradePending"]);
+  });
+  it("who gets an Antrag: each person with a Pflegegrad; person 1 also when nobody has one", () => {
+    expect(insuredPersons({ pflegegrad: "3" })).toEqual([1]);
+    expect(insuredPersons({ pflegegrad: "3", twoPersons: "4180", partnerPflegegrad: "2" })).toEqual([1, 2]);
+    expect(insuredPersons({ pflegegrad: "3", twoPersons: "4180", partnerPflegegrad: "" })).toEqual([1]);
+    expect(insuredPersons({ pflegegrad: "", twoPersons: "4180", partnerPflegegrad: "2" })).toEqual([2]);
+    expect(insuredPersons({ pflegegrad: "3", twoPersons: "", partnerPflegegrad: "2" })).toEqual([1]); // „2 Personen“ unticked: kept entries do not count
+    expect(insuredPersons({})).toEqual([1]);
+    expect(hasSecondPerson({ twoPersons: "false" })).toBe(false);
+    expect(personName({ firstName: "Erika", lastName: "Muster", partnerFirstName: "Max", partnerLastName: "" }, 2)).toBe("Max");
   });
 });

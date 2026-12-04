@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pathOf } from "@oc/api-contract";
 import {
   PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, KASSENANTRAG_OWNERSHIP, KASSENANTRAG_SHOWER_WHY,
-  KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type Pflegekasse,
+  KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type InsuredPerson, type Pflegekasse,
 } from "@oc/domain";
 import { Camera, FileText, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -21,7 +21,7 @@ import { flushDraft, useOfferField, useOfferStore, useOfferType, useSaveStatus }
 import { OfferText } from "../fields.js";
 import { InsuredText } from "./InsuredText.js";
 import {
-  KA, PHOTO_LIMIT, QUICK_PICKS, REBUILD, TEXT, addOwnPoint, rebuildDeal, rebuildDone, rebuildExplain, answersOf, asksFrequency, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions,
+  INSURED_FIELDS, KA, PHOTO_LIMIT, QUICK_PICKS, REBUILD, TEXT, addOwnPoint, asksSecondPerson, personLabel, withAnswers, rebuildDeal, rebuildDone, rebuildExplain, answersOf, asksFrequency, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions,
   isSelected, landlordText, missingLine, ownPoints, ownershipFromKundendaten, ownershipShown, photoKey, pickFrequency, pickHelper, pickKasse, pickOwnership, pickYesNo, showStep, showerExists,
   statusLine, statusOf, toggleExisting, toggleHard,
   type Answers, type Existing, type Frequency, type Helper, type Ownership, type YesNo,
@@ -35,11 +35,13 @@ const offerNow = (): Fields | null => useOfferStore.getState().offer as Fields |
 /** the answers with `changes` applied — always the whole object (other keys of it are kept). Every
  *  answer given on the step stores `on: true` (the stored shape stays that of the former card switch,
  *  which the server's Antragsmappe reads as `cardOn`). */
-function setKa(changes: Partial<Answers>) {
+function setKa(changes: Partial<Answers>, person: InsuredPerson = 1) {
   const cur = (offerNow()?.[KA] ?? {}) as Fields;
-  useOfferStore.getState().setTop({ [KA]: { ...cur, ...answersOf(cur), ...changes, on: true } });
+  useOfferStore.getState().setTop({ [KA]: { ...withAnswers({ ...cur, ...answersOf(cur) }, changes, person), on: true } });
 }
-const useAnswers = (): Answers => answersOf(useOfferStore((s) => (s.offer as Fields | null)?.[KA]));
+/** the current stored answers of a person (read at the moment of a tap, not the rendered ones) */
+const nowOf = (person: InsuredPerson): Answers => answersOf(offerNow()?.[KA], person);
+const useAnswers = (person: InsuredPerson = 1): Answers => answersOf(useOfferStore((s) => (s.offer as Fields | null)?.[KA]), person);
 
 /** a chip that is ticked or not (a checkbox underneath) */
 function ToggleChip({ checked, onChange, children, testId }: { checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode; testId?: string }) {
@@ -90,11 +92,11 @@ function ChipsWithOwnPoint({ id, testId, legend, chips, selected, read, write, o
   );
 }
 
-function Hard({ a }: { a: Answers }) {
+function Hard({ a, person }: { a: Answers; person: InsuredPerson }) {
   const q = useQuery({ queryKey: ["kassenantrag", "chips"], staleTime: 5 * 60_000, retry: false, queryFn: ({ signal }) => call("kassenantragChips", { signal }) });
   return (
-    <ChipsWithOwnPoint id="ka-own" testId="ka-hard" legend={TEXT.hard} chips={chipsOf(q.data?.chips)} selected={a.hard}
-      read={() => answersOf(offerNow()?.[KA]).hard} write={(hard) => setKa({ hard })}
+    <ChipsWithOwnPoint key={person} id="ka-own" testId="ka-hard" legend={TEXT.hard} chips={chipsOf(q.data?.chips)} selected={a.hard}
+      read={() => nowOf(person).hard} write={(hard) => setKa({ hard }, person)}
       // the shared list: an admin confirms it first (best effort — a failure changes nothing here)
       onOwnPoint={(text) => void call("kassenantragProposeChip", { body: { text } }).catch(() => undefined)} />
   );
@@ -157,17 +159,26 @@ function Ownership({ a }: { a: Answers }) {
   );
 }
 
-function HelperAndExisting({ a }: { a: Answers }) {
+/** the care questions of one person: who helps, how often, strain, upgrade */
+function Care({ a, person }: { a: Answers; person: InsuredPerson }) {
   return (
     <>
       <PickOne testId="ka-helper" legend={TEXT.helper} options={KASSENANTRAG_HELPERS} value={a.helper}
-        onPick={(v) => setKa({ helper: pickHelper(answersOf(offerNow()?.[KA]).helper, v as Helper) })} />
+        onPick={(v) => setKa({ helper: pickHelper(nowOf(person).helper, v as Helper) }, person)} />
       {asksFrequency(a) ? <PickOne testId="ka-frequency" legend={TEXT.helpFrequency} options={KASSENANTRAG_HELP_FREQUENCY} value={a.helpFrequency}
-        onPick={(v) => setKa({ helpFrequency: pickFrequency(answersOf(offerNow()?.[KA]).helpFrequency, v as Frequency) })} /> : null}
+        onPick={(v) => setKa({ helpFrequency: pickFrequency(nowOf(person).helpFrequency, v as Frequency) }, person)} /> : null}
       {asksStrain(a) ? <YesNoQuestion testId="ka-strain" legend={TEXT.carerStrained} value={a.carerStrained}
-        onPick={(v) => setKa({ carerStrained: pickYesNo(answersOf(offerNow()?.[KA]).carerStrained, v) })} /> : null}
+        onPick={(v) => setKa({ carerStrained: pickYesNo(nowOf(person).carerStrained, v) }, person)} /> : null}
       <YesNoQuestion testId="ka-upgrade" legend={TEXT.upgradePending} value={a.upgradePending}
-        onPick={(v) => setKa({ upgradePending: pickYesNo(answersOf(offerNow()?.[KA]).upgradePending, v) })} />
+        onPick={(v) => setKa({ upgradePending: pickYesNo(nowOf(person).upgradePending, v) }, person)} />
+    </>
+  );
+}
+
+/** the bathroom: what exists, and why an existing shower is not enough (asked once, also for two persons) */
+function Existing({ a }: { a: Answers }) {
+  return (
+    <>
       <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="ka-existing">
         <legend className="mb-2 p-0 font-semibold">{TEXT.existing}</legend>
         <div className="flex flex-wrap gap-2">
@@ -271,9 +282,9 @@ function Photos({ a }: { a: Answers }) {
   );
 }
 
-function StatusLine({ a }: { a: Answers }) {
+function StatusLine({ a, second }: { a: Answers; second: Answers | null }) {
   const kd = useOfferStore((s) => (s.offer as Fields | null)?.[KD]) as Fields | undefined;
-  const s = statusOf(a, kd ?? {});
+  const s = statusOf(a, kd ?? {}, second);
   return (
     <div className="grid gap-1 rounded-lg bg-muted px-4 py-3 text-[0.95rem]" data-testid="ka-status" aria-live="polite">
       <p className="m-0"><strong>{statusLine(s)}</strong>{s.missing.length ? <> · {missingLine(s)}</> : null}</p>
@@ -319,12 +330,43 @@ function Rebuild() {
   );
 }
 
-/** the step „Antrag Pflegekasse“: the questions at once (no switch of its own) */
+/** „Person 1 / Person 2“: whose care questions are shown (two insured persons, owner 2026-12-04) */
+function PersonSwitch({ kd, person, onPick }: { kd: Fields; person: InsuredPerson; onPick: (p: InsuredPerson) => void }) {
+  return (
+    <PickOne testId="ka-person-switch" legend={TEXT.personSwitch} value={String(person)}
+      options={([1, 2] as const).map((p) => ({ value: String(p) as "1" | "2", label: personLabel(kd, p) }))}
+      onPick={(v) => onPick(Number(v) as InsuredPerson)}>
+      <p className="m-0 text-[0.95rem] text-muted-foreground">{TEXT.personSwitchHint}</p>
+    </PickOne>
+  );
+}
+
+/** Versichertennummer and Geburtsdatum of the chosen person (the Kundendaten fields the documents read) */
+function PersonFields({ person }: { person: InsuredPerson }) {
+  const f = INSURED_FIELDS[person];
+  return (
+    <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" data-testid="ka-person">
+      <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <InsuredText key={f.kvnr} section={KD} name={f.kvnr} label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
+        <InsuredText key={f.birth} section={KD} name={f.birth} label={TEXT.birthDate} type="date" />
+      </div>
+    </fieldset>
+  );
+}
+
+/** the step „Antrag Pflegekasse“: the questions at once (no switch of its own). Two insured persons:
+ *  the care questions and the person's fields per person (switch), the bathroom questions once. */
 export function KassenantragStep() {
   const flag = useKassenantragOn();
   const type = useOfferType();
-  const kd = useOfferStore((s) => (s.offer as Fields | null)?.[KD]);
-  const a = useAnswers();
+  const kd = (useOfferStore((s) => (s.offer as Fields | null)?.[KD]) ?? {}) as Fields;
+  const two = asksSecondPerson(kd);
+  const [picked, setPicked] = useState<InsuredPerson>(1);
+  const person: InsuredPerson = two ? picked : 1;
+  const a = useAnswers(1);
+  const shown = useAnswers(person);
+  const second = useAnswers(2);
   if (!showStep(flag, type, kd)) return null; // the frame sends the address on to the first step
   return (
     <Card aria-labelledby="ka-title" data-testid="kassenantrag">
@@ -332,20 +374,15 @@ export function KassenantragStep() {
         <CardTitle id="ka-title" className="m-0">{TEXT.title}</CardTitle>
         <p className="m-0 text-muted-foreground">{TEXT.hint}</p>
       </div>
-      <Hard a={a} />
-      <HelperAndExisting a={a} />
+      {two ? <PersonSwitch kd={kd} person={person} onPick={setPicked} /> : null}
+      <Hard a={shown} person={person} />
+      <Care a={shown} person={person} />
+      <PersonFields person={person} />
+      <Existing a={a} />
       <Entry a={a} />
       <Ownership a={a} />
       <Photos a={a} />
-      <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" data-testid="ka-person">
-        <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
-        {/* the Kundendaten fields the other offer types ask (documents and the Antragsmappe read them) */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <InsuredText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
-          <InsuredText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
-        </div>
-      </fieldset>
-      <Internal><StatusLine a={a} /></Internal>
+      <Internal><StatusLine a={a} second={two ? second : null} /></Internal>
       <Internal><Rebuild /></Internal>
     </Card>
   );

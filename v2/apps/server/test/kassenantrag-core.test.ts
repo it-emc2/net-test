@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { kassenantragFacts, measureLines, namesSeat, trayHeightCm, type KassenantragFacts } from "../src/modules/kassenantrag/facts.js";
 import { beforeAfterSvg, differenceText, evidenceHtml, mappeHtml } from "../src/modules/kassenantrag/letter.js";
 import { letterParts, letterText as letterTextOf, mailDraft, type LetterContext } from "../src/modules/kassenantrag/letter-text.js";
-import { nextBusinessDeadline, taskDescription, taskTitle, timelineComment } from "../src/modules/kassenantrag/office.js";
+import { mappeFileName, signedByPerson, signedPersonFields } from "../src/modules/kassenantrag/filing.js";
+import { combinedGaps, nextBusinessDeadline, taskDescription, taskTitle, timelineComment } from "../src/modules/kassenantrag/office.js";
 import { personOf } from "../src/modules/kassenantrag/person.js";
 import { AIM_TEXT, LEVEL_ENTRY_MAX_CM, aimText, purposeSentence, reasonText, showerAdjective } from "../src/modules/kassenantrag/reason.js";
-import { ECONOMY_SENTENCE, MODERNISATION_SENTENCE, SINGLE_MEASURE_SENTENCE, attachmentList } from "../src/modules/kassenantrag/sentences.js";
+import { ECONOMY_SENTENCE, MODERNISATION_SENTENCE, SINGLE_MEASURE_SENTENCE, attachmentList, coUserSentences, ownershipSentences } from "../src/modules/kassenantrag/sentences.js";
 
 /** „§ 40 Abs. 4 SGB XI“ with non-breaking spaces, as the letter prints it */
 const LAW = "§\u00a040\u00a0Abs.\u00a04\u00a0SGB\u00a0XI";
@@ -41,7 +42,7 @@ describe("facts and gaps", () => {
     expect(f.kasse.entry?.id).toBe("tk");
     expect(f.kasse.letterAddress).toEqual(["Techniker Krankenkasse – Pflegeabteilung", "20902 Hamburg"]);
     expect(f.workLines).toEqual(["Entfernen und Entsorgen der Badewanne inkl. Befliesung", "Einbau der Duschwanne", "Montage Haltegriff"]);
-    expect(f).toMatchObject({ conversion: "bathtub", tubToShower: true, trayChosen: true, entryBeforeCm: 55, entryAfterCm: 3, added: ["Haltegriff"], pflegegrad: "3", secondPerson: false, helper: "angehoerige", helpFrequency: "taeglich", existing: [], ownership: "eigentum", signerName: "SW" });
+    expect(f).toMatchObject({ conversion: "bathtub", tubToShower: true, trayChosen: true, entryBeforeCm: 55, entryAfterCm: 3, added: ["Haltegriff"], pflegegrad: "3", coUser: null, person: 1, helper: "angehoerige", helpFrequency: "taeglich", existing: [], ownership: "eigentum", signerName: "SW" });
     expect(f.kasse.mode).toBe("informal"); // TK takes the application „formlos“
     expect(f.gaps).toEqual([]);
   });
@@ -234,7 +235,7 @@ describe("letter, mail, office texts", () => {
     expect(t).toContain("Im Anhang übersenden wir Ihnen:\n- das ausgefüllte Antragsformular der Pflegekasse\n- die Vollmacht der Versicherten");
     // the same fixed requests in both modes
     expect(t).toContain("Sollte der Medizinische Dienst beteiligt werden, bitten wir um eine Begutachtung vor Ort.");
-    const d = taskDescription(f, { ...CTX, trigger: "signing", magicplanLink: "" });
+    const d = taskDescription([{ f, att: CTX }], { ...CTX, trigger: "signing", magicplanLink: "" });
     expect(d).toContain("Die Antragsmappe (Situationsbeschreibung + Nachweisblatt)");
     expect(d).toContain("bitte das Formular der Kasse ausfüllen und beilegen");
   });
@@ -252,21 +253,22 @@ describe("letter, mail, office texts", () => {
   it("comment, title, task description (stage sentence, Kasse's way, magicplan placeholder, attachments, gaps)", () => {
     const f = facts(offer({ Kundendaten: { kk_versichertennr: "" } }));
     const att = { photos: 0, plan: false };
-    expect(timelineComment(f, att)).toBe("Konfigurator: Unterlagen für den Antrag an die Techniker Krankenkasse (TK) liegen bereit (ANG2026-1130-100000). Es fehlt: Versichertennummer. " +
+    expect(timelineComment([{ f, att }])).toBe("Konfigurator: Unterlagen für den Antrag an die Techniker Krankenkasse (TK) liegen bereit (ANG2026-1130-100000). Es fehlt: Versichertennummer. " +
       "Anlagen für die Kasse: die Vollmacht der Versicherten, das Angebot ANG2026-1130-100000 zu den geplanten Maßnahmen, die Abtretungserklärung der Versicherten. Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet.");
-    expect(timelineComment(facts(), att)).toContain("liegen bereit (ANG2026-1130-100000). Vollständig. Anlagen");
-    expect(taskTitle(f)).toBe("Antrag Pflegekasse: Muster Erika (Techniker Krankenkasse (TK)) – ANG2026-1130-100000");
-    const d = taskDescription(f, { ...CTX, ...att, trigger: "stage", magicplanLink: "" });
+    expect(timelineComment([{ f: facts(), att }])).toContain("liegen bereit (ANG2026-1130-100000). Vollständig. Anlagen");
+    expect(taskTitle([f])).toBe("Antrag Pflegekasse: Muster Erika (Techniker Krankenkasse (TK)) – ANG2026-1130-100000");
+    const d = taskDescription([{ f, att }], { ...CTX, trigger: "stage", magicplanLink: "" });
     expect(d).toContain("Unterschrift kam nicht über den Konfigurator. Verwendet wurde das neueste Badumbau-Angebot ANG2026-1130-100000 – bitte prüfen, ob es das unterschriebene ist.");
     expect(d).toContain("Versand: per E-Mail");
     expect(d).toContain("Formular der Kasse: formlos (Anschreiben genügt)");
     expect(d).toContain("Bestandsplan (magicplan): folgt nach der Synchronisierung (Feld „MagicPlan Link“ im Auftrag)");
-    expect(d).toContain("Stand: Es fehlt: Versichertennummer.\nAnlagen für die Kasse: die Vollmacht der Versicherten,");
+    expect(d).toContain("Stand: Es fehlt: Versichertennummer.\n");
+    expect(d).toContain("\nAnlagen für die Kasse: die Vollmacht der Versicherten,");
     expect(d).toContain("Betreff zum Kopieren: Antrag auf Zuschuss für wohnumfeldverbessernde Maßnahmen gemäß");
-    expect(taskDescription(f, { ...CTX, trigger: "signing", magicplanLink: "https://plan.example/x" })).not.toContain("Unterschrift kam nicht");
+    expect(taskDescription([{ f, att }], { ...CTX, trigger: "signing", magicplanLink: "https://plan.example/x" })).not.toContain("Unterschrift kam nicht");
     const unknown = facts(offer({ Kundendaten: { kassenkundeName: "Kleine BKK" } }));
     expect(unknown.kasse.mode).toBe("informal");
-    expect(taskDescription(unknown, { ...CTX, trigger: "signing", magicplanLink: "" })).toContain("nicht in der Liste, bitte Anschrift prüfen");
+    expect(taskDescription([{ f: unknown, att }], { ...CTX, trigger: "signing", magicplanLink: "" })).toContain("nicht in der Liste, bitte Anschrift prüfen");
   });
 });
 
@@ -434,8 +436,8 @@ describe("test run 2026-12-02 (owner 2026-12-03)", () => {
     const att = { photos: 1, plan: true };
     const list = attachmentList(facts(), att);
     expect(letterText(facts(), att)).toContain(`Im Anhang übersenden wir Ihnen:\n${list.map((x) => `- ${x}`).join("\n")}`);
-    expect(timelineComment(facts(), att)).toContain(`Anlagen für die Kasse: ${list.join(", ")}.`);
-    expect(taskDescription(facts(), { ...CTX, ...att, trigger: "signing", magicplanLink: "x" })).toContain(`Anlagen für die Kasse: ${list.join(", ")}.`);
+    expect(timelineComment([{ f: facts(), att }])).toContain(`Anlagen für die Kasse: ${list.join(", ")}.`);
+    expect(taskDescription([{ f: facts(), att }], { ...CTX, trigger: "signing", magicplanLink: "x" })).toContain(`Anlagen für die Kasse: ${list.join(", ")}.`);
   });
 });
 
@@ -502,5 +504,70 @@ describe("HTML", () => {
     expect(iDate).toBeGreaterThan(iWindow);
     expect(iSubject).toBeGreaterThan(iDate);
     expect(iInsured).toBeGreaterThan(iSubject);
+  });
+});
+
+describe("two insured persons (owner 2026-12-04)", () => {
+  const COUPLE_KD = {
+    twoPersons: "8360", partnerSalutation: "Herr", partnerFirstName: "Max", partnerLastName: "Muster", partnerPflegegrad: "2",
+    partnerKassenkundeName: "AOK PLUS", partnerKvnr: "b 987 654 321", partnerGeburtsdatum: "1938-05-06", partnerKrankenkasseAdresse: "",
+  };
+  const couple = (kd: Record<string, any> = {}, p2: Record<string, any> = { hard: ["Toilette zu niedrig"], helper: "pflegedienst", helpFrequency: "gelegentlich" }) =>
+    ({ ...offer({ Kundendaten: { ...COUPLE_KD, ...kd } }), kassenantrag: { ...offer().kassenantrag, p2 } });
+  const p = (person: 1 | 2, o = couple(), signed?: Record<string, string>) =>
+    kassenantragFacts({ payload: o, offerNumber: "N1", workLines: WORK, person, signed, signerName: "SW" });
+
+  it("person 2: its own name, birth date, KVNR, Kasse, Pflegegrad and care answers; the bathroom answers are shared", () => {
+    const f = p(2);
+    expect(f.customer).toMatchObject({ salutation: "Herr", firstName: "Max", lastName: "Muster", birthDate: "06.05.1938", insuranceNumber: "B987654321", street: "Musterweg 1" });
+    expect(f).toMatchObject({ person: 2, pflegegrad: "2", hard: ["Toilette zu niedrig"], helper: "pflegedienst", helpFrequency: "gelegentlich", entryBeforeCm: 55, existing: [] });
+    expect(f.kasse).toMatchObject({ name: "AOK Plus", mode: "form" });
+    expect(p(1)).toMatchObject({ person: 1, pflegegrad: "3", helper: "angehoerige", kasse: { name: "Techniker Krankenkasse (TK)", mode: "informal" } });
+    // what person 2 typed on its own signed forms fills its gaps
+    expect(p(2, couple({ partnerKvnr: "", partnerGeburtsdatum: "" }), { kk_versichertennr: "C111222333", geburtsdatum: "01011930" }).customer).toMatchObject({ insuranceNumber: "C111222333", birthDate: "01.01.1930" });
+  });
+
+  it("each letter names the other application with that Kasse; one Pflegegrad only → the co-user without a second application", () => {
+    expect(coUserSentences(p(1))).toEqual(["Das Bad nutzt außerdem eine weitere pflegebedürftige Person (Max Muster); für sie wird ein eigener Antrag bei der AOK Plus gestellt."]);
+    expect(coUserSentences(p(2))).toEqual(["Das Bad nutzt außerdem eine weitere pflegebedürftige Person (Erika Muster); für sie wird ein eigener Antrag bei der Techniker Krankenkasse (TK) gestellt."]);
+    expect(coUserSentences(p(1, couple({ partnerPflegegrad: "" })))).toEqual(["Das Bad wird außerdem von Max Muster genutzt."]);
+    expect(coUserSentences(p(1, couple({ partnerKassenkundeName: "" })))[0]).toContain("ein eigener Antrag bei ihrer Pflegekasse gestellt.");
+    expect(coUserSentences(facts())).toEqual(["Weitere pflegebedürftige Personen nutzen das Bad nicht."]);
+  });
+
+  it("Eigentum: person 1 is named as the owner; person 2's letter names no owner (the answer does not say whose it is)", () => {
+    expect(ownershipSentences(p(1))).toEqual(["Die Versicherte ist Eigentümerin der Wohnung."]);
+    expect(ownershipSentences(p(2))).toEqual(["Die Wohnung ist selbst genutztes Wohneigentum."]);
+  });
+
+  it("attachments name whose Vollmacht and Abtretung; the gaps: the bathroom once, each person's own marked", () => {
+    expect(attachmentList(p(2), { photos: 0, plan: false })).toEqual([
+      "das ausgefüllte Antragsformular der Pflegekasse", "die Vollmacht des Versicherten (Max Muster)", "das Angebot N1 zu den geplanten Maßnahmen", "die Abtretungserklärung des Versicherten (Max Muster)",
+    ]);
+    const o = couple({ partnerKvnr: "" }, { hard: [] });
+    o.kassenantrag.entryBeforeCm = "";
+    expect(combinedGaps([p(1, o), p(2, o)])).toEqual([
+      "Einstiegshöhe heute",
+      "Person 2 (Max Muster): Versichertennummer", "Person 2 (Max Muster): Angaben, was schwerfällt", "Person 2 (Max Muster): Angabe, wer heute hilft",
+    ]);
+    expect(combinedGaps([p(1, o)])).toEqual(p(1, o).gaps);
+  });
+
+  it("signed fields: person 1 from the prefill and its documents, person 2 from the `_p2` documents only", () => {
+    const sr = { prefill: { geburtsdatum: "01.01.1940" }, documents: [
+      { key: "vollmacht", status: "signed", editedFields: { kk_versichertennr: "A1" } },
+      { key: "vollmacht_p2", status: "signed", editedFields: { kk_versichertennr: "B2", geburtsdatum: "02.02.1938" } },
+      { key: "abtretung_p2", status: "pending", editedFields: { pflegegrad: "4" } },
+    ] };
+    expect(signedPersonFields(sr, 1)).toEqual({ geburtsdatum: "01.01.1940", kk_versichertennr: "A1" });
+    expect(signedPersonFields(sr, 2)).toEqual({ kk_versichertennr: "B2", geburtsdatum: "02.02.1938" });
+    expect(signedByPerson(sr)).toEqual({ 1: signedPersonFields(sr, 1), 2: signedPersonFields(sr, 2) });
+  });
+
+  it("file names: one letter as before; two → Person1 / Person2; a rebuild adds the version", () => {
+    expect(mappeFileName("N1", 1, 1)).toBe("Antragsmappe_N1.pdf");
+    expect(mappeFileName("N1", 2, 2)).toBe("Antragsmappe_N1_Person2.pdf");
+    expect(mappeFileName("N1", 1, 2, 3)).toBe("Antragsmappe_N1_Person1_Version3.pdf");
+    expect(mappeFileName("N1", 2, 1, 2)).toBe("Antragsmappe_N1_Version2.pdf");
   });
 });

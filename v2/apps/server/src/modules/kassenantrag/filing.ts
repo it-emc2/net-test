@@ -5,14 +5,16 @@
 // deal that has one — a new timeline comment and a comment on the existing task, never a second task.
 // The answers (`kassenantrag`) are taken from the deal's draft (withCurrentAnswers): they may be
 // corrected after the offer was sent or signed (sends/identity.ts).
+// Two insured persons (owner 2026-12-04): one letter (one PDF) per person with a Pflegegrad, both in
+// the same filing — one timeline comment with both PDFs, one task, one record.
+import { insuredPersons, type InsuredPerson } from "@oc/domain";
 import { Offer, SigningRequest, User } from "../../platform/models.js";
 import { draftOfNumber } from "../deal-drafts/index.js";
 import type { DealWrites } from "../../integrations/bitrix-deal.js";
 import type { PdfEngine } from "../../integrations/gotenberg.js";
 import { kassenantragFacts, type KassenantragFacts } from "./facts.js";
 import { MAPPE_MARGINS, mappeHtml, type EvidencePhoto } from "./letter.js";
-import { gapsSentence, nextBusinessDeadline, taskDescription, taskTitle, timelineComment } from "./office.js";
-import type { AttachmentInput } from "./sentences.js";
+import { combinedGaps, gapsSentence, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type MappeLetter } from "./office.js";
 import { KassenantragFile, KassenantragRecord } from "./store.js";
 
 export const KASSE_STAGE_ID = "C38:UC_ON3GS1";
@@ -41,8 +43,8 @@ export interface FileRequest {
   by: string;
   /** the deal as crm.deal.get answered it, when the caller read it already (stage trigger) */
   deal?: Record<string, any> | null;
-  /** what person 1 typed on the signed Vollmacht / Abtretung (signedPersonFields); undefined → looked up by the offer number */
-  signed?: Record<string, string> | undefined;
+  /** what each insured person typed on the signed Vollmacht / Abtretung (signedByPerson); undefined → looked up by the offer number */
+  signed?: SignedByPerson | undefined;
 }
 export type FileResult =
   | { ok: true; already: true }
@@ -135,26 +137,35 @@ export async function signerOf(payload: any): Promise<string> {
   return String(u?.name || [u?.firstName, u?.lastName].filter(Boolean).join(" ") || "").trim();
 }
 
-/** the fields the insured person (person 1) typed on the signing form: the signing request's prefill
+/** the fields an insured person typed on the signing form. Person 1: the signing request's prefill
  *  (the birth date typed there is carried into it, not into the offer) and the edited fields of the
- *  SIGNED Vollmacht / Abtretung (not the `_p2` documents of person 2); a later document wins. */
+ *  SIGNED Vollmacht / Abtretung; person 2: its own `_p2` documents only (the prefill is person 1's).
+ *  A later document wins. */
 const SIGNED_KEYS = ["geburtsdatum", "kk_versichertennr", "pflegegrad", "kk_pflegegradSeit", "kassenkundeName", "kk_krankenkasseAdresse"] as const;
-export function signedPersonFields(sr: any): Record<string, string> {
+const SIGNED_DOCS: Record<InsuredPerson, string[]> = { 1: ["vollmacht", "abtretung", "abtretung_ah"], 2: ["vollmacht_p2", "abtretung_p2"] };
+export function signedPersonFields(sr: any, person: InsuredPerson = 1): Record<string, string> {
   const out: Record<string, string> = {};
   const put = (src: any) => { for (const k of SIGNED_KEYS) { const v = String(src?.[k] ?? "").trim(); if (v) out[k] = v; } };
-  put({ geburtsdatum: sr?.prefill?.geburtsdatum });
-  for (const key of ["vollmacht", "abtretung", "abtretung_ah"]) {
+  if (person === 1) put({ geburtsdatum: sr?.prefill?.geburtsdatum });
+  for (const key of SIGNED_DOCS[person]) {
     const doc = (sr?.documents ?? []).find((x: any) => x?.key === key && x?.status === "signed");
     if (doc) put(doc.editedFields);
   }
   return out;
 }
+export type SignedByPerson = Record<InsuredPerson, Record<string, string>>;
+export const signedByPerson = (sr: any): SignedByPerson => ({ 1: signedPersonFields(sr, 1), 2: signedPersonFields(sr, 2) });
 
 /** the newest signing request of the offer with a signed document (stage trigger: the offer may have been signed online before) */
-export async function signedFieldsOfOffer(offerNumber: string): Promise<Record<string, string>> {
-  if (!offerNumber) return {};
+export async function signedFieldsOfOffer(offerNumber: string): Promise<SignedByPerson> {
+  if (!offerNumber) return { 1: {}, 2: {} };
   const sr: any = await SigningRequest.findOne({ offerNumber, "documents.status": "signed" }).sort({ createdAt: -1 }).lean().catch(() => null);
-  return sr ? signedPersonFields(sr) : {};
+  return sr ? signedByPerson(sr) : { 1: {}, 2: {} };
+}
+
+/** the PDF's file name: one letter → „Antragsmappe_<Angebot>.pdf“ as before; two → „…_Person1.pdf“ / „…_Person2.pdf“; a rebuild adds „_Version<n>“ */
+export function mappeFileName(offerNumber: string, person: InsuredPerson, letters: number, version?: number): string {
+  return `Antragsmappe_${offerNumber}${letters > 1 ? `_Person${person}` : ""}${version ? `_Version${version}` : ""}.pdf`;
 }
 
 /** the newest stored Badumbau offer of a Kassenkunde for the deal (stage trigger) */
@@ -170,16 +181,24 @@ export async function newestKasseBuOffer(dealId: string): Promise<{ offerNumber:
 export function kassenantragService(d: KassenantragDeps) {
   const now = d.now ?? (() => new Date());
 
-  async function facts(payload: any, offerNumber: string, signed?: Record<string, string>, signerName = ""): Promise<KassenantragFacts> {
-    let workLines: string[] = [], materialLines: string[] = [];
+  /** the offer's work and material lines as the offer document prints them ([] when they cannot be read) */
+  async function offerLines(payload: any, offerNumber: string): Promise<{ workLines: string[]; materialLines: string[] }> {
     try {
       const { data } = await d.renderData(payload);
-      workLines = (data?.PrimaryServiceLines ?? []).map((l: any) => String(l?.ServiceLine ?? ""));
-      materialLines = (data?.MaterialsLines ?? []).filter((l: any) => !l?.IsSub).map((l: any) => String(l?.MaterialLine ?? ""));
+      return {
+        workLines: (data?.PrimaryServiceLines ?? []).map((l: any) => String(l?.ServiceLine ?? "")),
+        materialLines: (data?.MaterialsLines ?? []).filter((l: any) => !l?.IsSub).map((l: any) => String(l?.MaterialLine ?? "")),
+      };
     } catch (err) {
       d.log.warn({ err: msg(err), offerNumber }, "kassenantrag: offer lines could not be read — letter without work lines");
+      return { workLines: [], materialLines: [] };
     }
-    return kassenantragFacts({ payload, offerNumber, workLines, materialLines, signed, signerName });
+  }
+
+  /** the facts of every insured person who gets an Antrag (one per person with a Pflegegrad) */
+  async function facts(payload: any, offerNumber: string, signed: SignedByPerson = { 1: {}, 2: {} }, signerName = ""): Promise<KassenantragFacts[]> {
+    const lines = await offerLines(payload, offerNumber);
+    return insuredPersons(payload?.Kundendaten).map((person) => kassenantragFacts({ payload, offerNumber, ...lines, person, signed: signed[person], signerName }));
   }
 
   async function photosOf(f: KassenantragFacts): Promise<EvidencePhoto[]> {
@@ -188,6 +207,24 @@ export function kassenantragService(d: KassenantragDeps) {
     const docs: any[] = await KassenantragFile.find({ _id: { $in: ids } }).lean();
     return ids.map((id) => docs.find((x) => String(x._id) === id)).filter(Boolean)
       .map((x) => ({ name: String(x.name), mime: String(x.mime), base64: Buffer.from(x.data.buffer ?? x.data).toString("base64") }));
+  }
+
+  /**
+   * Every letter of the filing as a PDF. The photos are the bathroom's (shared answers): read once,
+   * in each letter's Mappe. `photoIds` = the photos named in the answers, `photos` = how many were found.
+   */
+  async function buildMappen(payload: any, offerNumber: string, signed: SignedByPerson, magicplanLink: string, today: Date, version?: number) {
+    const all = await facts(payload, offerNumber, signed, await signerOf(payload));
+    const photos = await photosOf(all[0]!);
+    const att = { photos: photos.length, plan: !!magicplanLink };
+    const letters: MappeLetter[] = all.map((f) => ({ f, att }));
+    const files: { filename: string; base64: string }[] = [];
+    for (const { f } of letters) {
+      const pdf = await d.pdf.htmlToPdf(mappeHtml(f, photos, { magicplanLink, companyName: d.companyName, today }), { margin: MAPPE_MARGINS });
+      files.push({ filename: mappeFileName(offerNumber, f.person, letters.length, version), base64: pdf.toString("base64") });
+    }
+    const photoIds = all[0]!.files.map((x) => x.id).filter((id) => /^[0-9a-f]{24}$/i.test(id));
+    return { letters, files, gaps: combinedGaps(all), photoIds, photosFound: photos.length };
   }
 
   async function fileKassenantrag(r: FileRequest): Promise<FileResult> {
@@ -203,15 +240,11 @@ export function kassenantragService(d: KassenantragDeps) {
       catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: deal read failed — magicplan link unknown"); deal = null; }
     }
     const magicplanLink = magicplanLinkOf(deal);
-    let f: KassenantragFacts, pdf: Buffer, att: AttachmentInput;
+    let m: Awaited<ReturnType<typeof buildMappen>>;
     try {
       const signed = r.signed ?? await signedFieldsOfOffer(r.offerNumber);
       const payload = await withCurrentAnswers(r.dealId, r.offerNumber, r.payload, d.log);
-      f = await facts(payload, r.offerNumber, signed, await signerOf(payload));
-      const photos = await photosOf(f);
-      att = { photos: photos.length, plan: !!magicplanLink };
-      const html = mappeHtml(f, photos, { magicplanLink, companyName: d.companyName, today: now() });
-      pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
+      m = await buildMappen(payload, r.offerNumber, signed, magicplanLink, now());
     } catch (err) {
       // release the claim: a later trigger may try again
       await KassenantragRecord.deleteOne({ _id: r.dealId }).catch(() => {});
@@ -221,8 +254,7 @@ export function kassenantragService(d: KassenantragDeps) {
     const out = { commentId: null as string | null, taskId: null as string | null, commentError: null as string | null, taskError: null as string | null };
     try {
       const c = await d.deals.addTimelineComment({
-        entityType: "deal", entityId: r.dealId, comment: timelineComment(f, att),
-        attachments: [{ filename: `Antragsmappe_${r.offerNumber}.pdf`, base64: pdf.toString("base64") }],
+        entityType: "deal", entityId: r.dealId, comment: timelineComment(m.letters), attachments: m.files,
       });
       out.commentId = c?.result != null ? String(c.result) : null;
     } catch (err) {
@@ -231,8 +263,8 @@ export function kassenantragService(d: KassenantragDeps) {
     }
     try {
       const t = await d.deals.addTask({
-        TITLE: taskTitle(f),
-        DESCRIPTION: taskDescription(f, { trigger: r.trigger, magicplanLink, companyName: d.companyName, ...att }),
+        TITLE: taskTitle(m.letters.map((l) => l.f)),
+        DESCRIPTION: taskDescription(m.letters, { trigger: r.trigger, magicplanLink, companyName: d.companyName }),
         RESPONSIBLE_ID: d.responsibleId ?? TASK_RESPONSIBLE_DEFAULT,
         AUDITORS: TASK_AUDITORS,
         UF_CRM_TASK: [`D_${r.dealId}`],
@@ -249,16 +281,16 @@ export function kassenantragService(d: KassenantragDeps) {
     // Only after the comment with the PDF was stored — otherwise the photos exist nowhere else.
     let photosDeleted = 0;
     if (!out.commentError) {
-      const ids = f.files.map((x) => x.id).filter((id) => /^[0-9a-f]{24}$/i.test(id));
+      const ids = m.photoIds;
       if (ids.length) {
         try { photosDeleted = (await KassenantragFile.deleteMany({ _id: { $in: ids } })).deletedCount ?? 0; }
         catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: photos could not be deleted after filing"); }
       }
     }
     const status = out.commentError || out.taskError ? "partial" : "filed";
-    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: f.gaps, ...out, photosDeleted, finishedAt: now(), ...(photosDeleted ? { photosVersion: 1, photosFiledAt: now() } : {}) } })
+    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: m.gaps, ...out, photosDeleted, finishedAt: now(), ...(photosDeleted ? { photosVersion: 1, photosFiledAt: now() } : {}) } })
       .catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update failed"));
-    return { ok: true, already: false, status, gaps: f.gaps, taskId: out.taskId, commentId: out.commentId };
+    return { ok: true, already: false, status, gaps: m.gaps, taskId: out.taskId, commentId: out.commentId };
   }
 
   /** Does a Mappe exist for the deal? (the step „Antrag Pflegekasse“ shows „Antrag neu erstellen“ then) */
@@ -307,24 +339,20 @@ export function kassenantragService(d: KassenantragDeps) {
       try { deal = (await d.bx.get("crm.deal.get", { id: Number(r.dealId) }))?.result ?? null; }
       catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: deal read failed — magicplan link unknown"); }
       const magicplanLink = magicplanLinkOf(deal);
-      let f: KassenantragFacts, pdf: Buffer, photos: EvidencePhoto[];
+      let m: Awaited<ReturnType<typeof buildMappen>>;
       try {
         const payload = await withCurrentAnswers(r.dealId, offerNumber, stored.payload, d.log);
-        f = await facts(payload, offerNumber, await signedFieldsOfOffer(offerNumber), await signerOf(payload));
-        photos = await photosOf(f);
-        const html = mappeHtml(f, photos, { magicplanLink, companyName: d.companyName, today: started });
-        pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
+        m = await buildMappen(payload, offerNumber, await signedFieldsOfOffer(offerNumber), magicplanLink, started, version);
       } catch (err) {
         d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: rebuilding the Antragsmappe failed — nothing changed");
         throw new KassenantragPdfError(msg(err));
       }
-      const photosMissing = f.files.length - photos.length;
+      const photosMissing = m.photoIds.length - m.photosFound;
       const photosIn = claimed.photosVersion ? { version: Number(claimed.photosVersion), at: claimed.photosFiledAt ?? previousAt } : claimed.photosDeleted ? { version: 1, at: claimed.finishedAt ?? claimed.createdAt } : null;
       let commentId: string | null;
       try {
         const c = await d.deals.addTimelineComment({
-          entityType: "deal", entityId: r.dealId, comment: rebuildComment(timelineComment(f, { photos: photos.length, plan: !!magicplanLink }), { version, previousAt, photosMissing, photosIn }),
-          attachments: [{ filename: `Antragsmappe_${offerNumber}_Version${version}.pdf`, base64: pdf.toString("base64") }],
+          entityType: "deal", entityId: r.dealId, comment: rebuildComment(timelineComment(m.letters), { version, previousAt, photosMissing, photosIn }), attachments: m.files,
         });
         commentId = c?.result != null ? String(c.result) : null;
       } catch (err) {
@@ -332,7 +360,7 @@ export function kassenantragService(d: KassenantragDeps) {
         throw new KassenantragRebuildError("KASSENANTRAG_COMMENT_FAILED", 502, "Die neue Antragsmappe konnte nicht im Auftrag abgelegt werden. Es hat sich nichts geändert – bitte versuchen Sie es später erneut.");
       }
       // the photos that are in this Mappe now leave the app's database (the rule of the first filing)
-      const included = photos.length ? f.files.map((x) => x.id).filter((id) => /^[0-9a-f]{24}$/i.test(id)) : [];
+      const included = m.photosFound ? m.photoIds : [];
       let photosDeleted = 0;
       if (included.length) {
         try { photosDeleted = (await KassenantragFile.deleteMany({ _id: { $in: included } })).deletedCount ?? 0; }
@@ -341,7 +369,7 @@ export function kassenantragService(d: KassenantragDeps) {
       let taskComment: RebuildResult["taskComment"] = "no-task", taskCommentError: string | null = null;
       if (claimed.taskId) {
         try {
-          await d.deals.addTaskComment(claimed.taskId, rebuildTaskComment({ version, previousAt, now: started, gaps: f.gaps, photosMissing, photosIn }));
+          await d.deals.addTaskComment(claimed.taskId, rebuildTaskComment({ version, previousAt, now: started, gaps: m.gaps, photosMissing, photosIn }));
           taskComment = "added";
         } catch (err) {
           taskComment = "failed"; taskCommentError = msg(err);
@@ -349,10 +377,10 @@ export function kassenantragService(d: KassenantragDeps) {
         }
       }
       await KassenantragRecord.updateOne({ _id: r.dealId }, {
-        $set: { version, rebuiltAt: started, rebuildingSince: null, gaps: f.gaps, ...(photosDeleted ? { photosVersion: version, photosFiledAt: started } : {}) },
-        $push: { rebuilds: { version, at: started, by: r.by, offerNumber, commentId, taskComment, taskCommentError, photosMissing, photosDeleted, gaps: f.gaps } },
+        $set: { version, rebuiltAt: started, rebuildingSince: null, gaps: m.gaps, ...(photosDeleted ? { photosVersion: version, photosFiledAt: started } : {}) },
+        $push: { rebuilds: { version, at: started, by: r.by, offerNumber, commentId, taskComment, taskCommentError, photosMissing, photosDeleted, gaps: m.gaps } },
       }).catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update after the rebuild failed"));
-      return { ok: true, version, previousAt, commentId, gaps: f.gaps, taskComment, photosMissing, photosIn: photosMissing ? photosIn : null };
+      return { ok: true, version, previousAt, commentId, gaps: m.gaps, taskComment, photosMissing, photosIn: photosMissing ? photosIn : null };
     } finally {
       await release(); // no-op after the success update (rebuildingSince is null then)
     }
@@ -363,7 +391,7 @@ export function kassenantragService(d: KassenantragDeps) {
     if (!signingQualifies(sr)) return null;
     const payload = sr.payloadSnapshot || {};
     return fileKassenantrag({
-      dealId: String(sr.bitrixEntityId), offerNumber: String(sr.offerNumber || payload.offerNumber || ""), payload, trigger: "signing", signed: signedPersonFields(sr),
+      dealId: String(sr.bitrixEntityId), offerNumber: String(sr.offerNumber || payload.offerNumber || ""), payload, trigger: "signing", signed: signedByPerson(sr),
       by: String(payload?.Kundendaten?.ansprechpartner || "signing"),
     });
   }

@@ -31,11 +31,14 @@ export interface AttachmentInput { photos: number; plan: boolean }
  */
 export function attachmentList(f: KassenantragFacts, a: AttachmentInput): string[] {
   const P = personOf(f.customer.salutation);
+  // two applications (two insured persons): name whose Vollmacht and Abtretung belong to this letter
+  const name = [f.customer.firstName, f.customer.lastName].filter(Boolean).join(" ");
+  const whose = f.coUser?.application && name ? `${P.gen} (${name})` : P.gen;
   return [
     ...(f.kasse.mode === "form" ? ["das ausgefüllte Antragsformular der Pflegekasse"] : []),
-    `die Vollmacht ${P.gen}`,
+    `die Vollmacht ${whose}`,
     `das Angebot ${f.offerNumber} zu den geplanten Maßnahmen`,
-    `die Abtretungserklärung ${P.gen}`,
+    `die Abtretungserklärung ${whose}`,
     ...(a.plan ? ["den Grundriss des Bades (Bestandsplan)"] : []),
     ...(a.photos > 0 ? ["Fotos des Bades"] : []),
   ];
@@ -49,16 +52,28 @@ const OWNER_SENTENCE = {
 } as const;
 export const TENANT_CONSENT_SENTENCE = "Die Wohnung ist gemietet; die Zustimmung des Vermieters liegt vor.";
 export const TENANT_PENDING_SENTENCE = "Die Wohnung ist gemietet; die Zustimmung des Vermieters wird nachgereicht.";
-/** „Eigentum oder Miete?“: owner → the gendered owner sentence; tenant → the landlord sentence; unanswered → none */
+/** person 2's letter: the answer says the home is owned, not that person 2 is its owner — no owner is named */
+export const OWNED_HOME_SENTENCE = "Die Wohnung ist selbst genutztes Wohneigentum.";
+/** „Eigentum oder Miete?“: owner → the gendered owner sentence (person 1, the customer of the offer); tenant → the landlord sentence; unanswered → none */
 export function ownershipSentences(f: KassenantragFacts): string[] {
-  if (f.ownership === "eigentum") return [OWNER_SENTENCE[genderOf(f.customer.salutation)]];
+  if (f.ownership === "eigentum") return [f.person === 2 ? OWNED_HOME_SENTENCE : OWNER_SENTENCE[genderOf(f.customer.salutation)]];
   if (f.ownership === "miete") return [f.landlord === "Ja" ? TENANT_CONSENT_SENTENCE : TENANT_PENDING_SENTENCE];
   return [];
 }
 
-/** who else uses the bath (Kundendaten „2 Personen“) */
+/**
+ * Who else uses the bath (Kundendaten „2 Personen“). The Kassen ask whether a second application is
+ * filed for the co-user (owner 2026-12-04):
+ *  - the other person gets an Antrag too → named, with its Kasse
+ *  - the other person has no Pflegegrad → named as co-user, no second application
+ *  - one person only → the sentence of the one-person offer
+ */
 export function coUserSentences(f: KassenantragFacts): string[] {
-  return [f.secondPerson ? "Das Bad wird außerdem von einer weiteren pflegebedürftigen Person genutzt." : "Weitere pflegebedürftige Personen nutzen das Bad nicht."];
+  const c = f.coUser;
+  if (!c) return ["Weitere pflegebedürftige Personen nutzen das Bad nicht."];
+  if (!c.application) return [c.name ? `Das Bad wird außerdem von ${c.name} genutzt.` : "Das Bad wird außerdem von einer weiteren Person genutzt."];
+  const who = c.name ? `eine weitere pflegebedürftige Person (${c.name})` : "eine weitere pflegebedürftige Person";
+  return [`Das Bad nutzt außerdem ${who}; für sie wird ein eigener Antrag ${c.kasseName ? `bei der ${c.kasseName}` : "bei ihrer Pflegekasse"} gestellt.`];
 }
 
 // ---------------- the measure ----------------

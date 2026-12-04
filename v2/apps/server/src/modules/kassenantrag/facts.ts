@@ -1,12 +1,15 @@
 // Kassenantrag — the facts (KASSENANTRAG-PLAN §15): everything the Antragsmappe and the office texts
 // say is derived here from the stored offer, without I/O. Works for an offer WITHOUT a `kassenantrag`
 // object (the rep never opened the step): then every answer of the step is a gap.
+// Two insured persons (owner 2026-12-04): one set of facts — one letter — per person
+// (@oc/domain insuredPersons); person 2's name, birth date, KVNR, Kasse and Pflegegrad are the
+// Kundendaten `partner…` fields, its care answers `kassenantrag.p2`; the bathroom answers are shared.
 // The texts built from the facts: reason.ts (Begründung), sentences.ts (fixed sentences, subject,
 // attachments), letter-text.ts (letter + mail), office.ts (timeline comment, task).
 import {
-  KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, SHOWER_WHY_ENTRY, applicationModeOf, effectiveOwnership, findKasse, formatBirthDate, formatKvnr,
-  hasExistingShower, kasseLetterAddress, looseNumber, replacesTubByShower, someoneHelps,
-  type ApplicationMode, type KassenantragHelpFrequency, type KassenantragOwnership, type Pflegekasse,
+  KASSENANTRAG_EXISTING, KASSENANTRAG_HELP_FREQUENCY, KASSENANTRAG_HELPERS, SHOWER_WHY_ENTRY, answersForPerson, applicationModeOf, effectiveOwnership, findKasse, formatBirthDate, formatKvnr,
+  hasExistingShower, hasSecondPerson, insuredPersons, kasseLetterAddress, looseNumber, personName, replacesTubByShower, someoneHelps,
+  type ApplicationMode, type InsuredPerson, type KassenantragHelpFrequency, type KassenantragOwnership, type Pflegekasse,
 } from "@oc/domain";
 
 type Fields = Record<string, any>;
@@ -20,9 +23,11 @@ export interface FactsInput {
   workLines?: string[];
   /** the offer's material lines as printed (MaterialsLines) — only to see what is added (grab bar, floor …) */
   materialLines?: string[];
+  /** the insured person the letter is for; default 1 */
+  person?: InsuredPerson | undefined;
   /**
-   * what the insured person (person 1) typed into the signed Vollmacht / Abtretung (filing.ts
-   * signedPersonFields): geburtsdatum, kk_versichertennr, pflegegrad, kassenkundeName,
+   * what this insured person typed into the signed Vollmacht / Abtretung (person 2: the `_p2`
+   * documents; filing.ts signedPersonFields): geburtsdatum, kk_versichertennr, pflegegrad, kassenkundeName,
    * kk_krankenkasseAdresse. Read only where the offer itself has no value (owner 2026-12-03: the birth
    * date is often typed only on the signing form, which stores it in the signing request, not in the offer).
    */
@@ -34,14 +39,19 @@ export interface FactsInput {
 export type Helper = "" | (typeof KASSENANTRAG_HELPERS)[number]["value"];
 export type Existing = Exclude<(typeof KASSENANTRAG_EXISTING)[number]["value"], "nichts">;
 
+/** the other person of a two-person offer: who uses the bath too, and whether an Antrag of its own is filed for it */
+export interface CoUser { name: string; kasseName: string; application: boolean }
+
 export interface KassenantragFacts {
   offerNumber: string;
+  /** the insured person this letter is for */
+  person: InsuredPerson;
   customer: { salutation: string; firstName: string; lastName: string; birthDate: string; insuranceNumber: string; street: string; postalCode: string; city: string };
   /** `mode`: the Kasse has its own form („form“: the letter is a Situationsbeschreibung attached to it) or not („informal“) */
   kasse: { typedName: string; typedAddress: string; entry: Pflegekasse | null; name: string; letterAddress: string[]; mode: ApplicationMode };
   pflegegrad: string;
-  secondPerson: boolean;
-  partnerName: string;
+  /** the other person of a two-person offer; null without „2 Personen“ */
+  coUser: CoUser | null;
   /** „Eigentum oder Miete?“: the step's answer, else Kundendaten's; "" unanswered */
   ownership: KassenantragOwnership;
   /** Kundendaten „Genehmigung des Vermieters liegt vor?“ (Ja / Nein / Noch ausstehend / "") — asked there, not twice */
@@ -186,36 +196,62 @@ function bathAnswers(ka: Fields | null) {
   };
 }
 
+/** the Kundendaten fields of each insured person (person 2: the `partner…` fields of the second person) */
+const INSURED_FIELDS = {
+  1: { salutation: "salutation", firstName: "firstName", lastName: "lastName", birthDate: ["kk_geburtsdatum", "ah_geburtsdatum"], kvnr: ["kk_versichertennr", "ah_versichertenr"], kasse: "kassenkundeName", kasseAddress: "kk_krankenkasseAdresse", pflegegrad: "pflegegrad" },
+  2: { salutation: "partnerSalutation", firstName: "partnerFirstName", lastName: "partnerLastName", birthDate: ["partnerGeburtsdatum"], kvnr: ["partnerKvnr"], kasse: "partnerKassenkundeName", kasseAddress: "partnerKrankenkasseAdresse", pflegegrad: "partnerPflegegrad" },
+} as const;
+
+/** one insured person: the offer's fields first, then what was typed on that person's signed Vollmacht / Abtretung */
+function insuredOf(kd: Fields, sg: Fields, person: InsuredPerson) {
+  const k = INSURED_FIELDS[person];
+  return {
+    salutation: str(kd[k.salutation]), firstName: str(kd[k.firstName]), lastName: str(kd[k.lastName]),
+    birthDate: formatBirthDate(firstOf(...k.birthDate.map((f) => kd[f]), sg.geburtsdatum)),
+    insuranceNumber: formatKvnr(firstOf(...k.kvnr.map((f) => kd[f]), sg.kk_versichertennr)),
+    kasseName: firstOf(kd[k.kasse], sg.kassenkundeName),
+    kasseAddress: firstOf(kd[k.kasseAddress], sg.kk_krankenkasseAdresse),
+    pflegegrad: firstOf(kd[k.pflegegrad], sg.pflegegrad),
+  };
+}
+
+/** the other person of a two-person offer (its Kasse as the list names it), or null */
+function coUserOf(kd: Fields, person: InsuredPerson): CoUser | null {
+  if (!hasSecondPerson(kd)) return null;
+  const other: InsuredPerson = person === 1 ? 2 : 1;
+  const typed = str(kd[INSURED_FIELDS[other].kasse]);
+  return { name: personName(kd, other), kasseName: findKasse(typed)?.name || typed, application: insuredPersons(kd).includes(other) };
+}
+
 export function kassenantragFacts(input: FactsInput): KassenantragFacts {
   const p = input.payload ?? {};
+  const person: InsuredPerson = input.person ?? 1;
   const kd: Fields = p.Kundendaten ?? {};
   const dw: Fields = p.duschwanne ?? {};
-  const ka: Fields | null = p.kassenantrag && typeof p.kassenantrag === "object" ? p.kassenantrag : null;
-  const sg: Fields = input.signed ?? {};
+  const ka: Fields | null = p.kassenantrag && typeof p.kassenantrag === "object" ? answersForPerson(p.kassenantrag, person) : null;
+  const insured = insuredOf(kd, input.signed ?? {}, person);
   const workLines = measureLines((input.workLines ?? []).map(stripBullet).filter(Boolean));
   const materialLines = (input.materialLines ?? []).map(stripBullet).filter(Boolean);
 
-  const typedName = firstOf(kd.kassenkundeName, sg.kassenkundeName), typedAddress = firstOf(kd.kk_krankenkasseAdresse, sg.kk_krankenkasseAdresse);
+  const typedName = insured.kasseName, typedAddress = insured.kasseAddress;
   const entry = findKasse(typedName);
 
   const tasks: string[] = Array.isArray(dw.workTasks) ? dw.workTasks.map(String) : [];
   const trayChosen = !!str(dw.chosenTrayProductId) && dw.trayEnabled !== false;
   const lines = [...workLines, ...materialLines];
-  const secondPerson = !!kd.twoPersons && kd.twoPersons !== "false";
 
   const facts: KassenantragFacts = {
     offerNumber: input.offerNumber,
+    person,
     customer: {
-      salutation: str(kd.salutation), firstName: str(kd.firstName), lastName: str(kd.lastName),
-      // the step's own field first, then the AH name of it, then what was typed on the signed Vollmacht / Abtretung
-      birthDate: formatBirthDate(firstOf(kd.kk_geburtsdatum, kd.ah_geburtsdatum, sg.geburtsdatum)),
-      insuranceNumber: formatKvnr(firstOf(kd.kk_versichertennr, kd.ah_versichertenr, sg.kk_versichertennr)),
+      salutation: insured.salutation, firstName: insured.firstName, lastName: insured.lastName,
+      birthDate: insured.birthDate, insuranceNumber: insured.insuranceNumber,
+      // both persons live at the address of the offer
       street: str(kd.street), postalCode: str(kd.postalCode ?? kd.zip), city: str(kd.city),
     },
     kasse: { typedName, typedAddress, entry, name: entry?.name || typedName, letterAddress: kasseLetterAddress(entry, typedName, typedAddress), mode: applicationModeOf(entry) },
-    pflegegrad: firstOf(kd.pflegegrad, sg.pflegegrad),
-    secondPerson,
-    partnerName: secondPerson ? [str(kd.partnerFirstName), str(kd.partnerLastName)].filter(Boolean).join(" ") : "",
+    pflegegrad: insured.pflegegrad,
+    coUser: coUserOf(kd, person),
     ownership: effectiveOwnership(ka?.ownership, kd.wohnsituation),
     landlord: str(kd.vermieterGenehmigung),
     workLines,
@@ -235,34 +271,41 @@ export function kassenantragFacts(input: FactsInput): KassenantragFacts {
   return facts;
 }
 
+/** a gap is about the insured person (one per letter) or about the bathroom (the same in every letter of the offer) */
+export type GapScope = "person" | "bath";
+
+/** every rule of the gap list: [missing?, text, scope] in the order the office reads them */
+function gapRules(f: KassenantragFacts): [boolean, string, GapScope][] {
+  const k = f.kasse;
+  return [
+    [!f.customer.insuranceNumber, "Versichertennummer", "person"],
+    [!f.customer.birthDate, "Geburtsdatum", "person"],
+    [!k.typedName, "Pflegekasse", "person"],
+    [!!k.typedName && !k.entry, "Pflegekasse nicht in der Liste", "person"],
+    [!k.entry && !k.typedAddress, "Anschrift der Pflegekasse", "person"],
+    [!f.pflegegrad, "Pflegegrad", "person"],
+    [!f.ownership, "Angabe Eigentum oder Miete", "bath"],
+    [f.ownership === "miete" && f.landlord !== "Ja", "Zustimmung des Vermieters", "bath"],
+    [!f.workLines.length, "Leistungen des Angebots (bitte aus dem Angebot übernehmen)", "bath"],
+    [!f.trayChosen, "Duschwanne nicht gewählt", "bath"],
+    [f.trayChosen && f.entryAfterCm === null, "Einstiegshöhe danach (Duschwanne ohne Höhenangabe)", "bath"],
+    [f.entryBeforeCm === null, "Einstiegshöhe heute", "bath"],
+    [!f.hard.length, "Angaben, was schwerfällt", "person"],
+    [!f.helper, "Angabe, wer heute hilft", "person"],
+    [someoneHelps(f.helper) && !f.helpFrequency, "Angabe, wie oft geholfen wird", "person"],
+    [!f.existingAnswered, "Angabe, was schon vorhanden ist", "bath"],
+    [hasExistingShower(f.existing) && !f.showerWhy.length, "Begründung, warum die vorhandene Dusche nicht ausreicht", "bath"],
+    [!f.files.length, "Foto vom Bad", "bath"],
+    [!f.signerName, "Name für „i. A.“ (Ansprechpartner im Angebot)", "bath"],
+  ];
+}
+
 /**
  * THE list of what is missing, in German for the office — the timeline comment, the office task and
- * the rebuild comment read it (office.ts). The letter never shows a gap: a missing answer drops its
- * sentence there (owner 2026-12-04). No gap for a missing consent tick (owner 2026-12-03: the signed
- * Vollmacht covers the application).
+ * the rebuild comment read it (office.ts; two persons: office.ts combinedGaps). The letter never shows
+ * a gap: a missing answer drops its sentence there (owner 2026-12-04). No gap for a missing consent
+ * tick (owner 2026-12-03: the signed Vollmacht covers the application). `scope` narrows the list.
  */
-export function gapsOf(f: KassenantragFacts): string[] {
-  const k = f.kasse;
-  const rules: [boolean, string][] = [
-    [!f.customer.insuranceNumber, "Versichertennummer"],
-    [!f.customer.birthDate, "Geburtsdatum"],
-    [!k.typedName, "Pflegekasse"],
-    [!!k.typedName && !k.entry, "Pflegekasse nicht in der Liste"],
-    [!k.entry && !k.typedAddress, "Anschrift der Pflegekasse"],
-    [!f.pflegegrad, "Pflegegrad"],
-    [!f.ownership, "Angabe Eigentum oder Miete"],
-    [f.ownership === "miete" && f.landlord !== "Ja", "Zustimmung des Vermieters"],
-    [!f.workLines.length, "Leistungen des Angebots (bitte aus dem Angebot übernehmen)"],
-    [!f.trayChosen, "Duschwanne nicht gewählt"],
-    [f.trayChosen && f.entryAfterCm === null, "Einstiegshöhe danach (Duschwanne ohne Höhenangabe)"],
-    [f.entryBeforeCm === null, "Einstiegshöhe heute"],
-    [!f.hard.length, "Angaben, was schwerfällt"],
-    [!f.helper, "Angabe, wer heute hilft"],
-    [someoneHelps(f.helper) && !f.helpFrequency, "Angabe, wie oft geholfen wird"],
-    [!f.existingAnswered, "Angabe, was schon vorhanden ist"],
-    [hasExistingShower(f.existing) && !f.showerWhy.length, "Begründung, warum die vorhandene Dusche nicht ausreicht"],
-    [!f.files.length, "Foto vom Bad"],
-    [!f.signerName, "Name für „i. A.“ (Ansprechpartner im Angebot)"],
-  ];
-  return rules.filter(([missing]) => missing).map(([, text]) => text);
+export function gapsOf(f: KassenantragFacts, scope?: GapScope): string[] {
+  return gapRules(f).filter(([missing, , sc]) => missing && (!scope || sc === scope)).map(([, text]) => text);
 }
