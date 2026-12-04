@@ -1,7 +1,7 @@
 // Kassenantrag: the Pflegekassen list and its rules (KASSENANTRAG-PLAN §15, build prompt §4/§6/§9).
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, PFLEGEKASSEN,
+  DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, PFLEGEKASSEN, SHOWER_WHY_ENTRY, hasExistingShower,
   findKasse, kasseAddressPrefill, kasseLetterAddress, mayPrefillKasseAddress, normalizeKasse,
 } from "../src/index.js";
 
@@ -65,7 +65,21 @@ describe("card answers", () => {
   it("nine default chips; helper and existing value lists with German labels", () => {
     expect(DEFAULT_KASSENANTRAG_CHIPS).toHaveLength(9);
     expect(KASSENANTRAG_HELPERS.map((h) => `${h.value}=${h.label}`)).toEqual(["niemand=Niemand", "angehoerige=Angehörige", "pflegedienst=Pflegedienst"]);
-    expect(KASSENANTRAG_EXISTING.map((h) => h.value)).toEqual(["ebenerdige-dusche", "haltegriffe", "wannenlift", "nichts"]);
-    expect(KASSENANTRAG_EXISTING.map((h) => h.label)).toEqual(["Ebenerdige Dusche", "Haltegriffe", "Wannenlift", "Nichts davon"]);
+    expect(KASSENANTRAG_EXISTING.map((h) => h.value)).toEqual(["ebenerdige-dusche", "dusche", "haltegriffe", "wannenlift", "nichts"]);
+    expect(KASSENANTRAG_EXISTING.map((h) => h.label)).toEqual(["Ebenerdige Dusche", "Dusche mit Einstieg (Duschwanne)", "Haltegriffe", "Wannenlift", "Nichts davon"]);
+  });
+});
+
+describe("existing shower and care questions (owner 2026-12-03)", () => {
+  it("five fixed reasons, the cm asked with „Einstieg zu hoch“; Ja / Nein", () => {
+    expect(KASSENANTRAG_SHOWER_WHY).toEqual(["Einstieg zu hoch", "Zu eng für Hilfe oder Sitz", "Kein sicheres Sitzen möglich", "Rutschig / kein fester Halt", "Tür oder Vorhang hindert beim Einsteigen"]);
+    expect(KASSENANTRAG_SHOWER_WHY).toContain(SHOWER_WHY_ENTRY);
+    expect(KASSENANTRAG_YES_NO.map((o) => `${o.value}=${o.label}`)).toEqual(["ja=Ja", "nein=Nein"]);
+  });
+  it("hasExistingShower: either shower; nothing else", () => {
+    expect(hasExistingShower(["dusche"])).toBe(true);
+    expect(hasExistingShower(["haltegriffe", "ebenerdige-dusche"])).toBe(true);
+    expect(hasExistingShower(["nichts"])).toBe(false);
+    expect(hasExistingShower(undefined)).toBe(false);
   });
 });

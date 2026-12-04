@@ -6,24 +6,34 @@
 //    gestellt?“ Nein and „Darf EmC2 für Sie diesen Antrag stellen?“ Ja (owner 2026-12-02; the rule:
 //    features/offer/steps.ts kassenantragStepShown). Otherwise no step, nothing deleted
 //  - stored in the offer, top level `kassenantrag` (outside Kundendaten, so no document, price,
-//    customer record or copied offer reads it): { on, hard, entryBeforeCm, consent, files, helper, existing }.
+//    customer record or copied offer reads it): { on, hard, entryBeforeCm, consent, files, helper, existing,
+//    showerWhy, showerEntryCm, carerStrained, upgradePending }.
 //    Every answer given on the step stores `on: true` (the former card switch; an older `on: false`
 //    stays until the next answer)
 //  - „Was fällt schwer?“: chip texts; an own point is selected at once (stored as text) and proposed
 //    to the shared list (an admin confirms it). Own points not in the confirmed list stay as chips
 //  - „Wer hilft?“ one of three, tapped again → cleared; „Was ist vorhanden?“ several, „Nichts davon“
 //    and the others exclude each other
+//  - owner 2026-12-03 (rejections after nine real cases): „Dusche mit Einstieg (Duschwanne)“ joins
+//    „Was ist vorhanden?“; while any shower is ticked: „Warum reicht die vorhandene Dusche nicht aus?“
+//    (chips + own point, the same mechanism as „Was fällt schwer?“, but NOT proposed to the shared list)
+//    and with „Einstieg zu hoch“ an optional cm field. Unticking the shower hides the follow-up and
+//    keeps what was stored (the server reads it only while a shower is ticked)
+//  - „Ist die Pflege im Bad für die helfende Person körperlich belastend?“ (only while Angehörige or
+//    Pflegedienst helps) and „Wurde eine Höherstufung des Pflegegrads beantragt?“: Ja / Nein, tapped
+//    again → cleared. Both are extra facts for the reason, not counted in the status line
 //  - „Einstieg heute“ as typed (comma allowed); „danach“ from the chosen tray: Slate 3 cm, Badolux
 //    2,6 cm (the Duschwanne's series heights), else the height of the size label „W x L x H cm“ —
 //    the same rule as the server's Antragsmappe (modules/kassenantrag/facts.ts trayHeightCm)
 //  - Versichertennummer and Geburtsdatum are the Kundendaten fields of the other offer types
 //    (`kk_versichertennr`, `kk_geburtsdatum`), so documents and the Antragsmappe read them
-//  - status „Antrag: X von 7 Angaben“ ; internal, never an error
+//  - status „Antrag: X von N Angaben“ ; internal, never an error. N = 7, or 8 while a shower is ticked
+//    as existing (then „warum Dusche nicht reicht“ is one of them)
 //  - the Kasse: suggestions from the Pflegekassen list while typing (stays free text); a picked one
 //    fills „Adresse der Krankenkasse“ only when that is empty and the list address is a full one
 import {
   DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_FILES_PER_KEY, KASSENANTRAG_HELPERS,
-  kasseAddressPrefill, normalizeKasse, type Pflegekasse,
+  hasExistingShower, kasseAddressPrefill, normalizeKasse, type KassenantragYesNo, type Pflegekasse,
 } from "@oc/domain";
 import { isDraftKey } from "@oc/api-contract";
 import { kassenantragStepShown } from "../../offer/index.js";
@@ -36,7 +46,11 @@ export const KA = "kassenantrag";
 export type Helper = "" | (typeof KASSENANTRAG_HELPERS)[number]["value"];
 export type Existing = (typeof KASSENANTRAG_EXISTING)[number]["value"];
 export interface PhotoRef { id: string; name: string }
-export interface Answers { on: boolean; hard: string[]; entryBeforeCm: string; consent: boolean; files: PhotoRef[]; helper: Helper; existing: Existing[] }
+export type YesNo = KassenantragYesNo;
+export interface Answers {
+  on: boolean; hard: string[]; entryBeforeCm: string; consent: boolean; files: PhotoRef[]; helper: Helper; existing: Existing[];
+  showerWhy: string[]; showerEntryCm: string; carerStrained: YesNo; upgradePending: YesNo;
+}
 
 export const TEXT = {
   title: "Antrag an die Pflegekasse vorbereiten",
@@ -47,6 +61,10 @@ export const TEXT = {
   ownPointAdd: "Hinzufügen",
   helper: "Wer hilft heute beim Waschen?",
   existing: "Was ist schon vorhanden?",
+  showerWhy: "Warum reicht die vorhandene Dusche nicht aus?",
+  showerEntryLabel: "Einstieg der vorhandenen Dusche in cm",
+  carerStrained: "Ist die Pflege im Bad für die helfende Person körperlich belastend?",
+  upgradePending: "Wurde eine Höherstufung des Pflegegrads beantragt?",
   entry: "Einstieg heute",
   entryLabel: "Einstieg heute in cm",
   after: "→ danach",
@@ -54,6 +72,7 @@ export const TEXT = {
   afterHint: "„Danach“ kommt aus der gewählten Duschwanne.",
   photo: "Foto vom Bad heute",
   photoOptional: "freiwillig",
+  optional: "freiwillig",
   photoAdd: "Foto aufnehmen / wählen",
   photoBusy: "Foto wird hochgeladen …",
   photoFull: "Höchstens 4 Fotos.",
@@ -73,6 +92,8 @@ const EXISTING: readonly string[] = KASSENANTRAG_EXISTING.map((e) => e.value);
 /** the step exists: switch on, Badumbau, Kassenkunde, no application yet and EmC2 may apply (`kd`: the offer's Kundendaten) */
 export const showStep = (flag: boolean, type: string | null | undefined, kd: unknown): boolean => kassenantragStepShown(flag, type, kd);
 
+const yesNo = (v: unknown): YesNo => (v === "ja" || v === "nein" ? v : "");
+
 /** the stored answers, read loosely (an older or partly stored object) */
 export function answersOf(stored: unknown): Answers {
   const k = obj(stored);
@@ -85,6 +106,10 @@ export function answersOf(stored: unknown): Answers {
     files: Array.isArray(k.files) ? k.files.filter((f) => f && typeof f === "object" && str((f as Fields).id)).map((f) => ({ id: str((f as Fields).id), name: str((f as Fields).name) })) : [],
     helper: (HELPERS.includes(str(k.helper)) ? str(k.helper) : "") as Helper,
     existing: list(k.existing).filter((v) => EXISTING.includes(v)) as Existing[],
+    showerWhy: list(k.showerWhy),
+    showerEntryCm: str(k.showerEntryCm),
+    carerStrained: yesNo(k.carerStrained),
+    upgradePending: yesNo(k.upgradePending),
   };
 }
 
@@ -116,6 +141,32 @@ export function toggleExisting(existing: readonly Existing[], value: Existing, o
   return [...existing.filter((e) => e !== "nichts" && e !== value), value];
 }
 
+// ---- the existing shower, the care situation (owner 2026-12-03) ----
+/** a shower is ticked as existing → „Warum reicht die vorhandene Dusche nicht aus?“ is asked */
+export const showerExists = (a: Pick<Answers, "existing">): boolean => hasExistingShower(a.existing);
+/** „Ist die Pflege … belastend?“ is asked only while Angehörige or the Pflegedienst help */
+export const asksStrain = (a: Pick<Answers, "helper">): boolean => a.helper === "angehoerige" || a.helper === "pflegedienst";
+/** Ja / Nein, tapped again → cleared */
+export const pickYesNo = (current: YesNo, value: YesNo): YesNo => (current === value ? "" : value);
+
+/**
+ * Like-for-like (Angebotscheck, Kassenkunde): the work items replace an item by the same kind WITHOUT
+ * the conversion bathtub → shower — the Kassen often reject that as a modernisation. Read from the
+ * ticked work tasks (`duschwanne.workTasks`), which the Umbauart sets and a hand change overrides, so
+ * they are what the offer prints:
+ *  - "shower": old tray out (remove_showertub) and a new tray in (install_tray), no bathtub removed
+ *  - "bathtub": bathtub out (remove_tub) and a new bathtub in (install_bathtub), no tray in, no tray out
+ *  - anything with remove_tub + install_tray is the tub → shower conversion: never like-for-like
+ * Not detected: an Umbauart without these tasks (ohne Rückbau), free tasks, a Sitzbadewanne.
+ */
+export function likeForLike(duschwanne: unknown): "shower" | "bathtub" | null {
+  const t = new Set(Array.isArray(obj(duschwanne).workTasks) ? (obj(duschwanne).workTasks as unknown[]).map(String) : []);
+  if (t.has("remove_tub") && t.has("install_tray")) return null;
+  if (t.has("remove_showertub") && t.has("install_tray") && !t.has("remove_tub")) return "shower";
+  if (t.has("remove_tub") && t.has("install_bathtub") && !t.has("install_tray") && !t.has("remove_showertub")) return "bathtub";
+  return null;
+}
+
 // ---- Einstieg ----
 export const QUICK_PICKS = ["45", "50", "55", "60"] as const;
 /** the series heights of the Duschwanne step: Badolux (standard) and Hassmann Slate (premium) */
@@ -135,11 +186,20 @@ export const cmText = (n: number): string => `${String(n).replace(".", ",")} cm`
 
 // ---- status ----
 export const STATUS_PARTS = ["schwerfällt", "wer hilft", "vorhanden", "Einstieg heute", "Foto", "Versichertennummer", "Geburtsdatum"] as const;
+/** counted only while a shower is ticked as existing */
+export const STATUS_SHOWER_PART = "warum Dusche nicht reicht";
 export interface Status { count: number; total: number; missing: string[] }
-/** the seven answers counted. No consent tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht; `consent` stays in the stored shape for older offers. */
+/** the seven answers counted, plus the reason for the existing shower while one is ticked. Not
+ *  counted: „belastend?“ and „Höherstufung?“ (extra facts; „Nein“ is as complete as „Ja“). No consent
+ *  tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht; `consent` stays in the stored shape for older offers. */
 export function statusOf(a: Answers, kd: Fields): Status {
-  const given = [a.hard.length > 0, !!a.helper, a.existing.length > 0, !!a.entryBeforeCm.trim(), a.files.length > 0, !!str(kd.kk_versichertennr).trim(), !!str(kd.kk_geburtsdatum).trim()];
-  return { count: given.filter(Boolean).length, total: given.length, missing: STATUS_PARTS.filter((_, i) => !given[i]) };
+  const parts: [string, boolean][] = [
+    [STATUS_PARTS[0], a.hard.length > 0], [STATUS_PARTS[1], !!a.helper], [STATUS_PARTS[2], a.existing.length > 0],
+    ...(showerExists(a) ? [[STATUS_SHOWER_PART, a.showerWhy.length > 0] as [string, boolean]] : []),
+    [STATUS_PARTS[3], !!a.entryBeforeCm.trim()], [STATUS_PARTS[4], a.files.length > 0],
+    [STATUS_PARTS[5], !!str(kd.kk_versichertennr).trim()], [STATUS_PARTS[6], !!str(kd.kk_geburtsdatum).trim()],
+  ];
+  return { count: parts.filter(([, g]) => g).length, total: parts.length, missing: parts.filter(([, g]) => !g).map(([n]) => n) };
 }
 export const statusLine = (s: Status): string => `Antrag: ${s.count} von ${s.total} Angaben`;
 export const missingLine = (s: Status): string => (s.missing.length ? `fehlt: ${s.missing.join(", ")} – kein Hindernis, das Büro wird informiert.` : "");

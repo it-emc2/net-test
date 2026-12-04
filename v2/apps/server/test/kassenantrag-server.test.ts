@@ -230,6 +230,13 @@ describe("filing", () => {
     expect(htmls[0]).toContain("data:image/jpeg;base64,");
     expect(htmls[0]).toContain("i. A. Test Berater");
     expect(htmls[0]).toContain("Hilfe beim Waschen heute: Pflegedienst");
+    // the reason built from the answers (owner 2026-12-03) — in the task's copy text and in the Mappe; no stock paragraph
+    for (const t of [desc, htmls[0]!]) {
+      expect(t).toContain("Im Bad befindet sich heute eine Badewanne; die Einstiegshöhe beträgt ca. 55 cm.");
+      expect(t).toContain("Beim Waschen ist die Versicherte heute auf die Hilfe eines Pflegedienstes angewiesen. Die Maßnahme erleichtert die häusliche Pflege erheblich.");
+      expect(t).toContain("Die Einstiegshöhe sinkt dabei von ca. 55 cm auf ca. 2,6 cm.");
+      expect(t).not.toContain("Aufgrund der bestehenden körperlichen Einschränkungen");
+    }
     const rec: any = await db().collection("kassenantraege").findOne({ _id: "4711" as any });
     expect(rec).toMatchObject({ dealId: "4711", offerNumber: "ANG2026-1204-110000", trigger: "signing", status: "filed", gaps: [], taskId: "9911", commentId: "777", by: "ap@example.test" });
   });

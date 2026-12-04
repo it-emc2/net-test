@@ -6,7 +6,8 @@ import { ChevronRight } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Button, Card, CardTitle, Check, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
-import { STEPS, useOfferStore, usePrice } from "../../offer/index.js";
+import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
+import { STEPS, kassenantragStepShown, useOfferStore, usePrice } from "../../offer/index.js";
 import { arbeitenChanges, toggleTask } from "../arbeiten/rules.js";
 import { STATUS_TEXT, acknowledged, check, type Price, type Row, type Status } from "./rules.js";
 
@@ -56,7 +57,9 @@ export function Angebotscheck() {
   const { dealId = "", type = "bu" } = useParams();
   const offer = useOfferStore((s) => s.offer) as Record<string, unknown> | null;
   const price = usePrice();
-  const result = check(offer, price.data as Price | null);
+  // the rows „Antrag Pflegekasse“ only while that step is shown (the step list's own condition)
+  const kassenantrag = kassenantragStepShown(useKassenantragOn(), type, offer?.Kundendaten);
+  const result = check(offer, price.data as Price | null, { kassenantrag });
   const shown = result.groups.filter((g) => g.rows.length);
   return (
     <Card aria-labelledby="check-title">

@@ -8,7 +8,13 @@
 //  - what today's UI reads from the page is read here from the offer itself (same fields)
 //  - stored by this step: `zusammenfassung.checkAck` ("Nicht nötig", and "Nein" on a Rückbau
 //    question); "Ja" ticks the removal task as if ticked by hand on the step Arbeiten
+//  - v2 only (owner 2026-12-03): while the step „Antrag Pflegekasse“ is shown for this offer (the
+//    caller passes `{ kassenantrag: kassenantragStepShown(…) }`, the step list's own condition), a
+//    group „Antrag Pflegekasse“ with hints (gelb, never rot) on what the Kassen reject: the existing
+//    equipment unanswered or an existing shower without a reason, the care situation unanswered, and
+//    a like-for-like replacement (kassenantrag-rules.ts likeForLike). Absent for every other offer
 import { markupView } from "../markup/rules.js";
+import { answersOf, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
 import { NONE_TEXT, isNone, type NoneCat } from "../optional/none.js";
 
 type Fields = Record<string, unknown>;
@@ -24,7 +30,7 @@ export interface Row {
   /** the details are internal (the markup): hidden in the Kundenmodus, the line itself stays */
   internal?: true;
 }
-export type GroupKey = "arbeiten" | "material" | "optional";
+export type GroupKey = "arbeiten" | "material" | "optional" | "kassenantrag";
 export interface Group { key: GroupKey; title: string; target: string; status: Status; rows: Row[]; counts: { status: Status; count: number }[] }
 export interface Result { status: Status; groups: Group[] }
 
@@ -35,6 +41,7 @@ export const GROUPS: readonly { key: GroupKey; title: string; target: string }[]
   { key: "arbeiten", title: "Auszuführende Arbeiten", target: "Arbeiten" },
   { key: "material", title: "Material für Badumbau", target: "Duschwanne" },
   { key: "optional", title: "Optionale Produkte", target: "Optional" },
+  { key: "kassenantrag", title: "Antrag Pflegekasse", target: "Kassenantrag" },
 ];
 
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
@@ -70,7 +77,13 @@ export interface Selection {
   umbauart: string;
   markup: { min: number; reason: string } | null;
 }
-interface Ctx { services: Fields; materials: Fields; optionals: Fields; sel: Selection }
+interface Ctx {
+  services: Fields; materials: Fields; optionals: Fields; sel: Selection;
+  /** the answers of „Antrag Pflegekasse“ — null when that step is not shown for this offer */
+  ka: KaAnswers | null;
+  /** the offer's `duschwanne` (work tasks) */
+  dw: Fields;
+}
 
 const lineQty = (materials: Fields, pid: string, cat?: string) => lines(materials).filter((l) => idOf(l) === pid && inCategory(l, cat)).reduce((n, l) => n + (Number(l?.qty) || 0), 0);
 /** a Wandverkleidung line — the Fußboden uses the same Flächenkleber article */
@@ -95,6 +108,14 @@ const TRAY_ACC = [["abdichtSet", "Wannenabdichtband-Set"], ["drainSet", "Ablaufg
 
 type Hit = string | false | null | undefined;
 interface Rule { id: string; group: GroupKey; target?: string; title: string; severity: Status; ackable?: boolean; internal?: true; applies?: (ctx: Ctx) => boolean; test: (ctx: Ctx) => Hit | Hit[] }
+/** the texts of the rows „Antrag Pflegekasse“ (owner 2026-12-03) */
+export const KA_CHECK_TEXT = {
+  existing: "Nicht beantwortet: Was ist schon vorhanden? Kassen lehnen ab, wenn schon eine Dusche vorhanden ist und der Antrag dazu nichts sagt.",
+  showerWhy: "Eine Dusche ist schon vorhanden – bitte angeben, warum sie nicht ausreicht.",
+  helper: "Nicht beantwortet: Wer hilft heute beim Waschen?",
+  likeForLike: "Ersatz gleicher Art (z. B. Dusche gegen Dusche) – Kassen lehnen das häufig als Modernisierung ab. Bitte im Antrag begründen, warum der Tausch pflegebedingt nötig ist.",
+} as const;
+
 /** Standing checks. `test` returns nothing when the rule passes, else the problem text(s). */
 export const RULES: readonly Rule[] = [
   { id: "aufschlag-unter-min", group: "arbeiten", target: "rabatt", title: "Aufschlag", severity: "gelb", internal: true,
@@ -174,6 +195,16 @@ export const RULES: readonly Rule[] = [
     test: ({ materials }) => { const ls = lines(materials); return hasCategory(ls, "Duschwanne") && !hasCategory(ls, "Duschabtrennung") && "Duschwanne ohne Duschabtrennung/Duschvorhang."; } },
   { id: "optional-ohne-menge", group: "optional", title: "Optionale Produkte mit Menge", severity: "gelb",
     test: ({ optionals }) => lines(optionals).filter((l) => Number(l?.qty) <= 0).map((l) => `Menge 0: ${nameOf(l)}`) },
+  // Antrag Pflegekasse (only while its step is shown): hints, never an error
+  { id: "kassenantrag-vorhanden", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: vorhandene Ausstattung", severity: "gelb",
+    applies: ({ ka }) => !!ka,
+    test: ({ ka }) => (!ka!.existing.length ? KA_CHECK_TEXT.existing : showerExists(ka!) && !ka!.showerWhy.length ? KA_CHECK_TEXT.showerWhy : null) },
+  { id: "kassenantrag-pflegesituation", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Pflegesituation", severity: "gelb",
+    applies: ({ ka }) => !!ka, test: ({ ka }) => !ka!.helper && KA_CHECK_TEXT.helper },
+  // shower → shower is answered by the reason why the existing shower is not sufficient; bathtub → bathtub has no such answer
+  { id: "kassenantrag-gleiche-art", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Ersatz gleicher Art", severity: "gelb",
+    applies: ({ ka, dw }) => !!ka && likeForLike(dw) !== null,
+    test: ({ ka, dw }) => !(likeForLike(dw) === "shower" && showerExists(ka!) && ka!.showerWhy.length > 0) && KA_CHECK_TEXT.likeForLike },
 ];
 
 /** `answered`: the user said explicitly that no product comes („Kein …“) — a ticked task without a
@@ -292,10 +323,15 @@ function rueckbauRows(sel: Selection): Row[] {
   return rows;
 }
 
+/** What the check needs besides the offer: `kassenantrag` — the step „Antrag Pflegekasse“ is shown
+ *  for this offer (features/offer kassenantragStepShown with the server's switch); absent → false. */
+export interface CheckOptions { kassenantrag?: boolean }
+
 /** The check of an offer with its price. */
-export function check(offer: Fields | null | undefined, price: Price | null | undefined): Result {
+export function check(offer: Fields | null | undefined, price: Price | null | undefined, opts: CheckOptions = {}): Result {
   const sel = selectionOf(offer ?? {}, price);
-  const ctx: Ctx = { services: obj(price?.servicesDisplayUI ?? price?.services), materials: obj(price?.materialsDisplayUI ?? price?.materials), optionals: obj(price?.optionalDisplayUI), sel };
+  const ctx: Ctx = { services: obj(price?.servicesDisplayUI ?? price?.services), materials: obj(price?.materialsDisplayUI ?? price?.materials), optionals: obj(price?.optionalDisplayUI), sel,
+    ka: opts.kassenantrag ? answersOf(obj(offer).kassenantrag) : null, dw: obj(obj(offer).duschwanne) };
   const all = [...standingRows(ctx), ...workRows(sel), ...rueckbauRows(sel)];
   const groups = GROUPS.map((g) => {
     const rows = all.filter((r) => r.group === g.key).sort((a, b) => RANK[b.status] - RANK[a.status]); // worst first

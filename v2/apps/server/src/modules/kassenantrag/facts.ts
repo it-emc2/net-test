@@ -3,7 +3,7 @@
 // letter text, the mail draft, the task texts and the task's deadline. Works for an offer WITHOUT a
 // `kassenantrag` object (the rep never opened the card): then every answer of the card is a gap.
 import {
-  KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, findKasse, formatBirthDate, formatKvnr, kasseLetterAddress, looseNumber, type Pflegekasse,
+  KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, SHOWER_WHY_ENTRY, findKasse, formatBirthDate, formatKvnr, hasExistingShower, kasseLetterAddress, looseNumber, type Pflegekasse,
 } from "@oc/domain";
 
 type Fields = Record<string, any>;
@@ -47,7 +47,15 @@ export interface KassenantragFacts {
   cardOn: boolean;
   hard: string[];
   helper: "" | "niemand" | "angehoerige" | "pflegedienst";
-  existing: ("ebenerdige-dusche" | "haltegriffe" | "wannenlift")[];
+  existing: Exclude<(typeof KASSENANTRAG_EXISTING)[number]["value"], "nichts">[];
+  /** „Warum reicht die vorhandene Dusche nicht aus?“ — the chip texts and own points; [] when no shower exists */
+  showerWhy: string[];
+  /** the existing shower's entry height (cm), only with the chip „Einstieg zu hoch“ */
+  showerEntryCm: number | null;
+  /** the care in the bath is physically straining for the helper: true / false / null (not asked or not answered; asked only for Angehörige / Pflegedienst) */
+  carerStrained: boolean | null;
+  /** a higher Pflegegrad has been applied for: true / false / null (not answered) */
+  upgradePending: boolean | null;
   consent: boolean;
   files: { id: string; name: string }[];
   /** German, for the office */
@@ -152,6 +160,13 @@ export function kassenantragFacts(input: FactsInput): KassenantragFacts {
   const rawExisting: string[] = ka && Array.isArray(ka.existing) ? ka.existing.map(str) : [];
   const existing = existingValues.filter((v) => rawExisting.includes(v)) as KassenantragFacts["existing"];
   const existingAnswered = rawExisting.some((v) => v === "nichts" || existingValues.includes(v));
+  const showerExists = hasExistingShower(existing);
+  const showerWhy = showerExists && ka && Array.isArray(ka.showerWhy) ? [...new Set(ka.showerWhy.map(str).filter(Boolean))] : [];
+  const showerCm = showerWhy.includes(SHOWER_WHY_ENTRY) ? looseNumber(ka?.showerEntryCm) : 0;
+  const showerEntryCm = showerCm > 0 && showerCm < 200 ? showerCm : null;
+  const yesNo = (v: unknown): boolean | null => (str(v) === "ja" ? true : str(v) === "nein" ? false : null);
+  const carerStrained = helper === "angehoerige" || helper === "pflegedienst" ? yesNo(ka?.carerStrained) : null;
+  const upgradePending = yesNo(ka?.upgradePending);
   const files = ka && Array.isArray(ka.files) ? ka.files.filter((f: any) => f && str(f.id)).map((f: any) => ({ id: str(f.id), name: str(f.name) })) : [];
   const consent = ka?.consent === true;
 
@@ -182,7 +197,7 @@ export function kassenantragFacts(input: FactsInput): KassenantragFacts {
   if (!hard.length) gaps.push("Angaben, was schwerfällt");
   if (!helper) gaps.push("Angabe, wer heute hilft");
   if (!existingAnswered) gaps.push("Angabe, was schon vorhanden ist");
-  if (existing.includes("ebenerdige-dusche")) gaps.push("Begründung, warum die vorhandene Dusche nicht ausreicht");
+  if (showerExists && !showerWhy.length) gaps.push("Begründung, warum die vorhandene Dusche nicht ausreicht");
   if (!files.length) gaps.push("Foto vom Bad");
   // no gap for a missing consent tick (owner 2026-12-03): the tick left the step, the signed Vollmacht covers the application
 
@@ -194,7 +209,7 @@ export function kassenantragFacts(input: FactsInput): KassenantragFacts {
     secondPerson,
     partnerName: secondPerson ? [str(kd.partnerFirstName), str(kd.partnerLastName)].filter(Boolean).join(" ") : "",
     wohnsituation, landlord, workLines, conversion, trayChosen, entryBeforeCm, entryAfterCm, added,
-    cardOn: ka?.on === true, hard, helper, existing, consent, files, gaps,
+    cardOn: ka?.on === true, hard, helper, existing, showerWhy, showerEntryCm, carerStrained, upgradePending, consent, files, gaps,
   };
 }
 
@@ -234,23 +249,83 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const MODERNISATION_SENTENCE = "Es handelt sich nicht um eine Modernisierung, sondern um eine Anpassung des Wohnumfeldes an die pflegebedingten Einschränkungen.";
 export const LEVEL_SHOWER_MARKER = "[BITTE ERGÄNZEN: warum]";
 
-/** the fixture of the standard sentence: Badewanne if a work item mentions Badewanne/Wanne (not Duschwanne), else Duschwanne if one mentions Dusch, else Sanitäreinrichtungen */
-export function standardFixture(workLines: string[]): "Badewanne" | "Duschwanne" | "Sanitäreinrichtungen" {
-  if (workLines.some((l) => /wanne/i.test(l.replace(/duschwanne/gi, "")))) return "Badewanne";
-  if (workLines.some((l) => /dusch/i.test(l))) return "Duschwanne";
-  return "Sanitäreinrichtungen";
-}
-export const standardSentence = (workLines: string[]) =>
-  `Aufgrund der bestehenden körperlichen Einschränkungen ist die sichere Nutzung der bisherigen ${standardFixture(workLines)} erheblich beeinträchtigt. ` +
-  "Die beantragten Maßnahmen sind zur Reduzierung des Sturzrisikos, zur Erhaltung der Restselbstständigkeit sowie zur Verbesserung des individuellen Wohnumfeldes gemäß § 40 SGB XI erforderlich.";
+/** the clause of each fixed „Warum reicht die vorhandene Dusche nicht aus?“ chip (subject: the shower, feminine) */
+const SHOWER_WHY_CLAUSE: Record<string, (entryCm: number | null) => string> = {
+  "Einstieg zu hoch": (n) => (n !== null ? `der Einstieg ist mit ${cm(n)} zu hoch` : "der Einstieg ist zu hoch"),
+  "Zu eng für Hilfe oder Sitz": () => "sie ist zu eng für eine helfende Person oder einen Duschsitz",
+  "Kein sicheres Sitzen möglich": () => "ein sicheres Sitzen ist darin nicht möglich",
+  "Rutschig / kein fester Halt": () => "der Boden ist rutschig und bietet keinen festen Halt",
+  "Tür oder Vorhang hindert beim Einsteigen": () => "die Duschtür oder der Vorhang behindert das Einsteigen",
+};
+/** „a, b und c“ */
+const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}` : xs[0] ?? "");
+const quoted = (xs: string[]) => andList(xs.map((x) => `„${x}“`));
 
 /**
- * Deterministic German reason: fixed fragments per default chip, a generic one for any other text,
- * the care situation (helper), what exists already, both heights when known. No answers at all →
- * an empty individual part. `text` = individual + standard sentence + the modernisation sentence.
+ * The aim in the Kassen's own words (owner 2026-12-03: one of three purposes suffices — 1. care at
+ * home made possible at all, 2. overburdening prevented / care considerably eased, 3. dependence on
+ * personal help reduced / a largely independent life restored). Follows ONLY from „Wer hilft?“ and
+ * „belastend?“; nothing answered → both aims named as aims, no fact claimed.
  */
-export function reasonText(f: KassenantragFacts): { individual: string; standard: string; text: string } {
+export function purposeSentence(f: KassenantragFacts): string {
+  if (f.helper === "niemand") return "Die Maßnahme verringert die Abhängigkeit von personeller Hilfe und stellt eine möglichst selbstständige Lebensführung wieder her.";
+  if (f.helper === "angehoerige" || f.helper === "pflegedienst") {
+    return f.carerStrained === true
+      ? `Die Maßnahme verhindert eine Überforderung ${f.helper === "angehoerige" ? "der Pflegeperson" : "der Pflegekräfte"} und erleichtert die häusliche Pflege erheblich.`
+      : "Die Maßnahme erleichtert die häusliche Pflege erheblich.";
+  }
+  return "Ziel der Maßnahme ist, die häusliche Pflege erheblich zu erleichtern, die Abhängigkeit von personeller Hilfe zu verringern und eine möglichst selbstständige Lebensführung wiederherzustellen.";
+}
+/** „Ziel der Maßnahme“ in the letter's list — the same purpose as the reason */
+export function aimText(f: KassenantragFacts): string {
+  if (f.helper === "niemand") return "die Abhängigkeit von personeller Hilfe wird verringert und eine möglichst selbstständige Lebensführung wiederhergestellt";
+  if ((f.helper === "angehoerige" || f.helper === "pflegedienst") && f.carerStrained === true)
+    return `eine Überforderung ${f.helper === "angehoerige" ? "der Pflegeperson" : "der Pflegekräfte"} wird verhindert und die häusliche Pflege erheblich erleichtert`;
+  if (f.helper) return AIM_TEXT;
+  return `${AIM_TEXT} und eine möglichst selbstständige Lebensführung wiederhergestellt`;
+}
+
+/**
+ * The reason, built ONLY from what the rep entered and what the offer holds (owner 2026-12-03 —
+ * replaces the stock paragraph the Kassen rejected). Order, each sentence only when its fact exists:
+ *  1. Ist-Zustand: what is in the bath today (from the work items) and its entry height; aids that
+ *     exist; an existing shower: why it is not sufficient (chips, own points, cm) — or, without a
+ *     reason, the marker for the office (never an invented reason)
+ *  2. what is hard (the chips of „Was fällt schwer?“)
+ *  3. care situation: Pflegegrad, pending upgrade, who helps, strain on the helper
+ *  4. purpose (purposeSentence)
+ *  5. what the measure changes: the conversion with the added items, entry before → after
+ *  6. the sentence that separates the measure from a modernisation
+ * `individual` = 1–5, `text` = individual + the modernisation sentence.
+ */
+export function reasonText(f: KassenantragFacts): { individual: string; text: string } {
   const P = personOf(f.customer.salutation);
+  const parts: string[] = [];
+
+  // 1. Ist-Zustand
+  const level = f.existing.includes("ebenerdige-dusche"), stepped = f.existing.includes("dusche");
+  const fixture = f.conversion === "bathtub" ? "eine Badewanne"
+    : f.conversion === "shower" ? (level && !stepped ? "eine ebenerdige Dusche" : "eine Dusche mit Duschwanne") : "";
+  const height = f.entryBeforeCm !== null ? cm(f.entryBeforeCm) : "";
+  if (fixture) parts.push(`Im Bad befindet sich heute ${fixture}${height ? `; die Einstiegshöhe beträgt ${height}` : ""}.`);
+  else if (height) parts.push(`Die Einstiegshöhe beträgt heute ${height}.`);
+  const aids = [f.existing.includes("haltegriffe") ? "Haltegriffe" : "", f.existing.includes("wannenlift") ? "ein Wannenlift" : ""].filter(Boolean);
+  if (aids.length === 2) parts.push("Vorhanden sind bereits Haltegriffe und ein Wannenlift; diese Hilfen reichen nicht mehr aus.");
+  else if (aids[0] === "Haltegriffe") parts.push("Vorhanden sind bereits Haltegriffe; sie reichen nicht mehr aus.");
+  else if (aids[0]) parts.push("Vorhanden ist bereits ein Wannenlift; er reicht nicht mehr aus.");
+  if (level || stepped) {
+    if (!f.showerWhy.length) parts.push(`Die vorhandene Dusche kann in ihrem jetzigen Zustand nicht sicher genutzt werden; ${LEVEL_SHOWER_MARKER}`);
+    else {
+      // the shower just named as today's fixture is „diese Dusche“
+      const subject = f.conversion === "shower" ? "Diese Dusche" : level && !stepped ? "Die vorhandene ebenerdige Dusche" : stepped && !level ? "Die vorhandene Dusche mit Duschwanne" : "Die vorhandene Dusche";
+      const clauses = f.showerWhy.filter((w) => SHOWER_WHY_CLAUSE[w]).map((w) => SHOWER_WHY_CLAUSE[w]!(f.showerEntryCm));
+      const own = f.showerWhy.filter((w) => !SHOWER_WHY_CLAUSE[w]);
+      parts.push(clauses.length ? `${subject} reicht nicht aus: ${cap(andList(clauses))}.` : `${subject} reicht nicht aus.`);
+      if (own.length) parts.push(`${own.length > 1 ? "Als weitere Gründe wurden" : clauses.length ? "Als weiterer Grund wurde" : "Als Grund wurde"} angegeben: ${quoted(own)}.`);
+    }
+  }
+
+  // 2. what is hard
   const tub = f.conversion === "shower" ? "Duschwanne" : f.conversion === "bathtub" ? "Badewanne" : "Wanne";
   const h = new Set(f.hard);
   const problems: string[] = [];
@@ -274,29 +349,33 @@ export function reasonText(f: KassenantragFacts): { individual: string; standard
     else own.push(`„${t}“`);
   }
   if (own.length) problems.push(`zudem bereitet ${P.him} Folgendes Schwierigkeiten: ${own.join(", ")}`);
-
-  const answered = f.hard.length > 0 || f.entryBeforeCm !== null || !!f.helper || f.existing.length > 0;
-  const parts: string[] = [];
   if (problems.length) parts.push(cap(problems.join("; ")) + ".");
+
+  // 3. care situation
+  const grad = f.pflegegrad.trim();
+  if (/^[1-5]$/.test(grad)) parts.push(`${P.Nom} ist in Pflegegrad ${grad} eingestuft.`);
+  else if (/^beantragt$/i.test(grad)) parts.push("Ein Pflegegrad ist beantragt.");
+  if (f.upgradePending === true && !/^beantragt$/i.test(grad)) parts.push("Eine Höherstufung des Pflegegrads ist beantragt.");
   if (f.helper === "angehoerige") parts.push(`Beim Waschen ist ${P.nom} heute auf die Hilfe von Angehörigen angewiesen.`);
   if (f.helper === "pflegedienst") parts.push(`Beim Waschen ist ${P.nom} heute auf die Hilfe eines Pflegedienstes angewiesen.`);
-  if (f.helper === "niemand") parts.push(`${P.Nom} wäscht sich bislang ohne fremde Hilfe; das ist nur noch unter Sturzgefahr möglich.`);
-  if (f.existing.includes("ebenerdige-dusche")) parts.push(`Die vorhandene Dusche kann in ihrem jetzigen Zustand nicht sicher genutzt werden; ${LEVEL_SHOWER_MARKER}`);
-  const aids = [f.existing.includes("haltegriffe") ? "Haltegriffe" : "", f.existing.includes("wannenlift") ? "Wannenlift" : ""].filter(Boolean);
-  if (aids.length) parts.push(`Die vorhandenen Hilfen (${aids.join(" / ")}) reichen nicht mehr aus.`);
-  if (answered) {
-    const shower = `einer ${showerAdjective(f.entryAfterCm)} Dusche`;
-    const conv = f.conversion === "bathtub" ? `der Badewanne zu ${shower}`
-      : f.conversion === "shower" ? `der vorhandenen Dusche zu ${shower}` : "des Bades";
-    const withItems = f.added.length ? ` mit ${f.added.length > 1 ? `${f.added.slice(0, -1).join(", ")} und ${f.added[f.added.length - 1]}` : f.added[0]}` : "";
-    parts.push(`Durch den Umbau ${conv}${withItems} kann ${P.he} das Bad wieder selbstständig und sicher nutzen.`);
-    if (f.entryBeforeCm !== null && f.entryAfterCm !== null) parts.push(`Die Einstiegshöhe sinkt dabei von ${cm(f.entryBeforeCm)} auf ${cm(f.entryAfterCm)}.`);
-    else if (f.entryAfterCm !== null) parts.push(`Die Einstiegshöhe beträgt danach nur noch ${cm(f.entryAfterCm)}.`);
-    else if (f.entryBeforeCm !== null) parts.push(`Die Einstiegshöhe beträgt heute ${cm(f.entryBeforeCm)}.`);
-  }
+  if (f.helper === "niemand") parts.push(`${P.Nom} wäscht sich bislang ohne fremde Hilfe.`);
+  if (f.carerStrained === true) parts.push(`Die Hilfe im Bad ist für ${f.helper === "angehoerige" ? "die Angehörigen" : "die Pflegekräfte"} körperlich belastend.`);
+
+  // 4. purpose
+  parts.push(purposeSentence(f));
+
+  // 5. what the measure changes
+  const shower = `eine ${showerAdjective(f.entryAfterCm).replace(/n$/, "")} Dusche`;
+  const withItems = f.added.length ? ` mit ${andList(f.added)}` : "";
+  if (f.conversion === "bathtub") parts.push(`Dazu wird die Badewanne durch ${shower}${withItems} ersetzt.`);
+  else if (f.conversion === "shower") parts.push(`Dazu wird die vorhandene Dusche durch ${shower}${withItems} ersetzt.`);
+  else if (f.trayChosen) parts.push(`Dazu wird ${shower}${withItems} eingebaut.`);
+  else if (f.added.length) parts.push(`Dazu wird das Bad${withItems} ausgestattet.`);
+  if (f.entryBeforeCm !== null && f.entryAfterCm !== null) parts.push(`Die Einstiegshöhe sinkt dabei von ${cm(f.entryBeforeCm)} auf ${cm(f.entryAfterCm)}.`);
+  else if (f.entryAfterCm !== null) parts.push(`Die Einstiegshöhe beträgt danach nur noch ${cm(f.entryAfterCm)}.`);
+
   const individual = parts.join(" ");
-  const standard = standardSentence(f.workLines);
-  return { individual, standard, text: [individual, standard, MODERNISATION_SENTENCE].filter(Boolean).join(" ") };
+  return { individual, text: [individual, MODERNISATION_SENTENCE].filter(Boolean).join(" ") };
 }
 
 // ---------------- the letter text (also the mail body) ----------------
@@ -336,7 +415,7 @@ export function letterParts(f: KassenantragFacts, signerName: string, companyNam
     "Angaben zur Wohnsituation:\n" +
       `- Wohnsituation: ${wohnText(f)}\n` +
       `- Weitere pflegebedürftige Personen, die das Bad nutzen: ${f.secondPerson ? "1" : "keine"}\n` +
-      `- Ziel der Maßnahme: ${AIM_TEXT}`,
+      `- Ziel der Maßnahme: ${aimText(f)}`,
     "Im Anhang übersenden wir Ihnen:\n" + attachmentList(f).map((x) => `- ${x}`).join("\n"),
     "Wir bitten um Prüfung und Bewilligung des Zuschusses sowie um eine schriftliche Rückmeldung über das weitere Vorgehen. Für Rückfragen oder ergänzende Unterlagen stehen wir Ihnen jederzeit gerne zur Verfügung.",
     `Mit freundlichen Grüßen\n${companyName}\nService & Vertrieb\ni. A. ${signerName || "[Name fehlt]"}`,
