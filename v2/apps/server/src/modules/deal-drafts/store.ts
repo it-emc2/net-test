@@ -258,6 +258,12 @@ export async function getDealDraft(dealId: string, variantId?: string | null) {
   return DealDraft.findOne({ ...variantFilter(dealId, id), ...LIVE }).lean();
 }
 
+/** The newest live draft of the deal that carries this offer number (any variant), payload included; null when none. */
+export async function draftOfNumber(dealId: string, offerNumber: string) {
+  if (!dealId || !offerNumber) return null;
+  return DealDraft.findOne({ dealId, "payload.offerNumber": offerNumber, ...LIVE }).sort({ updatedAt: -1 }).lean();
+}
+
 /** marks a variant as the one opened last (no new revision, `updatedAt` unchanged) */
 export async function touchOpened(dealId: string, variantId: string, at = new Date()) {
   await DealDraft.updateOne({ ...variantFilter(dealId, variantId), ...LIVE }, { $set: { openedAt: at } }, { timestamps: false });

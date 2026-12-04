@@ -427,3 +427,26 @@ describe("an offer the old app sent, opened again in today's UI: the stored offe
     expect((await mail(mailFields("OLD-R-HERE", changedPrice(S), "audit-old-0006", { forceResend: "1" }))).status).toBe(409);
   }, 120000);
 });
+
+describe("the answers of „Antrag Pflegekasse“ after the send (owner 2026-12-04)", () => {
+  it("only the answers changed: saved and mailed again under the sent number, price as sent; anything else with them: refused", async () => {
+    const nr = "KA-LOCK-1";
+    const A = { ...BU, offerNumber: nr, kassenantrag: { on: true, entryBeforeCm: "55", hard: ["In die Wanne einsteigen"] } };
+    const first = await mail(mailFields(nr, A, "audit-ka-0001"));
+    expect(first.status, JSON.stringify(first.body).slice(0, 300)).toBe(200);
+    const priceSent = JSON.stringify((await stored(nr)).pricing);
+    const corrected = { ...A, kassenantrag: { ...A.kassenantrag, entryBeforeCm: "48", helper: "pflegedienst" } };
+    const saved = await reactSave(nr, corrected);
+    expect(saved.status, JSON.stringify(saved.body).slice(0, 300)).toBe(200);
+    expect((await stored(nr)).payload.kassenantrag).toMatchObject({ entryBeforeCm: "48", helper: "pflegedienst" });
+    expect(JSON.stringify((await stored(nr)).pricing)).toBe(priceSent);
+    const again = await mail(mailFields(nr, corrected, "audit-ka-0002"));
+    expect(again.status, JSON.stringify(again.body).slice(0, 300)).toBe(200);
+    const more = { ...corrected, Kundendaten: { ...corrected.Kundendaten, lastName: "Anders" } };
+    const refused = await reactSave(nr, more);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe("OFFER_CHANGED");
+    expect((await mail(mailFields(nr, more, "audit-ka-0003"))).body.error.code).toBe("OFFER_CHANGED");
+    expect((await stored(nr)).payload.Kundendaten.lastName).toBe(BU.Kundendaten.lastName);
+  }, 120000);
+});
