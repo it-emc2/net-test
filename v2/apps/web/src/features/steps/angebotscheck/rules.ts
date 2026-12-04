@@ -11,10 +11,11 @@
 //  - v2 only (owner 2026-12-03): while the step „Antrag Pflegekasse“ is shown for this offer (the
 //    caller passes `{ kassenantrag: kassenantragStepShown(…) }`, the step list's own condition), a
 //    group „Antrag Pflegekasse“ with hints (gelb, never rot) on what the Kassen reject: the existing
-//    equipment unanswered or an existing shower without a reason, the care situation unanswered, and
+//    equipment unanswered or an existing shower without a reason, the care situation unanswered (who
+//    helps; how often while someone helps — owner 2026-12-04), and
 //    a like-for-like replacement (kassenantrag-rules.ts likeForLike). Absent for every other offer
 import { markupView } from "../markup/rules.js";
-import { answersOf, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
+import { answersOf, asksFrequency, asksSecondPerson, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
 import { NONE_TEXT, isNone, type NoneCat } from "../optional/none.js";
 
 type Fields = Record<string, unknown>;
@@ -81,6 +82,8 @@ interface Ctx {
   services: Fields; materials: Fields; optionals: Fields; sel: Selection;
   /** the answers of „Antrag Pflegekasse“ — null when that step is not shown for this offer */
   ka: KaAnswers | null;
+  /** person 2's answers (two insured persons) — null with one */
+  ka2: KaAnswers | null;
   /** the offer's `duschwanne` (work tasks) */
   dw: Fields;
 }
@@ -113,8 +116,12 @@ export const KA_CHECK_TEXT = {
   existing: "Nicht beantwortet: Was ist schon vorhanden? Kassen lehnen ab, wenn schon eine Dusche vorhanden ist und der Antrag dazu nichts sagt.",
   showerWhy: "Eine Dusche ist schon vorhanden – bitte angeben, warum sie nicht ausreicht.",
   helper: "Nicht beantwortet: Wer hilft heute beim Waschen?",
+  helpFrequency: "Nicht beantwortet: Wie oft wird geholfen?",
   likeForLike: "Ersatz gleicher Art (z. B. Dusche gegen Dusche) – Kassen lehnen das häufig als Modernisierung ab. Bitte im Antrag begründen, warum der Tausch pflegebedingt nötig ist.",
 } as const;
+
+/** the care situation of one person: who helps unanswered, or how often while someone helps */
+const careHint = (a: KaAnswers): string | null => (!a.helper ? KA_CHECK_TEXT.helper : asksFrequency(a) && !a.helpFrequency ? KA_CHECK_TEXT.helpFrequency : null);
 
 /** Standing checks. `test` returns nothing when the rule passes, else the problem text(s). */
 export const RULES: readonly Rule[] = [
@@ -200,7 +207,7 @@ export const RULES: readonly Rule[] = [
     applies: ({ ka }) => !!ka,
     test: ({ ka }) => (!ka!.existing.length ? KA_CHECK_TEXT.existing : showerExists(ka!) && !ka!.showerWhy.length ? KA_CHECK_TEXT.showerWhy : null) },
   { id: "kassenantrag-pflegesituation", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Pflegesituation", severity: "gelb",
-    applies: ({ ka }) => !!ka, test: ({ ka }) => !ka!.helper && KA_CHECK_TEXT.helper },
+    applies: ({ ka }) => !!ka, test: ({ ka, ka2 }) => [careHint(ka!), ka2 && careHint(ka2) && `Person 2: ${careHint(ka2)}`] },
   // shower → shower is answered by the reason why the existing shower is not sufficient; bathtub → bathtub has no such answer
   { id: "kassenantrag-gleiche-art", group: "kassenantrag", target: "Kassenantrag", title: "Antrag Pflegekasse: Ersatz gleicher Art", severity: "gelb",
     applies: ({ ka, dw }) => !!ka && likeForLike(dw) !== null,
@@ -331,7 +338,9 @@ export interface CheckOptions { kassenantrag?: boolean }
 export function check(offer: Fields | null | undefined, price: Price | null | undefined, opts: CheckOptions = {}): Result {
   const sel = selectionOf(offer ?? {}, price);
   const ctx: Ctx = { services: obj(price?.servicesDisplayUI ?? price?.services), materials: obj(price?.materialsDisplayUI ?? price?.materials), optionals: obj(price?.optionalDisplayUI), sel,
-    ka: opts.kassenantrag ? answersOf(obj(offer).kassenantrag) : null, dw: obj(obj(offer).duschwanne) };
+    ka: opts.kassenantrag ? answersOf(obj(offer).kassenantrag) : null,
+    ka2: opts.kassenantrag && asksSecondPerson(obj(obj(offer).Kundendaten)) ? answersOf(obj(offer).kassenantrag, 2) : null,
+    dw: obj(obj(offer).duschwanne) };
   const all = [...standingRows(ctx), ...workRows(sel), ...rueckbauRows(sel)];
   const groups = GROUPS.map((g) => {
     const rows = all.filter((r) => r.group === g.key).sort((a, b) => RANK[b.status] - RANK[a.status]); // worst first
