@@ -24,8 +24,10 @@ import { OFFER_TITLES, askBeforeLeaving, checkStep, firstStep, groupStartingAt, 
 function useStatuses(type: NewOfferType): Record<string, StepStatus> {
   const offer = useDeferredValue(useOfferStore((s) => s.offer));
   const price = usePrice().data;
+  const { flag } = useFeatureFlags();
+  const kassenantragOn = flag("KASSENANTRAG");
   // the step checks read the store itself, which holds exactly this offer
-  return useMemo(() => stepStatuses(type, offer, price), [type, offer, price]);
+  return useMemo(() => stepStatuses(type, offer, price, (key) => key === "KASSENANTRAG" && kassenantragOn), [type, offer, price, kassenantragOn]);
 }
 /** the steps of the open offer as they are now (a conditional step comes and goes with its answers);
  *  `known` false while the server's switches still load */

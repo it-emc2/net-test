@@ -15,6 +15,8 @@
 //     named) → POST {signatureImage, extraFields, editedFields}; the answer `completed` (or status
 //     "completed") ends at the thank-you card, else the next document not signed yet opens
 //   - every message text below is today's text
+import { checkBirthDate, checkKvnr, checkPflegegradSeit, type Checked } from "@oc/domain";
+
 export const TEXT = {
   title: "Online-Unterschrift",
   loading: "Dokument wird geladen …",
@@ -110,6 +112,24 @@ export function missingFields(key: string, edited: Record<string, string>): stri
   const required = REQUIRED_FIELDS[key.replace(/_p2$/, "")];
   if (!required) return [];
   return required.filter(([f]) => !String(edited[f] || "").trim()).map(([, label]) => label);
+}
+
+/**
+ * Birth date, Versichertennummer and „Pflegegrad seit“ of a filled form (owner 2026-12-03; the
+ * server checks the same, signing/insured.ts): only the fields this document shows; `problems` the
+ * German messages of the invalid ones ([] = fine), `edited` the edits with every valid one normalised.
+ */
+export function checkInsuredFields(key: string, edited: Record<string, string>): { problems: string[]; edited: Record<string, string> } {
+  const shown = (REQUIRED_FIELDS[key.replace(/_p2$/, "")] ?? []).map(([f]) => f);
+  const checks: [string, (v: string) => Checked][] = [["geburtsdatum", (v) => checkBirthDate(v)], ["kk_versichertennr", checkKvnr], ["kk_pflegegradSeit", (v) => checkPflegegradSeit(v)]];
+  const out = { ...edited };
+  const problems: string[] = [];
+  for (const [f, check] of checks) {
+    if (!shown.includes(f) || !String(out[f] ?? "").trim()) continue;
+    const c = check(out[f]!);
+    if (c.error) problems.push(c.error); else out[f] = c.value;
+  }
+  return { problems, edited: out };
 }
 
 /** German names of the document's fields, for screen readers (the forms label some fields only by their key) */

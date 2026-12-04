@@ -4,8 +4,8 @@ import { DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, PFLEGEKASSEN, findKa
 import { describe, expect, it } from "vitest";
 import { addChip, confirmChip, discardChip, removeChip } from "../src/features/admin/kassenantrag-chips.js";
 import {
-  addOwnPoint, answersOf, chipsOf, entryAfterCm, kasseSuggestions, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
-  showStep, statusLine, statusOf, toggleExisting, toggleHard,
+  addOwnPoint, answersOf, asksStrain, chipsOf, entryAfterCm, kasseSuggestions, likeForLike, missingLine, ownPoints, photoKey, pickHelper, pickKasse,
+  pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
 } from "../src/features/steps/kundendaten/kassenantrag-rules.js";
 import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
 import { flagOn } from "../src/shared/lib/feature-flags.js";
@@ -34,7 +34,11 @@ describe("Kassenantrag: when the step exists", () => {
 
 describe("Kassenantrag: the answers", () => {
   it("reads a missing or partly stored object as empty answers", () => {
-    expect(answersOf(undefined)).toEqual({ on: false, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
+    expect(answersOf(undefined)).toEqual({
+      on: false, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [], showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "",
+    });
+    expect(answersOf({ existing: ["dusche"], showerWhy: ["Einstieg zu hoch", ""], showerEntryCm: 18, carerStrained: "ja", upgradePending: "vielleicht" }))
+      .toMatchObject({ existing: ["dusche"], showerWhy: ["Einstieg zu hoch"], showerEntryCm: "18", carerStrained: "ja", upgradePending: "" });
     expect(answersOf({ on: true, helper: "jemand", existing: ["haltegriffe", "x"], files: [{ id: "a1", name: "f.jpg" }, { name: "ohne id" }] }))
       .toMatchObject({ on: true, helper: "", existing: ["haltegriffe"], files: [{ id: "a1", name: "f.jpg" }] });
   });
@@ -80,6 +84,32 @@ describe("Kassenantrag: the answers", () => {
   });
 });
 
+describe("Kassenantrag: the existing shower and the care situation (owner 2026-12-03)", () => {
+  it("any shower (level or with a tray) asks why it is not sufficient", () => {
+    expect(showerExists({ existing: ["ebenerdige-dusche"] })).toBe(true);
+    expect(showerExists({ existing: ["dusche", "haltegriffe"] })).toBe(true);
+    expect(showerExists({ existing: ["haltegriffe", "wannenlift"] })).toBe(false);
+    expect(showerExists({ existing: ["nichts"] })).toBe(false);
+    expect(toggleExisting(["nichts"], "dusche", true)).toEqual(["dusche"]);
+  });
+  it("the strain question only while Angehörige or the Pflegedienst help; Ja / Nein tapped again → cleared", () => {
+    expect([asksStrain({ helper: "angehoerige" }), asksStrain({ helper: "pflegedienst" }), asksStrain({ helper: "niemand" }), asksStrain({ helper: "" })]).toEqual([true, true, false, false]);
+    expect(pickYesNo("", "ja")).toBe("ja");
+    expect(pickYesNo("ja", "nein")).toBe("nein");
+    expect(pickYesNo("nein", "nein")).toBe("");
+  });
+  it("like-for-like from the work tasks: shower → shower, bathtub → bathtub; tub → shower never", () => {
+    expect(likeForLike({ workTasks: ["remove_showertub", "install_tray"] })).toBe("shower");
+    expect(likeForLike({ workTasks: ["remove_tub", "install_bathtub"] })).toBe("bathtub");
+    expect(likeForLike({ workTasks: ["remove_tub", "install_tray"] })).toBeNull();
+    expect(likeForLike({ workTasks: ["remove_tub", "remove_showertub", "install_tray"] })).toBeNull();
+    expect(likeForLike({ workTasks: ["remove_showertub", "install_bathtub"] })).toBeNull(); // shower → bathtub: not the same kind
+    expect(likeForLike({ workTasks: ["install_tray"] })).toBeNull(); // nothing removed: not known
+    expect(likeForLike({ umbauart: "dusche_dusche" })).toBeNull(); // the tasks decide (a hand change overrides the Umbauart)
+    expect(likeForLike(undefined)).toBeNull();
+  });
+});
+
 describe("Kassenantrag: the entry height after the work", () => {
   it("Slate 3 cm, Badolux 2,6 cm, else the height of the size label; none chosen or switched off → null", () => {
     expect(entryAfterCm({ chosenTrayProductId: "SLA1209", traySize: "120 x 90 x 3 cm" })).toBe(3);
@@ -93,17 +123,26 @@ describe("Kassenantrag: the entry height after the work", () => {
 });
 
 describe("Kassenantrag: the status „X von 7“", () => {
-  it("counts the seven answers and names what is missing; consent separately", () => {
+  it("counts the seven answers and names what is missing (no consent, owner 2026-12-03)", () => {
     const empty = statusOf(answersOf({ on: true }), {});
     expect(statusLine(empty)).toBe("Antrag: 0 von 7 Angaben");
     expect(missingLine(empty)).toBe("fehlt: schwerfällt, wer hilft, vorhanden, Einstieg heute, Foto, Versichertennummer, Geburtsdatum – kein Hindernis, das Büro wird informiert.");
-    expect(empty.consent).toBe(false);
+    expect(empty).not.toHaveProperty("consent");
     const some = statusOf(answersOf({ on: true, hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "55", consent: true }), { kk_versichertennr: "A1" });
     expect(statusLine(some)).toBe("Antrag: 5 von 7 Angaben");
     expect(some.missing).toEqual(["Foto", "Geburtsdatum"]);
     const all = statusOf(answersOf({ hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "52,5", files: [{ id: "f1" }], consent: true }), { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02" });
     expect(statusLine(all)).toBe("Antrag: 7 von 7 Angaben");
     expect(missingLine(all)).toBe("");
+  });
+  it("while a shower is ticked as existing, its reason is an eighth answer; strain and upgrade are not counted", () => {
+    const base = { hard: ["x"], helper: "angehoerige", entryBeforeCm: "18", files: [{ id: "f1" }] };
+    const kd = { kk_versichertennr: "A1", kk_geburtsdatum: "1940-01-02" };
+    const open = statusOf(answersOf({ ...base, existing: ["dusche"], carerStrained: "ja", upgradePending: "nein" }), kd);
+    expect(statusLine(open)).toBe("Antrag: 7 von 8 Angaben");
+    expect(open.missing).toEqual(["warum Dusche nicht reicht"]);
+    expect(statusLine(statusOf(answersOf({ ...base, existing: ["dusche"], showerWhy: ["Einstieg zu hoch"] }), kd))).toBe("Antrag: 8 von 8 Angaben");
+    expect(statusLine(statusOf(answersOf({ ...base, existing: ["haltegriffe"], showerWhy: ["Einstieg zu hoch"] }), kd))).toBe("Antrag: 7 von 7 Angaben");
   });
 });
 

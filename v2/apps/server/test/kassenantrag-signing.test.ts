@@ -72,7 +72,8 @@ const AH_KASSE = (() => {
   return p;
 })();
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
-const FILL = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "Erika", lastName: "Muster" };
+// owner 2026-12-03: the server refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts)
+const FILL = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "Erika", lastName: "Muster" };
 const db = () => mongoose.connection.db!;
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 const call = async (method: string, url: string, body?: unknown) => {
@@ -86,13 +87,13 @@ async function handOver(dealId: string, nr: string, payload: any) {
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.token as string;
 }
-const bodyFor = (key: string) => key === "angebot" ? { signatureImage: PNG, extraFields: { paymentTermIdx: 0 } } : key === "zusatzblatt" ? { signatureImage: PNG } : { signatureImage: PNG, editedFields: FILL };
-async function signAll(tok: string): Promise<{ calls: RecordedCall[]; last: any; keys: string[] }> {
+const bodyFor = (key: string, fill: Record<string, string> = FILL) => key === "angebot" ? { signatureImage: PNG, extraFields: { paymentTermIdx: 0 } } : key === "zusatzblatt" ? { signatureImage: PNG } : { signatureImage: PNG, editedFields: fill };
+async function signAll(tok: string, fill: Record<string, string> = FILL): Promise<{ calls: RecordedCall[]; last: any; keys: string[] }> {
   const keys: string[] = (await call("GET", `/api/signing/${tok}`)).body.documents.map((d: any) => d.key);
-  for (const k of keys.slice(0, -1)) expect((await call("POST", `/api/signing/${tok}/documents/${k}`, bodyFor(k))).status).toBe(200);
+  for (const k of keys.slice(0, -1)) expect((await call("POST", `/api/signing/${tok}/documents/${k}`, bodyFor(k, fill))).status).toBe(200);
   await wait(); bx.take("v2");
   const k = keys[keys.length - 1]!;
-  const last = await call("POST", `/api/signing/${tok}/documents/${k}`, bodyFor(k));
+  const last = await call("POST", `/api/signing/${tok}/documents/${k}`, bodyFor(k, fill));
   await wait();
   return { calls: bx.take("v2"), last, keys };
 }
@@ -166,5 +167,58 @@ describe("trigger (a): signature complete", () => {
       expect(last.body).toMatchObject({ completed: true });
       expect(await record("9706")).toBeNull();
     } finally { failMappe = false; }
+  });
+});
+
+describe("test run 2026-12-02: birth date / KVNR / Pflegegrad seit typed on the signing form (owner 2026-12-03)", () => {
+  it("typed only on the signed Vollmacht / Abtretung: the Antragsmappe and the task have them, normalised", async () => {
+    const DEAL = "9707";
+    const kasse = { ...KASSE, Kundendaten: { ...KASSE.Kundendaten, kk_geburtsdatum: "", kk_versichertennr: "", salutation: "Herr" } };
+    const { calls } = await signAll(await handOver(DEAL, "KA-7", kasse), { ...FILL, geburtsdatum: "12122000", kk_versichertennr: "a 123 456 789", kk_pflegegradSeit: "2024-06" });
+    const rec: any = await record(DEAL);
+    expect(rec.status).toBe("filed");
+    expect(rec.gaps).not.toContain("Geburtsdatum");
+    expect(rec.gaps).not.toContain("Versichertennummer");
+    const desc = new URLSearchParams(calls[calls.length - 1]!.params).get("fields[DESCRIPTION]")!;
+    expect(desc).toContain("geb. 12.12.2000, versichert bei Ihnen unter der Versichertennummer A123456789");
+    expect(desc).toContain("im Auftrag unseres Kunden ");
+    expect(desc).not.toContain("[Geburtsdatum fehlt]");
+    const sr: any = await db().collection("signingrequests").findOne({ offerNumber: "KA-7" });
+    const v = sr.documents.find((d: any) => d.key === "vollmacht");
+    expect(v.editedFields).toMatchObject({ geburtsdatum: "12.12.2000", kk_versichertennr: "A123456789" }); // stored normalised
+    expect(sr.documents.find((d: any) => d.key === "abtretung").editedFields.kk_pflegegradSeit).toBe("06/2024");
+  });
+
+  it("invalid values are refused with the German message; nothing is signed", async () => {
+    const tok = await handOver("9708", "KA-8", KASSE);
+    const kvnr = await call("POST", `/api/signing/${tok}/documents/vollmacht`, bodyFor("vollmacht", { ...FILL, kk_versichertennr: "K1" }));
+    expect(kvnr.status).toBe(400);
+    expect(kvnr.body.error.message).toBe("Die Versichertennummer besteht aus einem Buchstaben und 9 Ziffern (z. B. A123456789).");
+    const born = await call("POST", `/api/signing/${tok}/documents/vollmacht`, bodyFor("vollmacht", { ...FILL, geburtsdatum: "31.02.1940" }));
+    expect(born.status).toBe(400);
+    expect(born.body.error.message).toBe("Bitte ein gültiges Geburtsdatum eingeben (TT.MM.JJJJ).");
+    // „Pflegegrad seit“ is not on the Vollmacht: a future one stored in the offer does not stop it …
+    expect((await call("POST", `/api/signing/${tok}/documents/vollmacht`, bodyFor("vollmacht", FILL))).status).toBe(200);
+    // … but on the Abtretung it does
+    const since = await call("POST", `/api/signing/${tok}/documents/abtretung`, bodyFor("abtretung", { ...FILL, kk_pflegegradSeit: "2028-11" }));
+    expect(since.status).toBe(400);
+    expect(since.body.error.message).toBe("„Pflegegrad seit“ darf nicht in der Zukunft liegen.");
+    const sr: any = await db().collection("signingrequests").findOne({ offerNumber: "KA-8" });
+    expect(sr.documents.find((d: any) => d.key === "abtretung").status).toBe("pending");
+  });
+
+  it("the Vollmacht / Abtretung print a stored birth date TT.MM.JJJJ and „Pflegegrad seit“ MM/JJJJ (stored data unchanged)", async () => {
+    const kasse = { ...KASSE, Kundendaten: { ...KASSE.Kundendaten, kk_geburtsdatum: "2000-12-12", kk_pflegegradSeit: "2024-06" } };
+    const tok = await handOver("9709", "KA-9", kasse);
+    const html = async (key: string) => (await v2.inject({ method: "GET", url: `/api/signing/${tok}/documents/${key}/html` })).body;
+    const v = await html("vollmacht");
+    expect(v).toContain("12.12.2000");
+    expect(v).not.toContain("2000-12-12");
+    const a = await html("abtretung");
+    expect(a).toContain("06/2024");
+    expect(a).not.toContain("2024-06");
+    const sr: any = await db().collection("signingrequests").findOne({ offerNumber: "KA-9" });
+    expect(sr.prefill.geburtsdatum).toBe("2000-12-12");
+    expect(sr.payloadSnapshot.Kundendaten.kk_pflegegradSeit).toBe("2024-06");
   });
 });

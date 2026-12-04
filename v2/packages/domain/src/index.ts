@@ -6,3 +6,4 @@ export * from "./customer-data.js";
 export * from "./customer-copy.js";
 export * from "./kassenantrag.js";
 export * from "./einbauskizze.js";
+export * from "./insured-data.js";

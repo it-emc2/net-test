@@ -97,8 +97,16 @@ export const WizardPayloadSchema = z.looseObject({
     files: z.array(z.looseObject({ id: z.string(), name: z.string().optional() })).optional(),
     /** „Wer hilft heute beim Waschen?“: "" | niemand | angehoerige | pflegedienst (KASSENANTRAG_HELPERS) */
     helper: z.string().optional(),
-    /** „Was ist schon vorhanden?“: ebenerdige-dusche | haltegriffe | wannenlift | nichts (KASSENANTRAG_EXISTING) */
+    /** „Was ist schon vorhanden?“: ebenerdige-dusche | dusche | haltegriffe | wannenlift | nichts (KASSENANTRAG_EXISTING) */
     existing: z.array(z.string()).optional(),
+    /** „Warum reicht die vorhandene Dusche nicht aus?“: chip TEXTS (KASSENANTRAG_SHOWER_WHY) and own points; asked only while a shower is ticked as existing */
+    showerWhy: z.array(z.string()).optional(),
+    /** the existing shower's entry height in cm, as typed (asked with „Einstieg zu hoch“) */
+    showerEntryCm: LooseScalar.optional(),
+    /** „Ist die Pflege im Bad für die helfende Person körperlich belastend?“: "" | ja | nein (asked while helper is angehoerige / pflegedienst) */
+    carerStrained: z.string().optional(),
+    /** „Wurde eine Höherstufung des Pflegegrads beantragt?“: "" | ja | nein */
+    upgradePending: z.string().optional(),
   }).optional(),
 });
 export type KassenantragAnswers = NonNullable<WizardPayload["kassenantrag"]>;

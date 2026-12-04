@@ -7,18 +7,22 @@
 // status line for the office is internal.
 import { useQuery } from "@tanstack/react-query";
 import { pathOf } from "@oc/api-contract";
-import { PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_CONSENT_DRAFT, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, type Pflegekasse } from "@oc/domain";
+import {
+  PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type Pflegekasse,
+} from "@oc/domain";
 import { Camera, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiFailure, call } from "../../../shared/api/index.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
-import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Check, Input, Label, cn } from "../../../shared/ui/index.js";
+import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Input, Label, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { OfferText } from "../fields.js";
+import { InsuredText } from "./InsuredText.js";
 import {
-  KA, PHOTO_LIMIT, QUICK_PICKS, TEXT, addOwnPoint, answersOf, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
-  isSelected, ownPoints, photoKey, pickHelper, pickKasse, showStep, statusLine, statusOf, toggleExisting, toggleHard, type Answers, type Existing, type Helper,
+  KA, PHOTO_LIMIT, QUICK_PICKS, TEXT, addOwnPoint, answersOf, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
+  isSelected, ownPoints, photoKey, pickHelper, pickKasse, pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
+  type Answers, type Existing, type Helper, type YesNo,
 } from "./kassenantrag-rules.js";
 import { reducePhoto } from "./photo-reduce.js";
 import { toBase64 } from "./uploads.js";
@@ -46,37 +50,86 @@ function ToggleChip({ checked, onChange, children, testId }: { checked: boolean;
   );
 }
 
-function Hard({ a }: { a: Answers }) {
-  const q = useQuery({ queryKey: ["kassenantrag", "chips"], staleTime: 5 * 60_000, retry: false, queryFn: ({ signal }) => call("kassenantragChips", { signal }) });
-  const chips = chipsOf(q.data?.chips);
-  const own = ownPoints(a.hard, chips);
+/** chips (several) with „+ Eigener Punkt“: an own point is selected at once and stays as a chip.
+ *  `read` gives the CURRENT stored list (not the rendered one), `write` stores the new list;
+ *  `onOwnPoint` gets a typed text that is not one of the chips (the shared list for „Was fällt schwer?“). */
+function ChipsWithOwnPoint({ id, testId, legend, chips, selected, read, write, onOwnPoint, children }: {
+  id: string; testId: string; legend: string; chips: readonly string[]; selected: readonly string[];
+  read: () => string[]; write: (list: string[]) => void; onOwnPoint?: (text: string) => void; children?: React.ReactNode;
+}) {
+  const own = ownPoints(selected, chips);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const add = () => {
-    const r = addOwnPoint(answersOf(offerNow()?.[KA]).hard, chips, text);
+    const r = addOwnPoint(read(), chips, text);
     setText(""); setTyping(false);
-    setKa({ hard: r.hard });
-    // the shared list: an admin confirms it first (best effort — a failure changes nothing here)
-    if (r.text) void call("kassenantragProposeChip", { body: { text: r.text } }).catch(() => undefined);
+    write(r.hard);
+    if (r.text) onOwnPoint?.(r.text);
   };
-  const set = (t: string, on: boolean) => setKa({ hard: toggleHard(answersOf(offerNow()?.[KA]).hard, t, on) });
   return (
-    <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="ka-hard">
-      <legend className="mb-2 p-0 font-semibold">{TEXT.hard}</legend>
+    <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid={testId}>
+      <legend className="mb-2 p-0 font-semibold">{legend}</legend>
       <div className="flex flex-wrap gap-2">
-        {[...chips, ...own].map((c) => <ToggleChip key={c} checked={isSelected(a.hard, c)} onChange={(on) => set(c, on)}>{c}</ToggleChip>)}
+        {[...chips, ...own].map((c) => <ToggleChip key={c} checked={isSelected(selected, c)} onChange={(on) => write(toggleHard(read(), c, on))}>{c}</ToggleChip>)}
         {!typing ? <Button variant="outline" className="rounded-full" onClick={() => setTyping(true)}>{TEXT.ownPoint}</Button> : null}
       </div>
       {typing ? (
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <div className="grid gap-1.5">
-            <Label htmlFor="ka-own">{TEXT.ownPointLabel}</Label>
-            <Input id="ka-own" autoFocus autoComplete="off" maxLength={KASSENANTRAG_CHIP_MAX} value={text} onChange={(e) => setText(e.target.value)}
+            <Label htmlFor={id}>{TEXT.ownPointLabel}</Label>
+            <Input id={id} autoFocus autoComplete="off" maxLength={KASSENANTRAG_CHIP_MAX} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } else if (e.key === "Escape") { setText(""); setTyping(false); } }} />
           </div>
           <Button onClick={add} disabled={!text.trim()}><Plus aria-hidden />{TEXT.ownPointAdd}</Button>
         </div>
       ) : null}
+      {children}
+    </fieldset>
+  );
+}
+
+function Hard({ a }: { a: Answers }) {
+  const q = useQuery({ queryKey: ["kassenantrag", "chips"], staleTime: 5 * 60_000, retry: false, queryFn: ({ signal }) => call("kassenantragChips", { signal }) });
+  return (
+    <ChipsWithOwnPoint id="ka-own" testId="ka-hard" legend={TEXT.hard} chips={chipsOf(q.data?.chips)} selected={a.hard}
+      read={() => answersOf(offerNow()?.[KA]).hard} write={(hard) => setKa({ hard })}
+      // the shared list: an admin confirms it first (best effort — a failure changes nothing here)
+      onOwnPoint={(text) => void call("kassenantragProposeChip", { body: { text } }).catch(() => undefined)} />
+  );
+}
+
+/** „Warum reicht die vorhandene Dusche nicht aus?“ — only while a shower is ticked as existing; own points stay in this offer */
+function ShowerWhy({ a }: { a: Answers }) {
+  const high = isSelected(a.showerWhy, SHOWER_WHY_ENTRY);
+  return (
+    <ChipsWithOwnPoint id="ka-shower-own" testId="ka-shower-why" legend={TEXT.showerWhy} chips={KASSENANTRAG_SHOWER_WHY} selected={a.showerWhy}
+      read={() => answersOf(offerNow()?.[KA]).showerWhy} write={(showerWhy) => setKa({ showerWhy })}>
+      {high ? (
+        <div className="grid gap-1.5">
+          <Label htmlFor="ka-shower-entry">{TEXT.showerEntryLabel} <span className="font-normal text-muted-foreground">({TEXT.optional})</span></Label>
+          <div className="flex items-center gap-2">
+            <Input id="ka-shower-entry" className="w-32" inputMode="decimal" autoComplete="off" value={a.showerEntryCm}
+              onChange={(e) => setKa({ showerEntryCm: e.target.value.replace(/[^\d.,]/g, "") })} />
+            <span aria-hidden>cm</span>
+          </div>
+        </div>
+      ) : null}
+    </ChipsWithOwnPoint>
+  );
+}
+
+/** Ja / Nein; tapping the chosen one again clears it */
+function YesNoQuestion({ testId, legend, value, onPick }: { testId: string; legend: string; value: YesNo; onPick: (v: YesNo) => void }) {
+  return (
+    <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid={testId}>
+      <legend className="mb-2 p-0 font-semibold">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {KASSENANTRAG_YES_NO.map((o) => (
+          <button key={o.value} type="button" aria-pressed={value === o.value} data-part="chip"
+            className={cn(CHIP, "min-w-16 justify-center", value === o.value ? CHIP_ON : CHIP_OFF, "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring")}
+            onClick={() => onPick(o.value)}>{o.label}</button>
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -95,6 +148,10 @@ function HelperAndExisting({ a }: { a: Answers }) {
           ))}
         </div>
       </fieldset>
+      {asksStrain(a) ? <YesNoQuestion testId="ka-strain" legend={TEXT.carerStrained} value={a.carerStrained}
+        onPick={(v) => setKa({ carerStrained: pickYesNo(answersOf(offerNow()?.[KA]).carerStrained, v) })} /> : null}
+      <YesNoQuestion testId="ka-upgrade" legend={TEXT.upgradePending} value={a.upgradePending}
+        onPick={(v) => setKa({ upgradePending: pickYesNo(answersOf(offerNow()?.[KA]).upgradePending, v) })} />
       <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0" data-testid="ka-existing">
         <legend className="mb-2 p-0 font-semibold">{TEXT.existing}</legend>
         <div className="flex flex-wrap gap-2">
@@ -103,6 +160,7 @@ function HelperAndExisting({ a }: { a: Answers }) {
           ))}
         </div>
       </fieldset>
+      {showerExists(a) ? <ShowerWhy a={a} /> : null}
     </>
   );
 }
@@ -203,7 +261,6 @@ function StatusLine({ a }: { a: Answers }) {
   return (
     <div className="grid gap-1 rounded-lg bg-muted px-4 py-3 text-[0.95rem]" data-testid="ka-status" aria-live="polite">
       <p className="m-0"><strong>{statusLine(s)}</strong>{s.missing.length ? <> · {missingLine(s)}</> : null}</p>
-      {!s.consent ? <p className="m-0">{TEXT.noConsent}</p> : null}
     </div>
   );
 }
@@ -229,11 +286,10 @@ export function KassenantragStep() {
         <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
         {/* the Kundendaten fields the other offer types ask (documents and the Antragsmappe read them) */}
         <div className="grid gap-3 sm:grid-cols-2">
-          <OfferText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
-          <OfferText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
+          <InsuredText section={KD} name="kk_versichertennr" label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
+          <InsuredText section={KD} name="kk_geburtsdatum" label={TEXT.birthDate} type="date" />
         </div>
       </fieldset>
-      <Check id="ka-consent" checked={a.consent} onChange={(consent) => setKa({ consent })}>{KASSENANTRAG_CONSENT_DRAFT}</Check>
       <Internal><StatusLine a={a} /></Internal>
     </Card>
   );

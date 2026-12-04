@@ -1524,7 +1524,8 @@ describe("contract: online signing — same responses, stored requests, Bitrix n
       const r = await step(app, ctx, "create", create(app, { payload: TWO, offerNumber: "T-2P-1", dealId: "9001" }));
       const tok = r.body.token;
       const open = await step(app, ctx, "open", send(app, "GET", `/api/signing/${tok}`, undefined, { auth: false }));
-      const fill = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
+      // owner 2026-12-03: v2 refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts) — a valid one, the same for both apps
+      const fill = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
       for (const d of open.body.documents) {
         const body = d.key === "angebot" ? { signatureImage: PNG, extraFields: { paymentTermIdx: 0 } } : { signatureImage: PNG, editedFields: d.key.endsWith("_p2") ? { ...fill, firstName: "P", lastName: "Zwei" } : fill };
         await step(app, ctx, `sign ${d.key}`, send(app, "POST", `/api/signing/${tok}/documents/${d.key}`, body, { auth: false }));
@@ -1537,7 +1538,8 @@ describe("contract: online signing — same responses, stored requests, Bitrix n
       const p = JSON.parse(JSON.stringify(TWO)); p.Kundendaten.partnerLastName = "Mehrfach";
       const r = await step(app, ctx, "create", create(app, { payload: p, offerNumber: "T-2P-2", dealId: "9001" }));
       const tok = r.body.token;
-      const fill = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
+      // owner 2026-12-03: v2 refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts) — a valid one, the same for both apps
+      const fill = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
       for (const d of r.body.documents as string[]) {
         const body = d === "angebot" ? { signatureImage: PNG, extraFields: { paymentTermIdx: 0 } } : { signatureImage: PNG, editedFields: d.endsWith("_p2") ? { ...fill, firstName: "P", lastName: "Mehrfach" } : fill };
         await step(app, ctx, `sign ${d}`, send(app, "POST", `/api/signing/${tok}/documents/${d}`, body, { auth: false }));
@@ -1553,7 +1555,8 @@ describe("contract: online signing — same responses, stored requests, Bitrix n
       await step(app, ctx, "html angebot (AH)", send(app, "GET", `/api/signing/${tok}/documents/angebot/html`, undefined, { auth: false }));
       await step(app, ctx, "html zusatzblatt", send(app, "GET", `/api/signing/${tok}/documents/zusatzblatt/html`, undefined, { auth: false }));
       await step(app, ctx, "bevollmächtigte/r without signature", send(app, "POST", `/api/signing/${tok}/documents/zusatzblatt`, { signatureImage: PNG, editedFields: { bevollmaechtigterName: "Tochter" } }, { auth: false }));
-      const fill = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
+      // owner 2026-12-03: v2 refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts) — a valid one, the same for both apps
+      const fill = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "A", lastName: "B" };
       for (const d of r.body.documents as string[]) {
         const body = d === "zusatzblatt" ? { signatureImage: PNG, editedFields: { bevollmaechtigterName: "Tochter" }, extraFields: { bevollmaechtigterSignature: PNG } }
           : d === "abtretung_ah" ? { signatureImage: PNG, editedFields: fill } : { signatureImage: PNG };

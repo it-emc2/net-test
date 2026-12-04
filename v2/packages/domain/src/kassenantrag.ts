@@ -130,17 +130,41 @@ export const KASSENANTRAG_HELPERS = [
 ] as const;
 export type KassenantragHelper = (typeof KASSENANTRAG_HELPERS)[number]["value"];
 
-/** „Was ist schon vorhanden?“ — „nichts“ excludes the others (the web enforces it; the server reads „nichts“ as none) */
+/** „Was ist schon vorhanden?“ — „nichts“ excludes the others (the web enforces it; the server reads „nichts“ as none).
+ *  „dusche“ (owner 2026-12-03): a shower WITH an entry step — the Kassen reject when any shower exists and the application says nothing about it */
 export const KASSENANTRAG_EXISTING = [
   { value: "ebenerdige-dusche", label: "Ebenerdige Dusche" },
+  { value: "dusche", label: "Dusche mit Einstieg (Duschwanne)" },
   { value: "haltegriffe", label: "Haltegriffe" },
   { value: "wannenlift", label: "Wannenlift" },
   { value: "nichts", label: "Nichts davon" },
 ] as const;
 export type KassenantragExisting = (typeof KASSENANTRAG_EXISTING)[number]["value"];
 
-/** DRAFT — Finance/Legal confirm the wording before go-live (plan §15) */
-export const KASSENANTRAG_CONSENT_DRAFT = "Ich bin einverstanden, dass meine Angaben und Fotos für den Antrag bei meiner Pflegekasse verwendet werden.";
+/** the „existing“ values that are a shower — each asks „Warum reicht die vorhandene Dusche nicht aus?“ */
+export const KASSENANTRAG_SHOWERS: readonly string[] = ["ebenerdige-dusche", "dusche"];
+/** a shower is ticked as existing */
+export const hasExistingShower = (existing: readonly unknown[] | null | undefined): boolean =>
+  Array.isArray(existing) && existing.some((v) => KASSENANTRAG_SHOWERS.includes(String(v)));
+
+/** „Warum reicht die vorhandene Dusche nicht aus?“ — the fixed chips (stored as these TEXTS, like „hard“;
+ *  an own point is stored as its text too). The server turns each into a clause of the reason. */
+export const KASSENANTRAG_SHOWER_WHY: readonly string[] = [
+  "Einstieg zu hoch",
+  "Zu eng für Hilfe oder Sitz",
+  "Kein sicheres Sitzen möglich",
+  "Rutschig / kein fester Halt",
+  "Tür oder Vorhang hindert beim Einsteigen",
+];
+/** the chip that asks for the existing shower's entry height (cm) */
+export const SHOWER_WHY_ENTRY = "Einstieg zu hoch";
+
+/** Ja / Nein answers („carerStrained“, „upgradePending“); tapped again → "" (not answered) */
+export const KASSENANTRAG_YES_NO = [
+  { value: "ja", label: "Ja" },
+  { value: "nein", label: "Nein" },
+] as const;
+export type KassenantragYesNo = "" | (typeof KASSENANTRAG_YES_NO)[number]["value"];
 
 /** the photo upload: types and limits (server and web) */
 export const KASSENANTRAG_FILE_MIMES = ["image/jpeg", "image/png"] as const;

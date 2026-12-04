@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useOfferStore } from "../src/features/offer/index.js";
+import { checkStep, useOfferStore } from "../src/features/offer/index.js";
 import { checkKundendaten } from "../src/features/steps/kundendaten/required.js";
 import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
@@ -180,7 +180,10 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka()).toBeUndefined(); // opening the step stores nothing
     await waitFor(() => expect(within(hard).getByText("Toilette zu niedrig")).toBeTruthy());
     await userEvent.click(within(hard).getByText("Toilette zu niedrig"));
-    expect(ka()).toEqual({ on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] });
+    expect(ka()).toEqual({
+      on: true, hard: ["Toilette zu niedrig"], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [],
+      showerWhy: [], showerEntryCm: "", carerStrained: "", upgradePending: "",
+    });
   });
 
   it("an older `on: false` becomes `on: true` with the next answer; other answers and keys are kept", async () => {
@@ -241,9 +244,65 @@ describe("Kassenantrag: the answers on the step", () => {
     expect(ka().entryBeforeCm).toBe("52,5");
     expect(within(screen.getByTestId("ka-after")).getByText("folgt aus der Duschwanne")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("checkbox", { name: /Ich bin einverstanden/ }));
-    expect(ka().consent).toBe(true);
+    // no consent tick (owner 2026-12-03): EmC2 applies under the signed Vollmacht
+    expect(screen.queryByRole("checkbox", { name: /Ich bin einverstanden/ })).toBeNull();
     expect(ka().on).toBe(true);
+  });
+
+  it("an existing shower asks why it is not sufficient (chips, own point, cm with „Einstieg zu hoch“); nothing proposed to the shared list", async () => {
+    const server = await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const existing = screen.getByTestId("ka-existing");
+    expect(within(existing).getByText("Dusche mit Einstieg (Duschwanne)")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeNull();
+    await userEvent.click(within(existing).getByText("Dusche mit Einstieg (Duschwanne)"));
+    expect(ka().existing).toEqual(["dusche"]);
+    const why = screen.getByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" });
+    expect(within(why).getAllByRole("checkbox").map((c) => c.closest("label")!.textContent)).toEqual([
+      "Einstieg zu hoch", "Zu eng für Hilfe oder Sitz", "Kein sicheres Sitzen möglich", "Rutschig / kein fester Halt", "Tür oder Vorhang hindert beim Einsteigen",
+    ]);
+    expect(screen.queryByLabelText(/Einstieg der vorhandenen Dusche in cm/)).toBeNull();
+    await userEvent.click(within(why).getByText("Einstieg zu hoch"));
+    await userEvent.click(within(why).getByText("Rutschig / kein fester Halt"));
+    expect(ka().showerWhy).toEqual(["Einstieg zu hoch", "Rutschig / kein fester Halt"]);
+    await userEvent.type(screen.getByLabelText(/Einstieg der vorhandenen Dusche in cm/), "18x");
+    expect(ka().showerEntryCm).toBe("18");
+    await userEvent.click(within(why).getByRole("button", { name: "+ Eigener Punkt" }));
+    await userEvent.type(screen.getByLabelText("Eigener Punkt"), "Abfluss staut{Enter}");
+    expect(ka().showerWhy).toEqual(["Einstieg zu hoch", "Rutschig / kein fester Halt", "Abfluss staut"]);
+    expect(within(why).getByText("Abfluss staut")).toBeTruthy();
+    await settle();
+    expect(server.count("POST /api/kassenantrag/chips/propose")).toBe(0);
+    // the level shower asks too; unticking every shower hides the question and keeps what was stored
+    await userEvent.click(within(existing).getByText("Dusche mit Einstieg (Duschwanne)"));
+    expect(screen.queryByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeNull();
+    expect(ka().showerWhy).toHaveLength(3);
+    await userEvent.click(within(existing).getByText("Ebenerdige Dusche"));
+    expect(screen.getByRole("group", { name: "Warum reicht die vorhandene Dusche nicht aus?" })).toBeTruthy();
+  });
+
+  it("care situation: „belastend?“ only for Angehörige / Pflegedienst, „Höherstufung?“ always; Ja / Nein tapped again → cleared", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const STRAIN = "Ist die Pflege im Bad für die helfende Person körperlich belastend?", UP = "Wurde eine Höherstufung des Pflegegrads beantragt?";
+    expect(screen.queryByRole("group", { name: STRAIN })).toBeNull();
+    const helper = screen.getByTestId("ka-helper");
+    await userEvent.click(within(helper).getByRole("button", { name: "Niemand" }));
+    expect(screen.queryByRole("group", { name: STRAIN })).toBeNull();
+    await userEvent.click(within(helper).getByRole("button", { name: "Angehörige" }));
+    const strain = screen.getByRole("group", { name: STRAIN });
+    await userEvent.click(within(strain).getByRole("button", { name: "Ja" }));
+    expect(ka().carerStrained).toBe("ja");
+    await userEvent.click(within(strain).getByRole("button", { name: "Ja" }));
+    expect(ka().carerStrained).toBe("");
+    await userEvent.click(within(strain).getByRole("button", { name: "Nein" }));
+    expect(ka().carerStrained).toBe("nein");
+    const up = screen.getByRole("group", { name: UP });
+    await userEvent.click(within(up).getByRole("button", { name: "Ja" }));
+    expect(ka().upgradePending).toBe("ja");
+    expect(within(up).getByRole("button", { name: "Ja" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("„danach“ follows the chosen tray", async () => {
@@ -282,9 +341,13 @@ describe("Kassenantrag: the answers on the step", () => {
     await letEmc2Apply();
     await toStep();
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 0 von 7 Angaben");
-    expect(screen.getByTestId("ka-status").textContent).toContain("Einverständnis fehlt");
+    expect(screen.getByTestId("ka-status").textContent).not.toContain("Einverständnis");
     await userEvent.click(screen.getByRole("button", { name: "50 cm" }));
     expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 1 von 7 Angaben");
+    // an existing shower adds its reason as an answer of its own
+    await userEvent.click(within(screen.getByTestId("ka-existing")).getByText("Ebenerdige Dusche"));
+    expect(screen.getByTestId("ka-status").textContent).toContain("Antrag: 2 von 8 Angaben");
+    expect(screen.getByTestId("ka-status").textContent).toContain("warum Dusche nicht reicht");
     setCustomerMode(true);
     await waitFor(() => expect(screen.queryByTestId("ka-status")).toBeNull());
     expect(screen.getByRole("group", { name: "Was fällt Ihnen im Bad heute schwer?" })).toBeTruthy();
@@ -296,6 +359,62 @@ describe("Kassenantrag: the answers on the step", () => {
     useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Frau", firstName: "Erika", lastName: "Muster", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
     const problem = checkKundendaten();
     expect(problem?.message ?? "").not.toMatch(/Kassenantrag|schwer|Einstieg|Foto|Versicherten|Geburt|Einverst/);
+  });
+});
+
+describe("Kassenantrag: Versichertennummer, Geburtsdatum, Pflegegrad seit are checked (owner 2026-12-03)", () => {
+  const KVNR = "Die Versichertennummer besteht aus einem Buchstaben und 9 Ziffern (z. B. A123456789).";
+  it("the Versichertennummer: stored normalised when left; an invalid one shows the message and stops „Weiter“; empty is fine", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const field = screen.getByLabelText("Versichertennummer (falls zur Hand)");
+    await userEvent.type(field, "a 123 456 789");
+    await userEvent.tab();
+    expect(offer().Kundendaten.kk_versichertennr).toBe("A123456789");
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, "12345");
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull(); // not while typing
+    await userEvent.tab();
+    expect(screen.getByTestId("Kundendaten-kk_versichertennr-error").textContent).toBe(KVNR);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(offer().Kundendaten.kk_versichertennr).toBe("12345");
+    expect(checkStep("Kassenantrag")).toEqual({ message: "Bitte in „Antrag Pflegekasse“ prüfen: Versichertennummer", focus: "#Kundendaten-kk_versichertennr" });
+    await userEvent.clear(field);
+    await userEvent.tab();
+    expect(screen.queryByTestId("Kundendaten-kk_versichertennr-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+  });
+
+  it("the Geburtsdatum: a future one is refused with its message", async () => {
+    await open("bu");
+    await letEmc2Apply();
+    await toStep();
+    const field = screen.getByLabelText("Geburtsdatum (falls zur Hand)");
+    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 1}-01-01` } });
+    fireEvent.blur(field);
+    expect(screen.getByTestId("Kundendaten-kk_geburtsdatum-error").textContent).toBe("Das Geburtsdatum darf nicht in der Zukunft liegen.");
+    expect(checkStep("Kassenantrag")?.message).toBe("Bitte in „Antrag Pflegekasse“ prüfen: Geburtsdatum");
+    fireEvent.change(field, { target: { value: "1940-02-03" } });
+    fireEvent.blur(field);
+    expect(screen.queryByTestId("Kundendaten-kk_geburtsdatum-error")).toBeNull();
+    expect(checkStep("Kassenantrag")).toBeNull();
+  });
+
+  it("Kundendaten: „Pflegegrad seit“ in the future shows the message and „Weiter“ names the field", async () => {
+    await open("bu");
+    await kassenkunde();
+    await radio("Kunde hat Pflegegrad?", "Ja");
+    const field = await screen.findByLabelText("Pflegegrad seit");
+    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 2}-11` } });
+    fireEvent.blur(field);
+    expect(screen.getByTestId("Kundendaten-kk_pflegegradSeit-error").textContent).toBe("„Pflegegrad seit“ darf nicht in der Zukunft liegen.");
+    useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Herr", firstName: "Max", lastName: "Muster", pflegegrad: "2", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
+    expect(checkKundendaten()).toEqual({ message: "Bitte in „Kundendaten“ prüfen: Pflegegrad seit", focus: "#Kundendaten-kk_pflegegradSeit" });
+    fireEvent.change(field, { target: { value: "2024-06" } });
+    expect(checkKundendaten()).toBeNull();
   });
 });
 
