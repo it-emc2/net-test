@@ -687,3 +687,17 @@ Tests: `tests/unit/duschwanne-accessories.test.js`, `tests/unit/email-bitrix-car
 **Not verified at build time:** `task.commentitem.add` against real Bitrix (shape and webhook scope); a browser run. **Open:** a first Mappe stuck in `running` blocks the rebuild for good; sends recorded before this change without a stored offer still count an answer change as a change; `computeFingerprint` in `@oc/pricing` still includes the answers (kept identical to the legacy copy); keeping photos until the deal leaves the Kasse stages.
 
 Tests: `apps/server/test/offer-identity.test.ts`, `send-guard-audit.test.ts`, `kassenantrag-server.test.ts`, `apps/web/test/kundendaten-kassenantrag.test.tsx`.
+
+## ADR 040 — Kassenantrag: letter in two modes, one Kassen list, answers per person (owner, 2026-12-04)
+
+**Context.** Controlling reviewed the trial letter (task 46480). The office fills each Kasse's own form; our letter repeated it, named a stool, used a wrong height source and carried markers. Couples need one application per person.
+
+**Decision.**
+1. The server module is split: `person.ts`, `facts.ts` (facts and `gapsOf`), `reason.ts`, `sentences.ts` (fixed sentences as named constants), `letter-text.ts` (mode, `subjectLine`, `attachmentList`), `office.ts`, `letter.ts` (HTML), `filing.ts`.
+2. Mode comes from the Kassen list `packages/domain/src/pflegekassen.ts` (`PFLEGEKASSEN`, lookup `findKasse`, `applicationModeOf`): `hasForm` → „Situationsbeschreibung“, else or unknown → informal Antrag. Adding a Kasse is a data-only change there.
+3. Care answers of person 1 stay flat under `kassenantrag`, person 2 under `kassenantrag.p2`; all else is shared (`splitKassenantrag`, `answersForPerson`). No migration. A letter per person with a Pflegegrad.
+4. The urgency sentence is written only when an answer states a fall risk; the single-measure sentence only for `remove_tub` + `install_tray`.
+
+**Not built:** the signer check (signing stores no signer name). **Not verified:** PDFs through the real engine (page breaks, one-line subject), a browser run, real Bitrix with two files in one comment. **Open:** `hasForm` of 17 Kassen follows the form link the old list held and must be checked against the office's „Startliste_Pflegekassen“ — only AOK PLUS is confirmed; the Angebotscheck hints still use their own web rules, not `gapsOf`; the § 40 Abs. 7 wording.
+
+Tests: `packages/domain/test/kassenantrag.test.ts`, `apps/server/test/kassenantrag-core.test.ts`, `kassenantrag-server.test.ts`, `apps/web/test/kassenantrag-rules.test.ts`, `angebotscheck.test.tsx`, `kundendaten-kassenantrag.test.tsx`.
