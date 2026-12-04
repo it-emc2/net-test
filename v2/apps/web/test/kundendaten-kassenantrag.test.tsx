@@ -155,7 +155,6 @@ describe("Kassenantrag: Weiter / Zurück", () => {
     await kassenkunde();
     await settle();
     expect(screen.getByRole("link", { name: "Weiter zu Arbeiten" })).toBeTruthy();
-    await userEvent.click(within(nav()).getByRole("button", { name: /^I · Auszuführende Arbeiten/ })); // a closed group
     await userEvent.click(within(nav()).getByRole("link", { name: /^Arbeiten/ }));
     expect(await screen.findByRole("link", { name: "Zurück zu Kundendaten" })).toBeTruthy();
   });

@@ -39,7 +39,7 @@ export function renderApp(path: string) {
 }
 
 /** Versand (U-024): the Dokumentenstudio and "Angebot anpassen" sit in "Mehr Optionen", closed by default — open it */
-/** the compact step list hides closed groups and „nicht gewählt“ steps: this opens all of them in `nav` */
+/** the compact step list hides „nicht gewählt“ steps (and groups the user closed): this opens all of them in `nav` */
 export function showAllSteps(nav: HTMLElement) {
   for (let closed = nav.querySelector<HTMLElement>('button[aria-expanded="false"]'); closed; closed = nav.querySelector<HTMLElement>('button[aria-expanded="false"]')) {
     fireEvent.click(closed);
