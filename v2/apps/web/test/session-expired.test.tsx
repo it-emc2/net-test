@@ -63,6 +63,8 @@ describe("session ended while editing", () => {
     expect(endsSession(401, "saveDealDraft")).toBe(true);
     expect(endsSession(401)).toBe(true); // a document route
     expect(endsSession(401, "confirmPassword")).toBe(false); // a wrong password in the send release, not a lost session
+    expect(endsSession(401, "adminSettings", "INVALID_CREDENTIALS")).toBe(false); // any "wrong password" answer, whatever the route
+    expect(endsSession(401, "saveDealDraft", "UNAUTHORIZED")).toBe(true);
     expect(endsSession(401, "login")).toBe(false);
     expect(endsSession(401, "me")).toBe(false);
     expect(endsSession(403, "saveDealDraft")).toBe(false);

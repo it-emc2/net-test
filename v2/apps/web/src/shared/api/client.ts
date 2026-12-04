@@ -27,9 +27,11 @@ export function onSessionLost(listener: () => void): () => void {
   return () => { sessionLostListeners.delete(listener); };
 }
 /** Is this answer the end of the session? (exported for tests) */
-export const endsSession = (status: number, name?: string): boolean => status === 401 && !(name && ASKS_FOR_SESSION.has(name));
-function noticeStatus(status: number, name?: string): void {
-  if (endsSession(status, name)) sessionLostListeners.forEach((l) => l());
+/** the server's code for "this password is wrong" (login, send release, admin settings): the session itself is fine */
+const WRONG_PASSWORD = "INVALID_CREDENTIALS";
+export const endsSession = (status: number, name?: string, code?: string): boolean => status === 401 && code !== WRONG_PASSWORD && !(name && ASKS_FOR_SESSION.has(name));
+function noticeStatus(status: number, name?: string, code?: string): void {
+  if (endsSession(status, name, code)) sessionLostListeners.forEach((l) => l());
 }
 
 export interface CallOptions {
@@ -57,7 +59,7 @@ export async function call<N extends EndpointName>(name: N, opts: CallOptions = 
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    noticeStatus(res.status, name);
+    noticeStatus(res.status, name, isApiError(data) ? String((data.error as { code?: unknown }).code ?? "") : undefined);
     if (isApiError(data)) { const { code, message, requestId, ...detail } = data.error as Record<string, unknown> & { code: string; message: string; requestId: string }; throw new ApiFailure(message, res.status, code, requestId, detail); }
     throw new ApiFailure(`Der Server hat mit einem Fehler geantwortet (${res.status}).`, res.status, "HTTP_ERROR");
   }
