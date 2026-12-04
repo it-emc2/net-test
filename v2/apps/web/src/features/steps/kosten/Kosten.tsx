@@ -8,7 +8,6 @@
 // read-only page, Alltagshilfe (ah/Kosten.tsx, U-051).
 // Kundenmodus (C7): the whole page is internal (sums before markup, the markup, today's purchase
 // prices) — a calm note takes its place. Alltagshilfe's page shows the customer's own prices and stays.
-import { useQueryClient } from "@tanstack/react-query";
 import { Wrench } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -21,6 +20,7 @@ import { EditBar } from "./EditBar.js";
 import { EditMarker } from "./EditMarker.js";
 import { EditSheet } from "./EditSheet.js";
 import { shownEdit, summary, targetsOf, type LineEdit, type Target } from "./edit-rules.js";
+import { isStale, recomputeOutcome, STALE_HINT } from "./recompute-rules.js";
 import { sections, sums, type Ctx, type Price, type Row, type Section } from "./rules.js";
 import { useLineEdits } from "./useLineEdits.js";
 
@@ -123,7 +123,6 @@ export function Kosten() {
   const type = useOfferType();
   const { dealId = "" } = useParams();
   const price = usePrice();
-  const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const offer = useOfferStore((s) => s.offer) as Record<string, any> | null;
   const ctx = { type, offer };
@@ -138,10 +137,13 @@ export function Kosten() {
     );
   }
   const data = price.data as Price | null;
-  /** asks the server for the price again (supplier or price-list prices may have changed) */
+  /** prices the offer again with today's prices (supplier or price-list prices may have changed) */
   const again = async () => {
     setBusy(true);
-    try { await client.invalidateQueries({ queryKey: ["price"] }); toast.success("Preis neu berechnet."); }
+    try {
+      const said = recomputeOutcome(await price.recompute() as Price);
+      if (said.kind === "locked") toast.info(said.text); else toast.success(said.text);
+    }
     catch { toast.error("Preis neu berechnen fehlgeschlagen. Bitte erneut versuchen."); }
     finally { setBusy(false); }
   };
@@ -165,6 +167,7 @@ export function Kosten() {
                 </div>
               )))}
             </dl>
+            {isStale(data) ? <p className="m-0 text-muted-foreground" role="status" data-testid="kosten-stale">{STALE_HINT}</p> : null}
             <div><Button variant="outline" disabled={busy || price.pending} onClick={() => { void again(); }}>Preis neu berechnen</Button></div>
           </section>
         </>

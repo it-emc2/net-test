@@ -110,12 +110,16 @@ describe("web layer", () => {
   });
 
   describe("START_UI (U-061)", () => {
+    /** the drafts under temporary keys the fake store knows, and every key it was asked for */
+    const TEMP = { "t-0123456789abcdef01234567": "bwt", "t-aaaaaaaaaaaaaaaaaaaaaaaa": "mixed" } as Record<string, string>;
+    const asked: string[] = [];
     const make = async (startUi?: "classic" | "react", secureCookie?: boolean) => {
       const app = Fastify();
       await registerSecurity(app);
       await registerWeb(app, {
         publicDir: ROOT + "src/public", logicDir: ROOT + "src/logic", fontAwesomeDir: ROOT + "node_modules/@fortawesome/fontawesome-free", authSecret: SECRET,
         ...(startUi ? { startUi } : {}), ...(secureCookie !== undefined ? { secureCookie } : {}),
+        tempDraftType: async (key) => { asked.push(key); return TEMP[key] ?? null; },
       });
       return app;
     };
@@ -158,7 +162,7 @@ describe("web layer", () => {
     it("react: / with another query is today's UI as before, and serving today's page remembers the choice", async () => {
       const app = await make("react");
       expect(await where(app, "/?offer=1")).toEqual([302, "/login?next=%2F%3Foffer%3D1", null]);
-      for (const url of ["/?offer=1", "/?deal=9001", "/?entwurf=t-0123456789abcdef01234567"]) {
+      for (const url of ["/?offer=1", "/?deal=9001"]) {
         const r = await get(app, url, cookie());
         expect([url, r.statusCode, r.headers["set-cookie"], isIndex(r.body)]).toEqual([url, 200, "oc_ui=classic; Path=/; SameSite=Lax", true]);
       }
@@ -208,6 +212,33 @@ describe("web layer", () => {
       const bad = await get(app, "/deal/%3Cscript%3E", cookie());
       expect([bad.statusCode, bad.headers.location]).toEqual([200, undefined]);
     });
+    const KNOWN = "t-0123456789abcdef01234567";
+    it("react: an old address /?entwurf=t-… opens that offer in the React app with the type of its draft", async () => {
+      const app = await make("react");
+      expect(await where(app, `/?entwurf=${KNOWN}`, cookie())).toEqual([302, `/app/deal/${KNOWN}/bwt`, null]);
+      expect(await where(app, `/?entwurf=${KNOWN}&foo=1`, cookie())).toEqual([302, `/app/deal/${KNOWN}/bwt`, null]);
+    });
+    it("react: /?entwurf= with an unknown key, a type the React app cannot edit or a malformed key → the start page; the store is asked only for a well-formed key of a logged-in user", async () => {
+      const app = await make("react");
+      asked.length = 0;
+      expect(await where(app, "/?entwurf=t-ffffffffffffffffffffffff", cookie())).toEqual([302, "/app", null]);
+      expect(await where(app, "/?entwurf=t-aaaaaaaaaaaaaaaaaaaaaaaa", cookie())).toEqual([302, "/app", null]);
+      for (const v of ["t-0123", "T-0123456789ABCDEF01234567", "%2F%2Fevil.example", "t-0123456789abcdef01234567%0D%0ALocation%3A%20x", "../app", ""]) {
+        expect([v, ...(await where(app, `/?entwurf=${v}`, cookie()))]).toEqual([v, 302, "/app", null]);
+      }
+      expect(await where(app, "/?entwurf=t-0123")).toEqual([302, "/app", null]); // not logged in: nothing reflected into a login address either
+      expect(asked).toEqual(["t-ffffffffffffffffffffffff", "t-aaaaaaaaaaaaaaaaaaaaaaaa"]);
+    });
+    it("react: /?entwurf= not logged in → today's login, back to the same address afterwards; the cookie oc_ui=classic keeps today's UI", async () => {
+      const app = await make("react");
+      asked.length = 0;
+      expect(await where(app, `/?entwurf=${KNOWN}`)).toEqual([302, `/login?next=${encodeURIComponent(`/?entwurf=${KNOWN}`)}`, null]);
+      expect(asked).toEqual([]);
+      const r = await get(app, `/?entwurf=${KNOWN}`, both());
+      expect([r.statusCode, isIndex(r.body)]).toEqual([200, true]);
+      const sw = await app.inject({ url: `/?entwurf=${KNOWN}`, headers: { accept: "*/*", ...cookie() } }); // not a page load: as before
+      expect([sw.statusCode, isIndex(sw.body)]).toEqual([200, true]);
+    });
     it("classic (default) and explicit classic: nothing changes, no cookie anywhere", async () => {
       for (const app of [await make(), await make("classic")]) {
         expect(await where(app, "/")).toEqual([302, "/login", null]);
@@ -224,6 +255,9 @@ describe("web layer", () => {
         expect([bitrix.statusCode, bitrix.headers["set-cookie"], isIndex(bitrix.body)]).toEqual([200, undefined, true]);
         expect(await where(app, "/deal/9001")).toEqual([302, "/login?next=%2Fdeal%2F9001", null]);
         expect(await where(app, "/deal/9001/Kosten", cookie())).toEqual([302, "/?deal=9001#Kosten", null]);
+        const entwurf = await get(app, `/?entwurf=${KNOWN}`, cookie()); // today's UI handles the address
+        expect([entwurf.statusCode, entwurf.headers["set-cookie"], isIndex(entwurf.body)]).toEqual([200, undefined, true]);
+        expect((await where(app, `/?entwurf=${KNOWN}`)).slice(0, 2)).toEqual([302, "/login"]);
         for (const url of ["/login", "/login?next=%2F"]) {
           const l = await get(app, url);
           expect([url, l.statusCode, isLogin(l.body)]).toEqual([url, 200, true]);

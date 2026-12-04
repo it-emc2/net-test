@@ -15,6 +15,23 @@ export class ApiFailure extends Error {
   }
 }
 
+// The session ended on the server (expired, logged out elsewhere): any call answering 401 says so.
+// The app shell registers what happens then (keep the open input, show the login form in place);
+// shared code knows no feature. The login itself (wrong password) and the session question
+// ("me": 401 = nobody logged in) answer 401 as part of their normal work and are not reported.
+const sessionLostListeners = new Set<() => void>();
+const ASKS_FOR_SESSION: ReadonlySet<string> = new Set<EndpointName>(["login", "me"]);
+/** Called for every 401 of a call made while signed in; returns the unregister function. */
+export function onSessionLost(listener: () => void): () => void {
+  sessionLostListeners.add(listener);
+  return () => { sessionLostListeners.delete(listener); };
+}
+/** Is this answer the end of the session? (exported for tests) */
+export const endsSession = (status: number, name?: string): boolean => status === 401 && !(name && ASKS_FOR_SESSION.has(name));
+function noticeStatus(status: number, name?: string): void {
+  if (endsSession(status, name)) sessionLostListeners.forEach((l) => l());
+}
+
 export interface CallOptions {
   params?: Record<string, string | number>;
   /** the query string, without the "?" (e.g. "w=90&l=120") */
@@ -40,6 +57,7 @@ export async function call<N extends EndpointName>(name: N, opts: CallOptions = 
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    noticeStatus(res.status, name);
     if (isApiError(data)) { const { code, message, requestId, ...detail } = data.error as Record<string, unknown> & { code: string; message: string; requestId: string }; throw new ApiFailure(message, res.status, code, requestId, detail); }
     throw new ApiFailure(`Der Server hat mit einem Fehler geantwortet (${res.status}).`, res.status, "HTTP_ERROR");
   }
@@ -76,6 +94,7 @@ async function fileFrom(path: string, init: RequestInit): Promise<ServerFile> {
     throw new ApiFailure("Keine Verbindung zum Server.", 0, "OFFLINE");
   }
   if (!res.ok) {
+    noticeStatus(res.status);
     const data = (await res.json().catch(() => null)) as { error?: unknown; detail?: unknown } | null;
     const text = isApiError(data) ? data.error.message : [data?.error, data?.detail].filter((x) => typeof x === "string" && x).join(" — ");
     throw new ApiFailure(text || `Der Server hat mit einem Fehler geantwortet (${res.status}).`, res.status, "HTTP_ERROR");

@@ -1,6 +1,6 @@
 // Who is logged in. One cached request; a 401 means "not logged in", not an error.
 import type { PublicUser } from "@oc/api-contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ApiFailure, call } from "../../shared/api/index.js";
 
 const KEY = ["session"] as const;
@@ -18,6 +18,10 @@ export function useSession() {
   return { user: q.data ?? null, loading: q.isPending, error: q.error };
 }
 
+/** The session ended on the server (a call answered 401): nobody is logged in any more —
+ *  RequireLogin shows the login form in place, the address stays. */
+export const markSignedOut = (qc: QueryClient) => qc.setQueryData(KEY, null);
+
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
@@ -28,5 +32,5 @@ export function useLogin() {
 
 export function useLogout() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: () => call("logout"), onSuccess: () => qc.setQueryData(KEY, null) });
+  return useMutation({ mutationFn: () => call("logout"), onSuccess: () => markSignedOut(qc) });
 }

@@ -177,6 +177,9 @@ export function flushDraft(): Promise<SaveStatus> {
         stopRetry(); forgetUnanswered();
         return tell({ state: "conflict" });
       }
+      // the session ended: no error here — the app shell has kept the input on the device and shows
+      // the login form in place (shared/api onSessionLost); the open offer is saved after the login
+      if (status === 401) { stopRetry(); return tell({ state: "idle" }); }
       const message = err instanceof ApiFailure ? err.message : NO_ANSWER;
       if (!isRetryable(status)) { stopRetry(); return tell({ state: "failed", message }); }
       rememberUnanswered(sent, version, offer);
