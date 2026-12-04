@@ -4,18 +4,20 @@
 //   POST /api/kassenantrag/chips/propose                an own point waits for an admin (logged-in)
 //   GET|PUT /api/kassenantrag/admin/chips               both lists (admin, same guard as the settings)
 //   POST /api/kassenantrag/files, GET ?key=, GET|DELETE /api/kassenantrag/files/:id   photos (logged-in)
+//   GET  /api/kassenantrag/deal/:dealId                 does a Mappe exist for the deal? (logged-in; the step's „Antrag neu erstellen“)
+//   POST /api/kassenantrag/deal/:dealId/rebuild         „Antrag neu erstellen“ from the current answers (logged-in)
 //   GET|POST /api/external/kassenantrag/deal/:dealId    the Bitrix automation rule on „[VI] Antrag an Kasse stellen“ (API key)
 import mongoose from "mongoose";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
-  ERROR_CODES, KassenantragChipListsSchema, KassenantragFileUploadRequestSchema, KassenantragProposeRequestSchema, isDraftKey,
+  ERROR_CODES, KassenantragChipListsSchema, KassenantragFileUploadRequestSchema, KassenantragProposeRequestSchema, KassenantragRebuildRequestSchema, isDraftKey,
 } from "@oc/api-contract";
 import {
   DEFAULT_KASSENANTRAG_CHIPS, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_FILES_PER_KEY, KASSENANTRAG_FILE_MAX_BYTES, KASSENANTRAG_PROPOSED_MAX, PFLEGEKASSEN,
 } from "@oc/domain";
 import { AppConfig } from "../../platform/models.js";
 import { externalKeyGuard } from "../../platform/external-key.js";
-import { KASSE_STAGE_ID, KassenantragPdfError, newestKasseBuOffer, type KassenantragService } from "./filing.js";
+import { KASSE_STAGE_ID, KassenantragPdfError, KassenantragRebuildError, newestKasseBuOffer, type KassenantragService } from "./filing.js";
 import { CHIPS_CONFIG_KEY, KassenantragFile } from "./store.js";
 
 const fail = (req: FastifyRequest, reply: FastifyReply, status: number, code: string, message: string, extra: Record<string, unknown> = {}) =>
@@ -112,6 +114,32 @@ export async function registerKassenantragRoutes(app: FastifyInstance, d: { serv
     const r = id ? await KassenantragFile.deleteOne({ _id: id }) : { deletedCount: 0 };
     if (!r.deletedCount) return fail(req, reply, 404, "NOT_FOUND", "Foto nicht gefunden");
     return { ok: true as const };
+  });
+
+  // ---- the Mappe of a deal: status and „Antrag neu erstellen“ ----
+  const dealOf = (req: FastifyRequest) => {
+    const id = String((req.params as { dealId: string }).dealId || "").trim();
+    return /^\d{1,12}$/.test(id) ? id : null;
+  };
+  app.get("/api/kassenantrag/deal/:dealId", async (req, reply) => {
+    const dealId = dealOf(req);
+    if (!dealId) return fail(req, reply, 400, ERROR_CODES.INVALID_DEAL_ID, "Ungültige Deal-Nummer");
+    return d.service.status(dealId);
+  });
+  app.post("/api/kassenantrag/deal/:dealId/rebuild", async (req, reply) => {
+    const dealId = dealOf(req);
+    if (!dealId) return fail(req, reply, 400, ERROR_CODES.INVALID_DEAL_ID, "Ungültige Deal-Nummer");
+    const b = KassenantragRebuildRequestSchema.safeParse(req.body ?? {});
+    if (!b.success) return fail(req, reply, 400, "BAD_REQUEST", "Angebotsnummer ungültig");
+    try {
+      const r = await d.service.rebuildKassenantrag({ dealId, offerNumber: b.data.offerNumber, by: req.user?.email ?? "" });
+      req.log.info({ dealId, version: r.version, by: req.user?.email, taskComment: r.taskComment }, "kassenantrag: Mappe rebuilt");
+      return r;
+    } catch (err) {
+      if (err instanceof KassenantragRebuildError) return fail(req, reply, err.status, err.code, err.message);
+      if (err instanceof KassenantragPdfError) return fail(req, reply, 502, ERROR_CODES.KASSENANTRAG_PDF_FAILED, "Die Antragsmappe konnte nicht erstellt werden. Es hat sich nichts geändert – bitte versuchen Sie es später erneut.");
+      throw err;
+    }
   });
 
   // ---- trigger (b): the deal reached „[VI] Antrag an Kasse stellen“ another way ----

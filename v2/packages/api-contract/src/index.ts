@@ -121,6 +121,12 @@ export const ERROR_CODES = {
   KASSENANTRAG_NO_OFFER: "KASSENANTRAG_NO_OFFER",
   /** Kassenantrag: the Antragsmappe PDF could not be built — nothing was filed, a later trigger retries (502) */
   KASSENANTRAG_PDF_FAILED: "KASSENANTRAG_PDF_FAILED",
+  /** „Antrag neu erstellen“: the deal has no Mappe yet — the first one is made by the triggers (409) */
+  KASSENANTRAG_NOT_FILED: "KASSENANTRAG_NOT_FILED",
+  /** „Antrag neu erstellen“: the Mappe of the deal is being built right now (409) */
+  KASSENANTRAG_BUSY: "KASSENANTRAG_BUSY",
+  /** „Antrag neu erstellen“: the new Mappe could not be stored in the deal — nothing changed (502) */
+  KASSENANTRAG_COMMENT_FAILED: "KASSENANTRAG_COMMENT_FAILED",
   /** Einbauskizze sheet: the saved draft holds no printable Einbauskizze (no sentence yet, or stored before the drawing data existed) (404) */
   EINBAUSKIZZE_NONE: "EINBAUSKIZZE_NONE",
   /** Einbauskizze sheet: the PDF engine failed (502) */
@@ -242,6 +248,23 @@ export const KassenantragFileUploadRequestSchema = z.object({
 export const KassenantragFileSchema = z.object({ id: z.string(), name: z.string(), mime: z.string(), size: z.number().int(), createdAt: z.union([z.string(), z.date()]).optional() });
 export type KassenantragFile = z.infer<typeof KassenantragFileSchema>;
 export const KassenantragFilesResponseSchema = z.object({ files: z.array(KassenantragFileSchema) });
+/** does the deal have an Antragsmappe? `createdAt`: the first Mappe; `version`/`rebuiltAt`: the newest („Antrag neu erstellen“) */
+export const KassenantragStatusSchema = z.union([
+  z.object({ filed: z.literal(false) }),
+  z.object({
+    filed: z.literal(true), status: z.string(), createdAt: z.union([z.string(), z.date()]), version: z.number().int(),
+    rebuiltAt: z.union([z.string(), z.date()]).nullable(), busy: z.boolean(),
+  }),
+]);
+export type KassenantragStatus = z.infer<typeof KassenantragStatusSchema>;
+/** „Antrag neu erstellen“: the open offer's number (absent: the number of the first Mappe) */
+export const KassenantragRebuildRequestSchema = z.object({ offerNumber: z.string().trim().max(60).optional() });
+export const KassenantragRebuildResponseSchema = z.object({
+  ok: z.literal(true), version: z.number().int(), previousAt: z.union([z.string(), z.date()]), commentId: z.string().nullable(), gaps: z.array(z.string()),
+  taskComment: z.enum(["added", "failed", "no-task"]), photosMissing: z.number().int(),
+  photosIn: z.object({ version: z.number().int(), at: z.union([z.string(), z.date()]) }).nullable(),
+});
+export type KassenantragRebuildResult = z.infer<typeof KassenantragRebuildResponseSchema>;
 /** machine route for the Bitrix automation rule on „[VI] Antrag an Kasse stellen“ */
 export const KassenantragExternalResponseSchema = z.object({ ok: z.literal(true), already: z.boolean().optional(), gaps: z.array(z.string()).optional(), taskId: z.string().nullish() });
 
@@ -711,6 +734,10 @@ export const endpoints = {
   /** the photo itself (image/jpeg | image/png) — for the thumbnail */
   kassenantragFile: { method: "GET", path: "/api/kassenantrag/files/:id", response: z.unknown() },
   kassenantragFileDelete: { method: "DELETE", path: "/api/kassenantrag/files/:id", response: z.object({ ok: z.literal(true) }) },
+  /** does the deal have an Antragsmappe (step „Antrag Pflegekasse“: „Antrag neu erstellen“) */
+  kassenantragStatus: { method: "GET", path: "/api/kassenantrag/deal/:dealId", response: KassenantragStatusSchema },
+  /** „Antrag neu erstellen“: a new version of the Mappe in the deal's timeline + a comment on the office task (409 without a Mappe) */
+  kassenantragRebuild: { method: "POST", path: "/api/kassenantrag/deal/:dealId/rebuild", request: KassenantragRebuildRequestSchema, response: KassenantragRebuildResponseSchema },
 } as const;
 export type EndpointName = keyof typeof endpoints;
 

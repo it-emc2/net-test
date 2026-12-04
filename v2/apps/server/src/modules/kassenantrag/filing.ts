@@ -1,10 +1,15 @@
 // Kassenantrag — filing (thin I/O around the pure core): one record per deal, then the
 // Antragsmappe in the deal's timeline and a task for the office. Never sends anything to the Kasse;
 // never moves the deal. Each Bitrix step is non-fatal, logged, and its outcome stored.
+// „Antrag neu erstellen“ (rebuildKassenantrag, owner 2026-12-04): a further version of the Mappe for a
+// deal that has one — a new timeline comment and a comment on the existing task, never a second task.
+// The answers (`kassenantrag`) are taken from the deal's draft (withCurrentAnswers): they may be
+// corrected after the offer was sent or signed (sends/identity.ts).
 import { Offer, SigningRequest, User } from "../../platform/models.js";
+import { draftOfNumber } from "../deal-drafts/index.js";
 import type { DealWrites } from "../../integrations/bitrix-deal.js";
 import type { PdfEngine } from "../../integrations/gotenberg.js";
-import { kassenantragFacts, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type KassenantragFacts } from "./facts.js";
+import { gapsSentence, kassenantragFacts, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type KassenantragFacts } from "./facts.js";
 import { MAPPE_MARGINS, mappeHtml, type EvidencePhoto } from "./letter.js";
 import { KassenantragFile, KassenantragRecord } from "./store.js";
 
@@ -16,7 +21,7 @@ export const TASK_AUDITORS = [6, 2586];
 
 export interface KassenantragDeps {
   bx: { get(method: string, params?: Record<string, unknown>): Promise<any> };
-  deals: Pick<DealWrites, "addTimelineComment" | "addTask">;
+  deals: Pick<DealWrites, "addTimelineComment" | "addTask" | "addTaskComment">;
   /** the offer's print data (documents: getOfferRenderData) — for the work lines as the offer prints them */
   renderData: (payload: any) => Promise<{ data: any }>;
   pdf: Pick<PdfEngine, "htmlToPdf">;
@@ -42,6 +47,68 @@ export type FileResult =
   | { ok: true; already: false; status: "filed" | "partial"; gaps: string[]; taskId: string | null; commentId: string | null };
 
 export class KassenantragPdfError extends Error { override name = "KassenantragPdfError"; }
+
+/** „Antrag neu erstellen“ refused or failed; `code` = the API error code, `status` = the HTTP status, nothing was changed */
+export class KassenantragRebuildError extends Error {
+  override name = "KassenantragRebuildError";
+  constructor(readonly code: string, readonly status: number, message: string) { super(message); }
+}
+
+export type RebuildResult = {
+  ok: true; version: number; previousAt: Date; commentId: string | null; gaps: string[];
+  /** the office task: commented, the comment failed, or the record holds no task (nothing written) */
+  taskComment: "added" | "failed" | "no-task";
+  /** photos named in the answers that are no longer in the app's database (they are in an earlier Mappe) */
+  photosMissing: number;
+  /** the Mappe that holds those photos */
+  photosIn: { version: number; at: Date } | null;
+};
+
+/** a rebuild that never reported back (crash, restart) may be taken over after this */
+export const REBUILD_STALE_MS = 10 * 60 * 1000;
+
+/** TT.MM.JJJJ in Berlin */
+export const dayDe = (d: Date) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+
+/** the timeline comment of a rebuilt Mappe: marked as a new version, then the usual comment, then where the photos are */
+export function rebuildComment(base: string, a: { version: number; previousAt: Date; photosMissing: number; photosIn: { version: number; at: Date } | null }): string {
+  return [
+    `Antragsmappe neu erstellt (Version ${a.version}) – ersetzt die Mappe vom ${dayDe(a.previousAt)}.`,
+    base,
+    ...(a.photosMissing ? [photosNote(a.photosIn)] : []),
+  ].join(" ");
+}
+export const photosNote = (at: { version: number; at: Date } | null) =>
+  !at ? "Die Fotos vom Bad sind nicht mehr im Konfigurator und fehlen in dieser Fassung."
+    : at.version <= 1 ? `Die Fotos vom Bad liegen der ersten Antragsmappe vom ${dayDe(at.at)} bei.`
+      : `Die Fotos vom Bad liegen der Antragsmappe vom ${dayDe(at.at)} (Version ${at.version}) bei.`;
+/** the comment on the office task: where the new version is */
+export function rebuildTaskComment(a: { version: number; previousAt: Date; now: Date; gaps: string[]; photosMissing: number; photosIn: { version: number; at: Date } | null }): string {
+  return [
+    `Antragsmappe neu erstellt (Version ${a.version}) am ${dayDe(a.now)}: Die neue Fassung liegt als PDF in der Zeitleiste des Auftrags und ersetzt die Mappe vom ${dayDe(a.previousAt)}.`,
+    `Stand: ${gapsSentence(a.gaps)}`,
+    ...(a.photosMissing ? [photosNote(a.photosIn)] : []),
+    "Der Antrag wurde NICHT an die Kasse gesendet.",
+  ].join("\n");
+}
+
+/**
+ * The answers of the step „Antrag Pflegekasse“ can be corrected after the offer was sent or signed
+ * (sends/identity.ts, owner 2026-12-04) — the correction lives in the deal's draft, not in the
+ * stored offer or the signing request's snapshot. The Mappe takes `kassenantrag` (and only that)
+ * from the newest draft of the deal that carries the same offer number; everything else stays the
+ * sent offer's. No such draft (another version, a deleted variant) → the payload as it is.
+ */
+export async function withCurrentAnswers(dealId: string, offerNumber: string, payload: any, log?: KassenantragDeps["log"]): Promise<any> {
+  try {
+    const d: any = await draftOfNumber(dealId, offerNumber);
+    const ka = d?.payload?.kassenantrag;
+    return ka && typeof ka === "object" ? { ...(payload ?? {}), kassenantrag: ka } : payload;
+  } catch (err) {
+    log?.warn({ err: msg(err), dealId }, "kassenantrag: the deal's draft could not be read — answers of the stored offer used");
+    return payload;
+  }
+}
 
 const msg = (e: unknown) => String((e as Error)?.message || e).slice(0, 300);
 const isDuplicate = (e: unknown) => (e as { code?: number })?.code === 11000;
@@ -137,8 +204,9 @@ export function kassenantragService(d: KassenantragDeps) {
     let f: KassenantragFacts, pdf: Buffer, signerName: string;
     try {
       const signed = r.signed ?? await signedFieldsOfOffer(r.offerNumber);
-      f = await facts(r.payload, r.offerNumber, signed);
-      signerName = await signerOf(r.payload);
+      const payload = await withCurrentAnswers(r.dealId, r.offerNumber, r.payload, d.log);
+      f = await facts(payload, r.offerNumber, signed);
+      signerName = await signerOf(payload);
       const html = mappeHtml(f, await photosOf(f), { magicplanLink, signerName, companyName: d.companyName, today: now() });
       pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
     } catch (err) {
@@ -185,9 +253,106 @@ export function kassenantragService(d: KassenantragDeps) {
       }
     }
     const status = out.commentError || out.taskError ? "partial" : "filed";
-    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: f.gaps, ...out, photosDeleted, finishedAt: now() } })
+    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: f.gaps, ...out, photosDeleted, finishedAt: now(), ...(photosDeleted ? { photosVersion: 1, photosFiledAt: now() } : {}) } })
       .catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update failed"));
     return { ok: true, already: false, status, gaps: f.gaps, taskId: out.taskId, commentId: out.commentId };
+  }
+
+  /** Does a Mappe exist for the deal? (the step „Antrag Pflegekasse“ shows „Antrag neu erstellen“ then) */
+  async function status(dealId: string) {
+    const rec: any = await KassenantragRecord.findById(dealId).lean();
+    if (!rec) return { filed: false as const };
+    return {
+      filed: true as const, status: String(rec.status), createdAt: rec.finishedAt ?? rec.createdAt, version: Number(rec.version) || 1,
+      rebuiltAt: rec.rebuiltAt ?? null, busy: rec.status === "running" || isFresh(rec.rebuildingSince),
+    };
+  }
+  const isFresh = (since: unknown) => !!since && now().getTime() - new Date(since as Date).getTime() <= REBUILD_STALE_MS;
+
+  /**
+   * „Antrag neu erstellen“ (owner 2026-12-04): the Mappe again, from the current answers, after a
+   * correction. Only when the deal has a Mappe (the first one is made by the triggers). A NEW timeline
+   * comment marked as the next version; NO second task — the existing one gets a comment (no task id
+   * stored → nothing, the result says so). One rebuild at a time per deal (claim on the record).
+   * Anything that fails before the comment is in the deal leaves the record as it was. Never sends
+   * anything to the Kasse or the customer; never moves the deal.
+   */
+  async function rebuildKassenantrag(r: { dealId: string; offerNumber?: string | undefined; by: string }): Promise<RebuildResult> {
+    const rec: any = await KassenantragRecord.findById(r.dealId).lean();
+    if (!rec) throw new KassenantragRebuildError("KASSENANTRAG_NOT_FILED", 409, "Für diesen Auftrag gibt es noch keine Antragsmappe. Die erste Mappe wird automatisch erstellt – nach der Unterschrift oder wenn der Auftrag in „[VI] Antrag an Kasse stellen“ steht.");
+    const started = now();
+    const claimed: any = await KassenantragRecord.findOneAndUpdate(
+      { _id: r.dealId, status: { $ne: "running" }, $or: [{ rebuildingSince: null }, { rebuildingSince: { $lt: new Date(started.getTime() - REBUILD_STALE_MS) } }] },
+      { $set: { rebuildingSince: started } }, { new: false },
+    ).lean();
+    if (!claimed) throw new KassenantragRebuildError("KASSENANTRAG_BUSY", 409, "Die Antragsmappe wird gerade erstellt. Bitte versuchen Sie es in einer Minute erneut.");
+    const release = () => KassenantragRecord.updateOne({ _id: r.dealId, rebuildingSince: started }, { $set: { rebuildingSince: null } }).catch(() => {});
+    try {
+      const offerNumber = String(r.offerNumber || claimed.offerNumber || "").trim();
+      // the offer the Mappe is built from: the stored (sent / signed) offer under that number, which
+      // must belong to this deal — the Mappe's own offer, or an offer a draft of the deal carries
+      const draft: any = offerNumber && offerNumber !== claimed.offerNumber ? await draftOfNumber(r.dealId, offerNumber) : null;
+      const ours = offerNumber === claimed.offerNumber || !!draft;
+      const stored: any = ours ? await Offer.findOne({ offerNumber }, { payload: 1, offerType: 1 }).lean() : null;
+      const isBuKasse = (o: any) => String(o?.offerType || o?.payload?.activeOffer || "").toLowerCase() === "bu" && String(o?.payload?.Kundendaten?.payer || "").toLowerCase().includes("kasse");
+      if (!stored?.payload || !isBuKasse(stored)) {
+        throw new KassenantragRebuildError("KASSENANTRAG_NO_OFFER", 409, `Zum Angebot ${offerNumber || "(ohne Nummer)"} ist kein gespeichertes Badumbau-Angebot eines Kassenkunden in diesem Auftrag. Die Antragsmappe beruht auf dem versendeten oder unterschriebenen Angebot.`);
+      }
+      const version = (Number(claimed.version) || 1) + 1;
+      const previousAt: Date = claimed.rebuiltAt ?? claimed.finishedAt ?? claimed.createdAt ?? started;
+      let deal: any = null;
+      try { deal = (await d.bx.get("crm.deal.get", { id: Number(r.dealId) }))?.result ?? null; }
+      catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: deal read failed — magicplan link unknown"); }
+      const magicplanLink = magicplanLinkOf(deal);
+      let f: KassenantragFacts, pdf: Buffer, photos: EvidencePhoto[];
+      try {
+        const payload = await withCurrentAnswers(r.dealId, offerNumber, stored.payload, d.log);
+        f = await facts(payload, offerNumber, await signedFieldsOfOffer(offerNumber));
+        photos = await photosOf(f);
+        const html = mappeHtml(f, photos, { magicplanLink, signerName: await signerOf(payload), companyName: d.companyName, today: started });
+        pdf = await d.pdf.htmlToPdf(html, { margin: MAPPE_MARGINS });
+      } catch (err) {
+        d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: rebuilding the Antragsmappe failed — nothing changed");
+        throw new KassenantragPdfError(msg(err));
+      }
+      const photosMissing = f.files.length - photos.length;
+      const photosIn = claimed.photosVersion ? { version: Number(claimed.photosVersion), at: claimed.photosFiledAt ?? previousAt } : claimed.photosDeleted ? { version: 1, at: claimed.finishedAt ?? claimed.createdAt } : null;
+      let commentId: string | null;
+      try {
+        const c = await d.deals.addTimelineComment({
+          entityType: "deal", entityId: r.dealId, comment: rebuildComment(timelineComment(f), { version, previousAt, photosMissing, photosIn }),
+          attachments: [{ filename: `Antragsmappe_${offerNumber}_Version${version}.pdf`, base64: pdf.toString("base64") }],
+        });
+        commentId = c?.result != null ? String(c.result) : null;
+      } catch (err) {
+        d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: timeline comment of the rebuilt Mappe failed — nothing changed");
+        throw new KassenantragRebuildError("KASSENANTRAG_COMMENT_FAILED", 502, "Die neue Antragsmappe konnte nicht im Auftrag abgelegt werden. Es hat sich nichts geändert – bitte versuchen Sie es später erneut.");
+      }
+      // the photos that are in this Mappe now leave the app's database (the rule of the first filing)
+      const included = photos.length ? f.files.map((x) => x.id).filter((id) => /^[0-9a-f]{24}$/i.test(id)) : [];
+      let photosDeleted = 0;
+      if (included.length) {
+        try { photosDeleted = (await KassenantragFile.deleteMany({ _id: { $in: included } })).deletedCount ?? 0; }
+        catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: photos could not be deleted after the rebuild"); }
+      }
+      let taskComment: RebuildResult["taskComment"] = "no-task", taskCommentError: string | null = null;
+      if (claimed.taskId) {
+        try {
+          await d.deals.addTaskComment(claimed.taskId, rebuildTaskComment({ version, previousAt, now: started, gaps: f.gaps, photosMissing, photosIn }));
+          taskComment = "added";
+        } catch (err) {
+          taskComment = "failed"; taskCommentError = msg(err);
+          d.log.warn({ err: taskCommentError, dealId: r.dealId }, "kassenantrag: comment on the office task failed");
+        }
+      }
+      await KassenantragRecord.updateOne({ _id: r.dealId }, {
+        $set: { version, rebuiltAt: started, rebuildingSince: null, gaps: f.gaps, ...(photosDeleted ? { photosVersion: version, photosFiledAt: started } : {}) },
+        $push: { rebuilds: { version, at: started, by: r.by, offerNumber, commentId, taskComment, taskCommentError, photosMissing, photosDeleted, gaps: f.gaps } },
+      }).catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update after the rebuild failed"));
+      return { ok: true, version, previousAt, commentId, gaps: f.gaps, taskComment, photosMissing, photosIn: photosMissing ? photosIn : null };
+    } finally {
+      await release(); // no-op after the success update (rebuildingSince is null then)
+    }
   }
 
   /** trigger (a): a completed signing request — only Badumbau, Kassenkunde, with the Abtretung, on a deal */
@@ -200,7 +365,7 @@ export function kassenantragService(d: KassenantragDeps) {
     });
   }
 
-  return { fileKassenantrag, onSigningCompleted, facts };
+  return { fileKassenantrag, onSigningCompleted, facts, status, rebuildKassenantrag };
 }
 export type KassenantragService = ReturnType<typeof kassenantragService>;
 

@@ -35,6 +35,19 @@ export const KassenantragRecord = model("KassenantragRecord", new Schema({
   photosDeleted: { type: Number, default: 0 },
   finishedAt: { type: Date, default: null },
   by: { type: String, default: "" },
+  // „Antrag neu erstellen“ (owner 2026-12-04): the record stays the deal's one claim; a rebuild
+  // counts up and keeps its own outcome. Absent on records filed before = version 1, never rebuilt.
+  /** the version of the newest Mappe in the deal (1 = the first) */
+  version: { type: Number, default: 1 },
+  /** when the newest Mappe was rebuilt (null: never) */
+  rebuiltAt: { type: Date, default: null },
+  /** a running rebuild (the claim: set atomically, removed when it ends) */
+  rebuildingSince: { type: Date, default: null },
+  /** the Mappe that holds the photos (they leave the app's database once a Mappe with them is in the deal) */
+  photosVersion: { type: Number, default: null },
+  photosFiledAt: { type: Date, default: null },
+  /** one entry per rebuild: { version, at, by, offerNumber, commentId, taskCommentError, taskComment, photosMissing, photosDeleted, gaps } */
+  rebuilds: { type: [Schema.Types.Mixed], default: [] },
 }, { collection: "kassenantraege", versionKey: false }));
 
 export const CHIPS_CONFIG_KEY = "KASSENANTRAG_CHIPS";

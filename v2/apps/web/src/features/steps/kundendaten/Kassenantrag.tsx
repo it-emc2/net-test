@@ -5,22 +5,22 @@
 // answers are the switch — the step has none of its own). Nothing on it is required and nothing blocks „Weiter“.
 // The questions are asked together with the customer and stay visible in the Kundenmodus; the
 // status line for the office is internal.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pathOf } from "@oc/api-contract";
 import {
   PFLEGEKASSEN, KASSENANTRAG_CHIP_MAX, KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS, KASSENANTRAG_SHOWER_WHY, KASSENANTRAG_YES_NO, SHOWER_WHY_ENTRY, type Pflegekasse,
 } from "@oc/domain";
-import { Camera, LoaderCircle, Plus, X } from "lucide-react";
+import { Camera, FileText, LoaderCircle, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { ApiFailure, call } from "../../../shared/api/index.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
 import { Alert, Button, CHIP, CHIP_OFF, CHIP_ON, Card, CardTitle, Input, Label, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
-import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
+import { flushDraft, useOfferField, useOfferStore, useOfferType, useSaveStatus } from "../../offer/index.js";
 import { OfferText } from "../fields.js";
 import { InsuredText } from "./InsuredText.js";
 import {
-  KA, PHOTO_LIMIT, QUICK_PICKS, TEXT, addOwnPoint, answersOf, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
+  KA, PHOTO_LIMIT, QUICK_PICKS, REBUILD, TEXT, addOwnPoint, rebuildDeal, rebuildDone, rebuildExplain, answersOf, asksStrain, chipsOf, cmText, entryAfterCm, kasseSuggestions, missingLine,
   isSelected, ownPoints, photoKey, pickHelper, pickKasse, pickYesNo, showStep, showerExists, statusLine, statusOf, toggleExisting, toggleHard,
   type Answers, type Existing, type Helper, type YesNo,
 } from "./kassenantrag-rules.js";
@@ -265,6 +265,44 @@ function StatusLine({ a }: { a: Answers }) {
   );
 }
 
+/** „Antrag neu erstellen“: only when the deal has a Mappe already (kassenantrag-rules.ts) */
+function Rebuild() {
+  const dealId = rebuildDeal(useOfferStore((s) => s.dealId));
+  const qc = useQueryClient();
+  const key = ["kassenantrag", "status", dealId];
+  const q = useQuery({ queryKey: key, enabled: !!dealId, staleTime: 30_000, retry: false, queryFn: ({ signal }) => call("kassenantragStatus", { params: { dealId: dealId! }, signal }) });
+  const saving = useSaveStatus().state === "saving";
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "success" | "warning" | "error"; text: string } | null>(null);
+  const s = q.data;
+  if (!dealId || !s || !s.filed) return null;
+  const run = async () => {
+    setMsg(null); setRunning(true);
+    try {
+      const saved = await flushDraft(); // the server builds from the saved answers
+      if (saved.state === "conflict" || saved.state === "failed") { setMsg({ kind: "error", text: saved.state === "conflict" ? REBUILD.saveConflict : REBUILD.saveFailed }); return; }
+      const offerNumber = String((offerNow()?.offerNumber as string | undefined) ?? "").trim();
+      const r = await call("kassenantragRebuild", { params: { dealId }, body: offerNumber ? { offerNumber } : {} });
+      setMsg(rebuildDone(r));
+      void qc.invalidateQueries({ queryKey: key });
+    } catch (e) {
+      setMsg({ kind: "error", text: e instanceof ApiFailure ? e.message : REBUILD.failed });
+    } finally { setRunning(false); }
+  };
+  const blocked = running || saving || s.busy;
+  return (
+    <section className="grid gap-2 rounded-lg border-2 border-border px-4 py-3" aria-labelledby="ka-rebuild-title" data-testid="ka-rebuild">
+      <h3 id="ka-rebuild-title" className="m-0 flex items-center gap-2 text-base font-semibold"><FileText aria-hidden className="size-5" />{REBUILD.title}</h3>
+      <p className="m-0" data-part="explain">{rebuildExplain(s)}</p>
+      {s.busy && !running ? <p className="m-0 text-muted-foreground" data-part="running">{REBUILD.running}</p> : null}
+      <Button className="w-fit" variant="outline" disabled={blocked} aria-busy={running} onClick={() => void run()}>
+        {running ? <LoaderCircle aria-hidden className="size-5 animate-spin" /> : null}{running ? REBUILD.busy : REBUILD.action}
+      </Button>
+      {msg ? <Alert kind={msg.kind === "error" ? "error" : "info"} className="my-0"><span data-part="result" data-kind={msg.kind}>{msg.text}</span></Alert> : null}
+    </section>
+  );
+}
+
 /** the step „Antrag Pflegekasse“: the questions at once (no switch of its own) */
 export function KassenantragStep() {
   const flag = useKassenantragOn();
@@ -291,6 +329,7 @@ export function KassenantragStep() {
         </div>
       </fieldset>
       <Internal><StatusLine a={a} /></Internal>
+      <Internal><Rebuild /></Internal>
     </Card>
   );
 }

@@ -26,12 +26,13 @@ const KEY = "ext-test-key";
 let mongod: MongoMemoryServer, app: FastifyInstance, stub: BitrixStub, service: KassenantragService;
 const NOW = new Date("2026-12-04T10:00:00Z"); // a Friday → deadline Monday 17:00
 
-const state = { stage: "C38:UC_ON3GS1", magic: "https://plan.example/p/1", commentFails: false, taskFails: false, pdfFails: false };
+const state = { stage: "C38:UC_ON3GS1", magic: "https://plan.example/p/1", commentFails: false, taskFails: false, pdfFails: false, taskCommentFails: false, pdfDelayMs: 0 };
 const H: Record<string, Handler> = {
   "crm.deal.get": (p) => (p.get("id") === "404" ? { error: "", error_description: "Not found" }
     : { result: { ID: p.get("id"), STAGE_ID: state.stage, UF_CRM_1789651509769: "", UF_CRM_1781085449077: state.magic } }),
   "crm.timeline.comment.add": () => (state.commentFails ? { __status: 400, body: { error: "ACCESS_DENIED", error_description: "Access denied" } } : { result: 777 }),
   "tasks.task.add": () => (state.taskFails ? { __status: 400, body: { error: "ACCESS_DENIED", error_description: "no task scope" } } : { result: { task: { id: "9911" } } }),
+  "task.commentitem.add": () => (state.taskCommentFails ? { __status: 400, body: { error: "ACCESS_DENIED", error_description: "no task scope" } } : { result: 555 }),
 };
 const PDF = Buffer.from("%PDF-1.4\n% Antragsmappe stub\n%%EOF\n");
 const htmls: string[] = [];
@@ -70,17 +71,22 @@ beforeAll(async () => {
         bx, deals, companyName: "EmC2", responsibleId: 2586, externalApiKey: KEY, now: () => NOW,
         log: { warn: () => {}, error: () => {}, info: () => {} },
         renderData: async () => ({ data: { PrimaryServiceLines: [{ ServiceLine: "- Entfernen und Entsorgen der Badewanne inkl. Befliesung" }, { ServiceLine: "- Einbau der Duschwanne" }], MaterialsLines: [{ MaterialLine: "DUSCHWANNE", IsSub: true }, { MaterialLine: "Haltegriff 60 cm" }] } }),
-        pdf: { htmlToPdf: async (html: string) => { htmls.push(html); if (state.pdfFails) throw new Error("PDF engine error: HTTP 503"); return PDF; } },
+        pdf: { htmlToPdf: async (html: string) => {
+          htmls.push(html);
+          if (state.pdfDelayMs) await new Promise((r) => setTimeout(r, state.pdfDelayMs));
+          if (state.pdfFails) throw new Error("PDF engine error: HTTP 503");
+          return PDF;
+        } },
       });
     },
   });
 }, 120000);
 afterAll(async () => { await app?.close(); await stub?.stop(); await disconnectDb(); await mongod?.stop(); });
 beforeEach(async () => {
-  Object.assign(state, { stage: "C38:UC_ON3GS1", magic: "https://plan.example/p/1", commentFails: false, taskFails: false, pdfFails: false });
+  Object.assign(state, { stage: "C38:UC_ON3GS1", magic: "https://plan.example/p/1", commentFails: false, taskFails: false, pdfFails: false, taskCommentFails: false, pdfDelayMs: 0 });
   htmls.length = 0;
   stub.take("v2");
-  for (const c of ["kassenantraege", "kassenantrag_files", "offers", "appconfigs"]) await db().collection(c).deleteMany({});
+  for (const c of ["kassenantraege", "kassenantrag_files", "offers", "appconfigs", "deal_drafts"]) await db().collection(c).deleteMany({});
 });
 
 // ---------------- switch off / on (full composition) ----------------
@@ -94,7 +100,8 @@ describe("feature switch", () => {
     try {
       for (const [method, url, headers] of [["GET", "/api/pflegekassen", USER], ["GET", "/api/kassenantrag/chips", USER], ["POST", "/api/kassenantrag/chips/propose", USER],
         ["GET", "/api/kassenantrag/admin/chips", ADMIN], ["PUT", "/api/kassenantrag/admin/chips", ADMIN], ["POST", "/api/kassenantrag/files", USER], ["GET", "/api/kassenantrag/files/" + "a".repeat(24), USER],
-        ["POST", `/api/external/kassenantrag/deal/4711?apiKey=${KEY}`, {}], ["GET", `/api/external/kassenantrag/deal/4711?apiKey=${KEY}`, {}]] as const) {
+        ["POST", `/api/external/kassenantrag/deal/4711?apiKey=${KEY}`, {}], ["GET", `/api/external/kassenantrag/deal/4711?apiKey=${KEY}`, {}],
+        ["GET", "/api/kassenantrag/deal/4711", USER], ["POST", "/api/kassenantrag/deal/4711/rebuild", USER]] as const) {
         const r = await off.inject({ method, url, headers, payload: method === "GET" ? undefined : {} });
         expect(r.statusCode, `${method} ${url}`).toBe(404);
       }
@@ -359,5 +366,140 @@ describe("trigger (b): the deal reached „[VI] Antrag an Kasse stellen“", () 
     expect((await ext("4711")).json().error.code).toBe("KASSENANTRAG_PDF_FAILED");
     state.pdfFails = false;
     expect((await ext("4711")).json()).toMatchObject({ ok: true, taskId: "9911" });
+  });
+});
+
+// ---------------- „Antrag neu erstellen“ (owner 2026-12-04) ----------------
+describe("„Antrag neu erstellen“", () => {
+  const NR = "ANG2026-1204-110000";
+  const rebuild = (body: Record<string, unknown> = { offerNumber: NR }, dealId = "4711", headers: Record<string, string> = USER) =>
+    app.inject({ method: "POST", url: `/api/kassenantrag/deal/${dealId}/rebuild`, headers, payload: body });
+  const statusOf = (dealId = "4711") => app.inject({ url: `/api/kassenantrag/deal/${dealId}`, headers: USER });
+  const draftWith = (kassenantrag: Record<string, unknown>, offerNumber = NR) =>
+    db().collection("deal_drafts").insertOne({ dealId: "4711", offerType: "bu", payload: { ...PAYLOAD(), offerNumber, kassenantrag }, revision: 3, updatedAt: new Date(), createdAt: new Date() });
+  /** the first Mappe (signing trigger) with two photos; the stored offer under the number */
+  async function firstMappe() {
+    const ids: string[] = [];
+    for (const name of ["a.jpg", "b.jpg"]) ids.push((await upload({ key: "4711", name })).json().id);
+    const answers = { on: true, hard: ["In die Wanne einsteigen"], entryBeforeCm: "55", files: ids.map((id) => ({ id, name: "x.jpg" })), helper: "pflegedienst", existing: ["nichts"] };
+    await storeOffer(NR, PAYLOAD(answers), new Date("2026-12-01"));
+    await file(PAYLOAD(answers));
+    calls(); htmls.length = 0;
+    return answers;
+  }
+
+  it("needs a login; a bad deal number is 400", async () => {
+    expect((await rebuild(undefined, "4711", {})).statusCode).toBe(401);
+    expect((await app.inject({ url: "/api/kassenantrag/deal/4711" })).statusCode).toBe(401);
+    expect((await rebuild({}, "abc")).statusCode).toBe(400);
+  });
+
+  it("no Mappe yet: status says so; the rebuild is refused with a clear answer, nothing written", async () => {
+    expect((await statusOf()).json()).toEqual({ filed: false });
+    const r = await rebuild();
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error).toMatchObject({ code: "KASSENANTRAG_NOT_FILED" });
+    expect(r.json().error.message).toContain("Die erste Mappe wird automatisch erstellt");
+    expect(calls()).toEqual([]);
+    expect(await db().collection("kassenantraege").countDocuments({})).toBe(0);
+  });
+
+  it("success: version 2 from the corrected answers in the deal's draft, a new marked comment, a comment on the SAME task (no second task); photos gone → said where they are", async () => {
+    const answers = await firstMappe();
+    expect((await statusOf()).json()).toMatchObject({ filed: true, version: 1, rebuiltAt: null, busy: false, status: "filed" });
+    await draftWith({ ...answers, entryBeforeCm: "48" });
+    const r = await rebuild();
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ ok: true, version: 2, commentId: "777", taskComment: "added", photosMissing: 2, photosIn: { version: 1 } });
+    const c = calls();
+    expect(c.map((x) => x.method)).toEqual(["crm.deal.get", "crm.timeline.comment.add", "task.commentitem.add"]);
+    const comment = new URLSearchParams(c[1]!.params);
+    expect(comment.get("fields[COMMENT]")).toBe(
+      "Antragsmappe neu erstellt (Version 2) – ersetzt die Mappe vom 04.12.2026. " +
+      "Konfigurator: Unterlagen für den Antrag an die BARMER liegen bereit (ANG2026-1204-110000). Vollständig. Der Antrag wurde NICHT an die Kasse gesendet – das Büro prüft und versendet. " +
+      "Die Fotos vom Bad liegen der ersten Antragsmappe vom 04.12.2026 bei.");
+    expect(comment.get("fields[FILES][0][0]")).toBe("Antragsmappe_ANG2026-1204-110000_Version2.pdf");
+    const tc = new URLSearchParams(c[2]!.params);
+    expect(tc.get("TASKID")).toBe("9911");
+    expect(tc.get("FIELDS[POST_MESSAGE]")).toContain("Antragsmappe neu erstellt (Version 2) am 04.12.2026: Die neue Fassung liegt als PDF in der Zeitleiste des Auftrags und ersetzt die Mappe vom 04.12.2026.");
+    expect(tc.get("FIELDS[POST_MESSAGE]")).toContain("Die Fotos vom Bad liegen der ersten Antragsmappe vom 04.12.2026 bei.");
+    // built from the corrected answer; without the photos (they left with the first Mappe)
+    expect(htmls[0]).toContain("die Einstiegshöhe beträgt ca. 48 cm");
+    expect(htmls[0]).not.toContain("data:image/jpeg;base64,");
+    const rec: any = await db().collection("kassenantraege").findOne({ _id: "4711" as any });
+    expect(rec).toMatchObject({ version: 2, rebuildingSince: null, taskId: "9911", commentId: "777", trigger: "signing" });
+    expect(rec.rebuilds).toHaveLength(1);
+    expect(rec.rebuilds[0]).toMatchObject({ version: 2, by: "ap@example.test", offerNumber: NR, taskComment: "added", photosMissing: 2 });
+    expect((await statusOf()).json()).toMatchObject({ filed: true, version: 2, busy: false });
+    // a third time: version 3, replaces the Mappe of the rebuild
+    expect((await rebuild()).json()).toMatchObject({ version: 3 });
+  });
+
+  it("no task id on the record: no task comment, no new task; the answer says so", async () => {
+    state.taskFails = true;
+    await storeOffer(NR, PAYLOAD(), new Date("2026-12-01"));
+    await file(PAYLOAD());
+    state.taskFails = false;
+    calls();
+    const r = await rebuild();
+    expect(r.json()).toMatchObject({ ok: true, version: 2, taskComment: "no-task", photosMissing: 0, photosIn: null });
+    expect(calls().map((x) => x.method)).toEqual(["crm.deal.get", "crm.timeline.comment.add"]);
+  });
+
+  it("a failed task comment: the Mappe is in the deal (version 2), the answer says the task was not reached", async () => {
+    await firstMappe();
+    state.taskCommentFails = true;
+    expect((await rebuild()).json()).toMatchObject({ ok: true, version: 2, taskComment: "failed" });
+    expect((await db().collection("kassenantraege").findOne({ _id: "4711" as any }))?.version).toBe(2);
+  });
+
+  it("two at once: one rebuilds, the other is refused — one comment, one version", async () => {
+    await firstMappe();
+    state.pdfDelayMs = 300;
+    const [a, b] = await Promise.all([rebuild(), rebuild()]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
+    expect([a, b].find((x) => x.statusCode === 409)!.json().error.code).toBe("KASSENANTRAG_BUSY");
+    expect(calls().filter((x) => x.method === "crm.timeline.comment.add")).toHaveLength(1);
+    expect((await db().collection("kassenantraege").findOne({ _id: "4711" as any }))?.version).toBe(2);
+  });
+
+  it("the PDF fails, or the comment fails: 502, nothing changed (version, claim, photos), a later rebuild works", async () => {
+    const answers = await firstMappe();
+    const photo = (await upload({ key: "4711", name: "neu.jpg" })).json().id; // added during the correction
+    await draftWith({ ...answers, files: [...answers.files, { id: photo, name: "neu.jpg" }] });
+    const before: any = await db().collection("kassenantraege").findOne({ _id: "4711" as any });
+    state.pdfFails = true;
+    const r1 = await rebuild();
+    expect(r1.statusCode).toBe(502);
+    expect(r1.json().error.code).toBe("KASSENANTRAG_PDF_FAILED");
+    expect(calls().map((x) => x.method)).toEqual(["crm.deal.get"]);
+    state.pdfFails = false; state.commentFails = true;
+    const r2 = await rebuild();
+    expect(r2.statusCode).toBe(502);
+    expect(r2.json().error.code).toBe("KASSENANTRAG_COMMENT_FAILED");
+    expect(calls().map((x) => x.method)).toEqual(["crm.deal.get", "crm.timeline.comment.add"]); // no task comment
+    expect(await db().collection("kassenantraege").findOne({ _id: "4711" as any })).toEqual(before);
+    expect(await db().collection("kassenantrag_files").countDocuments({ _id: new mongoose.Types.ObjectId(photo) })).toBe(1);
+    state.commentFails = false;
+    const ok = await rebuild();
+    expect(ok.json()).toMatchObject({ version: 2, photosMissing: 2 });
+    expect(htmls.at(-1)).toContain("data:image/jpeg;base64,"); // the new photo is in it …
+    expect(await db().collection("kassenantrag_files").countDocuments({})).toBe(0); // … and leaves the database
+    expect((await db().collection("kassenantraege").findOne({ _id: "4711" as any }))).toMatchObject({ photosVersion: 2 });
+  });
+
+  it("an offer number that is not this deal's Mappe nor in its drafts is refused", async () => {
+    await firstMappe();
+    await storeOffer("ANG-OTHER", PAYLOAD(), new Date("2026-12-02"));
+    const r = await rebuild({ offerNumber: "ANG-OTHER" });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error.code).toBe("KASSENANTRAG_NO_OFFER");
+    expect(calls()).toEqual([]);
+  });
+
+  it("the first Mappe takes corrected answers from the deal's draft too (answers changed after the send)", async () => {
+    await draftWith({ on: true, entryBeforeCm: "61" });
+    await file(PAYLOAD({ on: true, entryBeforeCm: "55" }));
+    expect(htmls[0]).toContain("die Einstiegshöhe beträgt ca. 61 cm");
   });
 });
