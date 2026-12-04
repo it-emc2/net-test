@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import { passwordManagerMarks } from "../src/shared/ui/input.js";
 
 const css = readFileSync(resolve(import.meta.dirname, "../src/styles.css"), "utf8");
 
@@ -13,4 +14,17 @@ it("the focus ring of a text field is drawn on its own border, not outside (2026
 
 it("a label + field cell packs its rows at the top, so a neighbour cell that grows cannot stretch the field (2026-12-04)", () => {
   expect(css).toContain(":where(*):has(> label):has(> :is(input, textarea, select)) { align-content: start; }");
+});
+
+it("password managers are kept out of every field except sign-in fields (LastPass icon, 2026-12-04)", () => {
+  expect(passwordManagerMarks("text", "off")).toEqual({ "data-lpignore": "true", "data-1p-ignore": "true", "data-bwignore": "true", "data-form-type": "other" });
+  expect(passwordManagerMarks(undefined, undefined)).toHaveProperty("data-lpignore", "true");
+  expect(passwordManagerMarks("password", undefined)).toEqual({});
+  expect(passwordManagerMarks("email", "username")).toEqual({});
+  expect(passwordManagerMarks("password", "new-password")).toEqual({});
+});
+
+it("LastPass's icon holder costs no row gap in a field cell (2026-12-04)", () => {
+  expect(css).toContain(".grid.gap-1\\.5:has(> [data-lastpass-icon-root]) { row-gap: 0 !important; }");
+  expect(css).toContain("> * + *:not([data-lastpass-icon-root]) { margin-top: 0.375rem; }");
 });
