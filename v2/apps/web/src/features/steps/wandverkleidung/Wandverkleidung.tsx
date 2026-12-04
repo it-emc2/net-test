@@ -5,7 +5,8 @@
 // The lines VIGOUR (vigour.ts) and Badolux (keramico.ts) use the same calculator.
 // Sketch and note use the shared sketch pad (shared/ui/sketch-pad.tsx). Three reference photos under
 // the switch while it is on (RefPhotos.tsx, photos.ts). The wall no longer offers its leftovers for the
-// floor and no longer changes the floor (owner 2026-12-02, fussboden/wand.ts).
+// floor and no longer changes the floor (owner 2026-12-02, fussboden/wand.ts). „Ihre Auswahl“ at the end
+// (SelectionCard.tsx, selection-rules.ts).
 import { CornerUpRight, Minus, Plus, Scissors, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { DecorChips, DecorPalette, PlateCards, RowPlates, StepLegend } from "../../../shared/ui/winwall.js";
@@ -15,6 +16,7 @@ import { ChoiceTiles } from "../../../shared/ui/choice-tiles.js";
 import { KIND_TILES } from "./KindSketch.js";
 import { WcPlateNote } from "./WcPlateNote.js";
 import { RefPhotos } from "./RefPhotos.js";
+import { SelectionCard } from "./SelectionCard.js";
 import * as sv from "./simple.js";
 import * as pv from "./panels.js";
 import { Button, Card, CardTitle, Input, Switch, TextAreaField, cn, IMG } from "../../../shared/ui/index.js";
@@ -756,6 +758,7 @@ export function Wandverkleidung() {
           {line === "ww" && !simple ? <div><Button variant="outline" className="w-full border-dashed text-primary" onClick={toSimple}>Zur neuen Ansicht wechseln (Platten + Dekor)</Button></div> : null}
           {line === "ww" ? <>{simple ? <SimpleView /> : <><Calculator kit={WW_KIT} /><Rows /></>}<Accessories label="Zubehör winwall" area={wallAreaOf({ ...wv, ...(sealWalls ?? {}) })} cut /></> : line === "premium" ? <Vigour /> : <Badolux />}
           <SketchAndNote />
+          <SelectionCard wv={wv} />
         </>
       ) : null}
     </Card>

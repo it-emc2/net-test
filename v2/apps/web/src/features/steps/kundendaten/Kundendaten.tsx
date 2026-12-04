@@ -19,6 +19,7 @@ import { chooseApplication, chooseLivingSituation } from "./object.js";
 import { chooseInvoiceCopy, choosePayer, type Parked } from "./payer.js";
 import { hasContactData, hasDeploymentData, hasInsuranceData, showLandlordAnswer, useFollowUp } from "./follow-ups.js";
 import { useAutoRoute } from "../arbeitszeit/auto-route.js";
+import { CallLink } from "./CallLink.js";
 import { CustomerSources } from "./CustomerSources.js";
 import { MainContactQuestionHost } from "./MainContact.js";
 import { KasseNameField } from "./Kassenantrag.js";
@@ -63,7 +64,10 @@ function Contact() {
       </div>
       <OfferText section={KD} name="date" label="Datum" type="date" required />
       <div className="grid gap-3 sm:grid-cols-2">
-        <OfferText section={KD} name="phone" label="Telefonnummer" type="tel" placeholder="+49 ..." autoComplete="off" />
+        <div className="flex min-w-0 items-end gap-2">
+          <OfferText className="min-w-0 flex-1" section={KD} name="phone" label="Telefonnummer" type="tel" placeholder="+49 ..." autoComplete="off" />
+          <CallLink section={KD} name="phone" />
+        </div>
         <OfferText section={KD} name="email" label="E-Mail" type="email" placeholder="name@example.com" autoComplete="off" onValue={setEmail} />
       </div>
       <OfferText section={KD} name="emailCc" label="E-Mail (CC)" type="email" multiple placeholder="cc@example.com" autoComplete="off" />

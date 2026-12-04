@@ -13,6 +13,7 @@ import { Button, Card as Panel, CardTitle, Input, Lightbox, Switch, cn, IMG } fr
 import { Internal } from "../../../shared/ui/internal.js";
 import { useParams } from "react-router";
 import { LegacyLink, flushDraft, useOfferStore, variantQuery } from "../../offer/index.js";
+import { showerChanges } from "../arbeiten/rules.js";
 import * as w from "./engine.js";
 import type { Model, State } from "./engine.js";
 import { SUPPLIERS, addCard, cardsOf, fieldsOf, hassmannPicks, isOn, modelKey, removeCard, switched, type Card, type Supplier } from "./rules.js";
@@ -294,7 +295,7 @@ export function Duschabtrennung() {
     if (!remembered || !remembered.every((c) => models[modelKey(c)])) return;
     const now = daNow();
     const fields = fieldsOf(now, remembered.map((c) => { const model = models[modelKey(c)]!; return { ...c, model, state: settled(c, model) }; }), isOn(now));
-    if (JSON.stringify([fields.quickAdd, fields.configurator ?? null]) !== JSON.stringify([now.quickAdd ?? [], now.configurator ?? null])) useOfferStore.getState().patch("duschabtrennung" as never, fields as never);
+    if (JSON.stringify([fields.quickAdd, fields.configurator ?? null]) !== JSON.stringify([now.quickAdd ?? [], now.configurator ?? null])) useOfferStore.getState().patchAll(showerChanges(useOfferStore.getState().offer ?? {}, { duschabtrennung: fields })); // with the task „Einbau der Duschabtrennung“ (Arbeiten)
   });
   // Einbauskizze (owner 2026-11-30): the first complete VIGOUR card with a drawn construction, once the tray has a size
   const dw = useOfferStore((s) => (s.offer as Record<string, any> | null)?.duschwanne) as Fields | undefined;

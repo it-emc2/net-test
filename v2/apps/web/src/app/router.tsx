@@ -9,6 +9,7 @@ import { Navigate, Outlet, type RouteObject } from "react-router";
 import { RequireLogin } from "../features/auth/index.js";
 import { ErrorPage, NotFoundPage } from "./ErrorPage.js";
 import { Header } from "./Header.js";
+import { UpdateCheck } from "./UpdateCheck.js";
 
 // the toast library is its own chunk: it is not needed to show the first page
 const Toaster = lazy(() => import("../shared/ui/toaster.js").then((m) => ({ default: m.Toaster })));
@@ -19,6 +20,7 @@ function Root() {
       <Header />
       <Outlet />
       <Suspense fallback={null}><Toaster /></Suspense>
+      <UpdateCheck />
     </RequireLogin>
   );
 }

@@ -9,7 +9,6 @@ import { Eye, EyeOff, LogOut, PanelsTopLeft, RotateCw, Settings } from "lucide-r
 import { lazy, Suspense } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { call } from "../shared/api/index.js";
 import { Brand } from "./Brand.js";
 import { useLogout, useSession } from "../features/auth/index.js";
 // its own chunk: the save status needs the offer model, which the first page does not
@@ -20,6 +19,8 @@ import { useCustomerModeStore } from "../shared/lib/customer-mode.js";
 import { Switch, cn } from "../shared/ui/index.js";
 import { Internal } from "../shared/ui/internal.js";
 import { CLASSIC_HOME } from "../shared/lib/classic-ui.js";
+import { reloadApp } from "../shared/lib/reload.js";
+import { versionQuery } from "./UpdateCheck.js";
 
 /** Initials only — the full name is never shown (org rule). Prefers the e-mail's parts: m.muster → MM. */
 export const initials = (email: string) => {
@@ -27,14 +28,6 @@ export const initials = (email: string) => {
   return (parts.length >= 2 ? parts[0]![0]! + parts[parts.length - 1]![0]! : (parts[0] ?? "?").slice(0, 2)).toUpperCase();
 };
 
-/** Reload with a fresh copy of the app: forget cached files and service workers first (as today's "App neu laden"). */
-async function reloadApp() {
-  try {
-    if ("caches" in window) await Promise.all((await caches.keys()).map((n) => caches.delete(n)));
-    if ("serviceWorker" in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).map((r) => r.unregister()));
-  } catch { /* reload anyway */ }
-  window.location.reload();
-}
 
 const ROW = "flex min-h-12 items-center justify-between gap-4 rounded-lg px-2.5 py-1";
 const ITEM = "flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left font-medium text-foreground no-underline hover:bg-muted";
@@ -49,7 +42,7 @@ function UserMenu() {
   const { user } = useSession();
   const logout = useLogout();
   const p = usePrefs();
-  const version = useQuery({ queryKey: ["version"], queryFn: () => call("version"), staleTime: Infinity, retry: false });
+  const version = useQuery(versionQuery);
   if (!user) return null;
   const ini = initials(user.email);
   return (
