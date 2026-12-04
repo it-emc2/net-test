@@ -265,11 +265,12 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
       </div> : null}
       <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}><StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} /></StepDrawer>
       <nav aria-label="Schritte" className={cn("hidden content-start gap-4 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
+        {/* first in the column, above Kundendaten (owner 2026-12-03): the way back is reachable without scrolling the step list.
+            Save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
+        <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>
         <p className="m-0 font-bold">{title}</p>
         <StepList type={type} steps={shown.steps} base={base} q={q} current={step} statuses={statuses} onLeave={leaveTo} />
         {wide && sidebar ? <div data-testid="sidebar-money" className={cn("grid gap-4", MONEY_IN_HEADER_HIDES)}><Total /><SelfPayRows base={base} /></div> : null}
-        {/* save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
-        <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>
       </nav>
       <main className="grid content-start gap-4 pt-2 lg:pt-0">
         <Outlet />
