@@ -7,7 +7,8 @@
 // The history of sends: Verlauf.tsx (U-015).
 // U-024 (owner-approved mock 2026-11-17), top to bottom: contact person and send status, the
 // enclosed documents, the history (only when something was sent), the choice "Per E-Mail" /
-// "Per Post", and "Mehr Optionen" (closed) with the Dokumentenstudio and "Angebot anpassen".
+// "Per Post", „An Planung übergeben“ (P7-5 A, HandOver.tsx), and "Mehr Optionen" (closed) with the
+// Dokumentenstudio and "Angebot anpassen".
 import { CircleCheck, Mail as MailIcon, Mailbox } from "lucide-react";
 import { useEffect } from "react";
 import { Card, CardTitle, Check, Collapsible, Field, SelectField, TabsList, TabsPanel, TextAreaField, cn } from "../../../shared/ui/index.js";
@@ -22,6 +23,7 @@ import { usePeople } from "./people.js";
 import { Verlauf, useSends } from "./Verlauf.js";
 import { TEXT as VERSION, isSentNumber } from "./version.js";
 import { Senden } from "./Senden.js";
+import { HandOver } from "./HandOver.js";
 import { chooseContact, contactDefault, contactOf, documents, sendStatus, titleOf, twoPersons } from "./rules.js";
 
 const TABS = [{ id: "mail", label: <><MailIcon aria-hidden />Per E-Mail</> }, { id: "post", label: <><Mailbox aria-hidden />Per Post</> }] as const;
@@ -105,6 +107,9 @@ export function Versand() {
           <Post />
         </TabsPanel>
       </section>}
+
+      {/* P7-5 A: the appointment is over — the deal goes to planning („Zuteilen“) */}
+      {notChosen ? null : <HandOver />}
 
       <Collapsible id="zf-more" title="Mehr Optionen" hint={customer ? "Dokumentenstudio, Angebot anpassen" : "Dokumentenstudio, Angebot anpassen, interne Notiz"} open={more} onOpenChange={(open) => useOfferStore.getState().remember("moreOptions", open)}>
         <Dokumente />

@@ -3,13 +3,16 @@
 // rate, and the extra work of a Badewannentür. The stored fields are exactly today's
 // (test/arbeitszeit.test.tsx compares with what today's UI stores for the same inputs).
 // The route is asked for by itself as soon as the address is known (auto-route.ts, U-011 B4).
-// Still in today's UI: the cost overview and the automatic suggestion (it is built from the
-// steps that follow).
-import { useParams } from "react-router";
+// The automatic suggestion (built from the work items of the other steps, suggestion-rules.ts)
+// and the cost overview (cost-rules.ts) are shown at the end, as today.
+import { useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Card, CardTitle, Field, Input, Label, SelectField } from "../../../shared/ui/index.js";
-import { LegacyLink, useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
+import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { askRoute, useAutoRoute, writeArbeitszeit, type RouteHint } from "./auto-route.js";
+import { CostOverview } from "./CostOverview.js";
+import { SuggestionTable } from "./SuggestionTable.js";
+import { applySuggestion, liveSuggestion } from "./suggestion-rules.js";
 import {
   EMPTY_EXTRA, TOO_LONG, ZONE_BUTTONS, addMinutes, extraRows, fromSeconds, hoursText, leaveDuration,
   roundTripText, storedExtra, totalText, travelDaysText, travelTooLong, typeDuration, zoneText, type ExtraRow,
@@ -88,12 +91,11 @@ function Way() {
   );
 }
 
-function OnSite() {
+function OnSite({ suggested }: { suggested: number }) {
   const total = useOfferField<number>(AZ, "totalHoursNumeric") ?? 0;
   const workDays = useOfferField<number>(AZ, "workDays") ?? 0;
   const labor = useOfferField<string>(AZ, "laborHoursHHMM") ?? "";
   const travel = useOfferField<string>(AZ, "travelTimeHHMM") ?? "";
-  const suggested = useOfferField<number>(AZ, "autoSuggestedHoursNumeric") ?? 0;
   return (
     <Card aria-labelledby="az-onsite">
       <CardTitle id="az-onsite">Arbeitszeit</CardTitle>
@@ -152,21 +154,26 @@ function ExtraWork() {
   );
 }
 
+/** the suggestion as today's page works it out when shown: from the offer as it is now */
+const useSection = (key: string) => useOfferStore((s) => ((s.offer ?? {}) as Fields)[key]);
+function useSuggestion(): Fields {
+  const dw = useSection("duschwanne"), rules = useSection("pricingRules"), az = useSection(AZ), wv = useSection("wandverkleidung"), opt = useSection("optional");
+  return useMemo(() => liveSuggestion({ duschwanne: dw, pricingRules: rules, Arbeitszeit: az, wandverkleidung: wv, optional: opt }), [dw, rules, az, wv, opt]);
+}
+
 export function Arbeitszeit() {
   const type = useOfferType();
-  const { dealId = "" } = useParams();
+  const suggestion = useSuggestion();
+  const apply = () => { const fields = applySuggestion(suggestion); if (fields) write(fields); };
+  if (type === "ah") return <Way />;
   return (
     <>
       <Way />
-      {type !== "ah" ? <><OnSite /><Travel /></> : null}
+      <OnSite suggested={Number(suggestion.autoSuggestedHoursNumeric) || 0} />
+      <Travel />
       {type === "bwt" ? <ExtraWork /> : null}
-      {type !== "ah" ? (
-        <Card aria-labelledby="az-more">
-          <CardTitle id="az-more">Kostenübersicht und automatischer Vorschlag</CardTitle>
-          <p className="m-0">Die Kostenübersicht der Zeiten und der automatische Arbeitszeit-Vorschlag werden noch in der bisherigen Ansicht angezeigt. Ihre Eingaben werden mitgenommen.</p>
-          <LegacyLink dealId={dealId} step="Arbeitszeit">Arbeitszeit in der bisherigen Ansicht</LegacyLink>
-        </Card>
-      ) : null}
+      <SuggestionTable suggestion={suggestion} onApply={apply} />
+      <CostOverview />
     </>
   );
 }

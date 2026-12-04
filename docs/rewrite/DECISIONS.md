@@ -701,3 +701,19 @@ Tests: `apps/server/test/offer-identity.test.ts`, `send-guard-audit.test.ts`, `k
 **Not built:** the signer check (signing stores no signer name). **Not verified:** PDFs through the real engine (page breaks, one-line subject), a browser run, real Bitrix with two files in one comment. **Open:** `hasForm` of 17 Kassen follows the form link the old list held and must be checked against the office's „Startliste_Pflegekassen“ — only AOK PLUS is confirmed; the Angebotscheck hints still use their own web rules, not `gapsOf`; the § 40 Abs. 7 wording.
 
 Tests: `packages/domain/test/kassenantrag.test.ts`, `apps/server/test/kassenantrag-core.test.ts`, `kassenantrag-server.test.ts`, `apps/web/test/kassenantrag-rules.test.ts`, `angebotscheck.test.tsx`, `kundendaten-kassenantrag.test.tsx`.
+
+## ADR 041 — Save safety net instead of full offline in React (owner, 2026-12-04)
+
+**Context.** Today's UI saves on the device first and replays a queue (ADR 025); that code lives in add-ons and in `src/public` and goes with the old UI (LEGACY-RETIREMENT, blocking items 1 and 2). React saved to the server only and kept a device copy just when the page was left; a failed save was not repeated.
+
+**Decision.** React does not get full offline (no service worker, no offline price, no offline planning, no opening without a connection). It gets a safety net for typed work:
+1. Device copy while typing (`features/offer/model/device-copy.ts`): localStorage snapshot 300 ms after the last change, at the latest 1 s after the first unsaved one; after a save that succeeded while typing went on, the copy is re-based on the new revision.
+2. Retry until saved (`save-retry.ts`, rules in `shared/offline/retry-policy.ts`): no answer, 408, 429 and 5xx are retried after 5 s, 10 s, then every 20 s, and at once on `online` and when the page becomes visible; window listeners stay in the app shell (ADR 026). 409 is never retried. A save request times out after 30 s. A 409 that follows a lost answer is checked once against what this device sent and taken as its own save if equal.
+3. `SaveStatus` `failed` carries `unsent: { auto, onDevice }`; the header shows it calmly.
+4. Device-only work of the old UI is uploaded from „Auf diesem Gerät gespeichert“ (`features/home/upload.ts`); a newer server state is never overwritten, the copy stays on the device.
+
+**What can still be lost.** A device copy whose server revision moved before the offer is opened again is dropped (rule unchanged); about one second of input on a crash; everything when the device storage is full or private (the header says so); an offer that was left unsent is sent only when it is opened again.
+
+**Not built:** offering a dropped device copy as a version; sending left offers in the background; upload of queued named drafts (needs a contract entry for `POST /api/drafts`); `/adopt` for temporary keys (the temporary server draft stays as a duplicate). **Not verified:** any of this on a real iPad.
+
+Tests: `apps/web/test/retry-policy.test.ts`, `save-safety-net.test.tsx`, `save-state.test.tsx`, `device-rules.test.ts`, `device-stores.test.ts`, `device-upload.test.tsx`.

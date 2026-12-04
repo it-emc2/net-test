@@ -1,6 +1,8 @@
 // Kosten (Kosten-Details; ADR 026, phase 4): the internal overview of every position of the
 // offer with quantity, unit price and total, and the ladder of the sums — for checking the
-// calculation. Everything comes from the price (rules.ts); the page stores nothing.
+// calculation. Everything comes from the price (rules.ts). The one thing the page stores: single
+// positions changed by hand (U-014, ADR 024; edit-rules.ts, useLineEdits.ts) — Badumbau,
+// Badewannentür, Handlauf and Badelift.
 // Built for Badumbau, Badewannentür, Handlauf (as today's page groups it, rules.ts), Badelift, Winterdienst and Hausmeister-Service (the
 // server's empty shell: all sections empty, zeros) and, as its own
 // read-only page, Alltagshilfe (ah/Kosten.tsx, U-051).
@@ -15,12 +17,51 @@ import { Internal } from "../../../shared/ui/internal.js";
 import { toast } from "../../../shared/ui/toaster.js";
 import { LegacyLink, useOfferStore, useOfferType, usePrice } from "../../offer/index.js";
 import { AhKosten } from "../ah/Kosten.js";
-import { sections, sums, type Price, type Row, type Section } from "./rules.js";
+import { EditBar } from "./EditBar.js";
+import { EditMarker } from "./EditMarker.js";
+import { EditSheet } from "./EditSheet.js";
+import { shownEdit, summary, targetsOf, type LineEdit, type Target } from "./edit-rules.js";
+import { sections, sums, type Ctx, type Price, type Row, type Section } from "./rules.js";
+import { useLineEdits } from "./useLineEdits.js";
 
 const NUM = "grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[0.8rem] font-bold";
 const HEAD = "text-[0.85rem] font-semibold text-muted-foreground";
 
-function Lines({ rows }: { rows: Row[] }) {
+/** what the rows need to show and start changes of single positions */
+interface Edits { targets: Map<Row, Target>; byKey: Map<string, LineEdit>; locked: boolean; open: (key: string) => void; reset: (key: string) => void }
+
+/** a price cell; a changed one shows the new value and the calculated one crossed out */
+function Amount({ part, value, edited }: { part: "unit" | "total"; value: string; edited: string | null | undefined }) {
+  if (!edited) return <span role="cell" className="text-right tabular-nums" data-part={part}>{value}</span>;
+  return (
+    <span role="cell" className="text-right tabular-nums">
+      <span className="block font-semibold" data-part={`${part}-edited`}>{edited}</span>
+      <span className="block text-[0.85em] text-muted-foreground line-through" data-part={part}>{value}</span>
+    </span>
+  );
+}
+
+/** a priced row; a position that can be changed carries its marker and buttons */
+function Line({ row: r, edits }: { row: Exclude<Row, { subtitle: string }>; edits: Edits | null }) {
+  const t = edits?.targets.get(r), e = t ? edits!.byKey.get(t.key) : undefined, shown = t && e ? shownEdit(t, e) : null;
+  return (
+    <div className="contents" role="row" data-testid="kosten-line" data-line-id={r.id} data-edited={e ? "true" : undefined}>
+      <span role="cell" className="whitespace-pre-line">
+        {shown?.label ? <span className="block font-semibold" data-part="edited-label">{shown.label}</span> : null}
+        <span data-part="label" className={shown?.label ? "text-muted-foreground line-through" : undefined}>{r.label}</span>
+        {r.code ? <span data-part="code" className="text-muted-foreground"> · {r.code}</span> : null}
+        {r.note ? <Internal> <span data-part="note" className="text-muted-foreground">{r.note}</span></Internal> : null}
+        {r.tags.map((g) => <span key={g.text} data-part="tag" title={g.title} className={cn("ml-2 inline-block rounded-full border px-2 py-0.5 text-[0.8rem]", g.kind === "up" && "border-[#f0c7c2] bg-[#fbeae8] font-semibold text-[#a5261c]", g.kind === "down" && "border-[#bfe3cf] bg-[#e8f5ee] font-semibold text-[#1e8449]", g.kind === "plain" && "border-border text-muted-foreground")}>{g.text}</span>)}
+        {t && edits ? <EditMarker name={t.description} changed={!!e} reason={shown?.reason ?? ""} locked={edits.locked} onEdit={() => edits.open(t.key)} onReset={() => edits.reset(t.key)} /> : null}
+      </span>
+      <span role="cell" className="text-right tabular-nums" data-part="qty">{r.qty}</span>
+      <Amount part="unit" value={r.unit} edited={shown?.unit} />
+      <Amount part="total" value={r.total} edited={shown?.total} />
+    </div>
+  );
+}
+
+function Lines({ rows, edits }: { rows: Row[]; edits: Edits | null }) {
   if (!rows.length) return <p className="m-0 text-muted-foreground" data-part="empty">Keine Positionen</p>;
   return (
     // the table scrolls inside its section on a narrow screen; the page itself never does
@@ -36,32 +77,36 @@ function Lines({ rows }: { rows: Row[] }) {
           <div key={`t${i}`} className="col-span-4 flex items-start gap-2 text-muted-foreground" data-testid="kosten-task">
             <Wrench aria-hidden className="mt-1 size-4 shrink-0" /><span><span data-part="label">{r.label}</span> · in Arbeitszeit enthalten</span>
           </div>
-        ) : (
-          <div key={`${r.id}-${i}`} className="contents" role="row" data-testid="kosten-line" data-line-id={r.id}>
-            <span role="cell" className="whitespace-pre-line">
-              <span data-part="label">{r.label}</span>
-              {r.code ? <span data-part="code" className="text-muted-foreground"> · {r.code}</span> : null}
-              {r.note ? <Internal> <span data-part="note" className="text-muted-foreground">{r.note}</span></Internal> : null}
-              {r.tags.map((t) => <span key={t.text} data-part="tag" title={t.title} className={cn("ml-2 inline-block rounded-full border px-2 py-0.5 text-[0.8rem]", t.kind === "up" && "border-[#f0c7c2] bg-[#fbeae8] font-semibold text-[#a5261c]", t.kind === "down" && "border-[#bfe3cf] bg-[#e8f5ee] font-semibold text-[#1e8449]", t.kind === "plain" && "border-border text-muted-foreground")}>{t.text}</span>)}
-            </span>
-            <span role="cell" className="text-right tabular-nums" data-part="qty">{r.qty}</span>
-            <span role="cell" className="text-right tabular-nums" data-part="unit">{r.unit}</span>
-            <span role="cell" className="text-right tabular-nums" data-part="total">{r.total}</span>
-          </div>
-        )))}
+        ) : <Line key={`${r.id}-${i}`} row={r} edits={edits} />))}
       </div>
     </div>
   );
 }
 
-function Block({ section }: { section: Section }) {
+function Block({ section, edits }: { section: Section; edits: Edits | null }) {
   return (
     <section className="grid gap-2" data-testid="kosten-section">
       <h3 className="m-0 flex items-center gap-2 border-b-2 border-primary pb-1 text-[1.1rem] font-semibold">{section.num ? <span data-part="num" className={NUM}>{section.num}</span> : null}<span data-part="title">{section.title}</span></h3>
-      <Lines rows={section.rows} />
+      <Lines rows={section.rows} edits={edits} />
       {section.footer ? <p className="m-0 border-t border-border pt-2 text-right" data-part="footer">{section.footer.replace(/: .*$/, ":")} <b>{section.footer.replace(/^.*: /, "")}</b></p> : null}
       {section.note ? <p className={cn("m-0 rounded-lg border p-3 text-[0.9rem] font-semibold", section.note.up ? "border-[#f0c7c2] bg-[#fbeae8] text-[#a5261c]" : "border-[#bfe3cf] bg-[#e8f5ee] text-[#1e8449]")} data-part="note">{section.note.text}</p> : null}
     </section>
+  );
+}
+
+/** the sections of the price; on Badumbau, Badewannentür, Handlauf and Badelift single positions can be changed */
+function Positions({ data, ctx }: { data: Price; ctx: Ctx }) {
+  const le = useLineEdits();
+  const [open, setOpen] = useState<string | null>(null);
+  const list = sections(data, ctx), targets = le.on ? targetsOf(list, data) : new Map<Row, Target>();
+  const edits: Edits | null = le.on ? { targets, byKey: le.byKey, locked: le.locked, open: setOpen, reset: (key) => le.put(key, null) } : null;
+  const target = open ? [...targets.values()].find((t) => t.key === open) : undefined;
+  return (
+    <>
+      {le.on ? <EditBar text={summary(le.edits, targets.values(), data.taxRate)} locked={le.locked} onResetAll={le.resetAll} /> : null}
+      {list.map((s) => <Block key={s.title} section={s} edits={edits} />)}
+      {target && !le.locked ? <EditSheet key={target.key} target={target} edit={le.byKey.get(target.key)} onClose={() => setOpen(null)} onSave={(e) => { le.put(target.key, e); setOpen(null); }} /> : null}
+    </>
   );
 }
 
@@ -98,7 +143,7 @@ export function Kosten() {
       <p className="m-0 text-muted-foreground">Interne Übersicht aller gewählten Positionen mit Mengen, Einzel- und Gesamtpreisen. Dient zum Prüfen der Abrechnung.</p>
       {!data ? <p className="m-0 text-muted-foreground" role="status">{price.error ? "Keine Daten" : "Berechne …"}</p> : (
         <>
-          {sections(data, ctx).map((s) => <Block key={s.title} section={s} />)}
+          <Positions data={data} ctx={ctx} />
           <section className="grid gap-2" data-testid="kosten-sums">
             <h3 className="m-0 border-b-2 border-primary pb-1 text-[1.1rem] font-semibold">Summen</h3>
             <dl className="m-0 grid gap-2">

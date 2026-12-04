@@ -17,7 +17,7 @@ type Fields = Record<string, unknown>;
 export interface Price { [k: string]: unknown }
 interface RawLine { productId?: string; id?: string; key?: string; name?: string; label?: string; qty?: unknown; unit?: string; unitPrice?: unknown; lineTotal?: unknown; amount?: unknown; source?: string; category?: string; currentNet?: unknown; displayOnly?: boolean; note?: string; hassmannArticle?: string | null }
 export interface Tag { text: string; kind: "plain" | "up" | "down"; title?: string }
-export type Row = { subtitle: string } | { id: string; label: string; tags: Tag[]; qty: string; unit: string; total: string; task?: boolean; /** internal note after the label (ADR 031) */ note?: string; /** supplier Kürzel after the label, as in the offer document */ code?: string };
+export type Row = { subtitle: string } | { id: string; label: string; tags: Tag[]; qty: string; unit: string; total: string; task?: boolean; /** internal note after the label (ADR 031) */ note?: string; /** supplier Kürzel after the label, as in the offer document */ code?: string; /** the priced line's source (only when it has one): with `id` it names the position a change is stored for (edit-rules.ts) */ source?: string };
 export interface Section { num: string; title: string; rows: Row[]; footer: string; note?: { text: string; up: boolean } | null }
 export interface Sum { num?: string; label: string; value: string; rule?: boolean; total?: boolean; note?: undefined }
 export type SumRow = Sum | { note: string };
@@ -49,7 +49,7 @@ function row(l: RawLine, exempt: ReadonlySet<string>): Row {
   if (cur > 0 && Math.abs(cur - quoted) >= 0.005) { const up = cur > quoted; tags.push({ text: `${up ? "▲ +" : "▼ −"}${eur(Math.abs(cur - quoted))} heute`, kind: up ? "up" : "down", title: `Angebotspreis ${eur(quoted)} — heute ${eur(cur)}` }); }
   // the unit price shown is the one that gives the line total (markup included), so quantity × unit = total (UX-CHANGES U-033; today a grab bar line showed the purchase price)
   const qty = n(l.qty ?? 1), total = n(l.lineTotal), shown = qty > 0 && total > 0 && Math.abs(quoted * qty - total) >= 0.005 ? total / qty : l.unitPrice ?? 0;
-  return { id: String(l.productId || l.id || l.key || ""), label: stripBrand(labelOf(l)), tags, qty: `${qtyText(l.qty)}${l.unit ? ` ${l.unit}` : ""}`, unit: eur(shown), total: eur(l.lineTotal ?? 0) };
+  return { id: String(l.productId || l.id || l.key || ""), label: stripBrand(labelOf(l)), tags, qty: `${qtyText(l.qty)}${l.unit ? ` ${l.unit}` : ""}`, unit: eur(shown), total: eur(l.lineTotal ?? 0), ...(l.source ? { source: String(l.source) } : {}) };
 }
 
 /** the material lines + the offer document's display-only lines (ADR 031), placed as the document places them: before the floor's

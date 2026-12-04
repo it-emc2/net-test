@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Car, Coffee, House, Mail, MapPin, Phone, PhoneOff, RefreshCw, Route, TriangleAlert, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
-import { CONTACT_DEALS, call, ApiFailure, contactDealsQuery, dealCustomerQuery, type ContactDeal } from "../../shared/api/index.js";
+import { CONTACT_DEALS, TODAY_KEY, call, ApiFailure, contactDealsQuery, dealCustomerQuery, todayQuery, type ContactDeal } from "../../shared/api/index.js";
 import { Button, Card, CardTitle, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
 import type { DealDraftResponse, DealRelation, DealVariant, HomeSearchRow } from "@oc/api-contract";
@@ -18,7 +18,6 @@ import { DealOverview } from "./DealOverview.js";
 import { OVERVIEW_TEXT, oldDocuments } from "./overview-rules.js";
 import { DEAL_DOCS_WAIT_MS, TEXT, autosavedButton, storedFirst, within } from "./search-rules.js";
 
-export const TODAY_KEY = ["planning-today"];
 const DEAL_URL = (id: string) => `https://emczwei.bitrix24.de/crm/deal/details/${encodeURIComponent(id)}/`;
 /** Anrufen opens the customer's Bitrix contact card: a call started there goes through Bitrix telephony and is logged to the contact (U-060) */
 const CONTACT_URL = (id: string) => `https://emczwei.bitrix24.de/crm/contact/details/${encodeURIComponent(id)}/`;
@@ -26,7 +25,7 @@ const CONTACT_URL = (id: string) => `https://emczwei.bitrix24.de/crm/contact/det
 /** today's plan from the lean API; pushed updates (event „today“) replace it. `live`: the stream is connected. */
 export function useToday() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: TODAY_KEY, queryFn: () => call("planningToday") as Promise<TodayPayload>, staleTime: 60_000, retry: false });
+  const q = useQuery({ ...todayQuery, select: (d) => d as TodayPayload });
   const [live, setLive] = useState(true);
   useEffect(() => {
     if (typeof EventSource !== "function" || navigator.onLine === false) return;
