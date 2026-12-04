@@ -116,11 +116,24 @@ export function expectedPricing(caseId, expected) {
   return out;
 }
 
+// Footer without bank details (management 2026-07-13, built 2026-12-04, ADR 041) — the offer
+// templates no longer print „VR Bank … | IBAN … | BIC …“ in the page footer. Applies to EVERY
+// recorded offer whose footer has the line; nothing else in a footer changes.
+const BANK_LINE = /\bIBAN\b/;
+function withoutBankLine(docx) {
+  const parts = Object.keys(docx).filter((part) => /^word\/footer\d+\.xml$/.test(part) && docx[part].paragraphs.some((p) => BANK_LINE.test(p)));
+  if (!parts.length) return docx;
+  const out = structuredClone(docx);
+  for (const part of parts) out[part].paragraphs = out[part].paragraphs.filter((p) => !BANK_LINE.test(p));
+  return out;
+}
+
 /** the recorded DOCX snapshot + the listed changes: ADR 031 (one paragraph after the FUSSBODEN
  *  heading), then the Kürzel je Produkt (LINE_CODES) */
 export function expectedDocx(snapshotId, docx) {
-  if (!DOCX_DIFFERENCES[snapshotId]) return docx;
-  const out = structuredClone(docx);
+  const footers = withoutBankLine(docx);
+  if (!DOCX_DIFFERENCES[snapshotId]) return footers;
+  const out = structuredClone(footers);
   const paragraphs = out["word/document.xml"].paragraphs;
   if (DOCX_DIFFERENCES[snapshotId].startsWith("ADR 031")) {
     const at = paragraphs.findIndex((p) => /^FUSSBODEN\b/.test(p));
