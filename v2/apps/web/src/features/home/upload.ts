@@ -37,7 +37,8 @@ export async function uploadQueuedOffer(q: QueuedSave): Promise<UploadOutcome> {
     const stored = await call("storedOffer", { params: { offerNumber: nr } }).then((x) => x.offer).catch((e) => { if (is404(e)) return null; throw e; });
     const decision = queuedOfferDecision(q, stored);
     if (decision === "newer") return { status: "kept", message: NEWER_ON_SERVER };
-    if (decision === "upload") await call("saveOffer", { body: q.body });
+    // deliberately without `client: "react"`: this is the old app's own save, so the server keeps treating the offer as an old-app offer (price pinned, ADR 023)
+    if (decision === "upload") await call("saveOffer", { body: q.body }); // old-app-replay
   } catch (e) {
     if (e instanceof ApiFailure && e.status === 409) return { status: "kept", message: e.message };
     return failed(e);
