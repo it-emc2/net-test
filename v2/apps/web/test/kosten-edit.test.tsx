@@ -21,10 +21,28 @@ const part = (el: Element, name: string) => (el.querySelector(`[data-part="${nam
 async function open(type = "bu") {
   fakeServer({ ...BASE, "POST /api/price": { body: PRICE } });
   renderApp(`/deal/${KEY}/${type}/Kosten`);
+  // the list is compact for reading: the row buttons appear only after „Ändern“
+  await userEvent.click(await screen.findByRole("button", { name: "Ändern" }));
   await screen.findByRole("button", { name: "Position bearbeiten: Paneel weiß" });
 }
 
 describe("Kosten: change a single position", () => {
+  it("row buttons only after „Ändern“; „Fertig“ hides them again, the marker stays", async () => {
+    const user = userEvent.setup();
+    fakeServer({ ...BASE, "POST /api/price": { body: PRICE } });
+    renderApp(`/deal/${KEY}/bu/Kosten`);
+    const toggle = await screen.findByRole("button", { name: "Ändern" });
+    expect(screen.queryByRole("button", { name: /Position bearbeiten/ })).toBeNull();
+    act(() => useOfferStore.getState().setTop({ offerOverrides: { lineEdits: [STORED] } }));
+    await waitFor(() => expect(panelRow().dataset.edited).toBe("true"));
+    expect(part(panelRow(), "edited")).toBe("geändert");
+    expect(within(panelRow()).queryByRole("button")).toBeNull();
+    await user.click(toggle);
+    expect(within(panelRow()).getByRole("button", { name: "Änderung bearbeiten: Paneel weiß" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Fertig" }));
+    expect(within(panelRow()).queryByRole("button")).toBeNull();
+  });
+
   it("edit → warning, reason required → save → marked with the new price → reset", async () => {
     const user = userEvent.setup();
     await open();
@@ -96,6 +114,7 @@ describe("Kosten: change a single position", () => {
     fakeServer({ ...BASE, "POST /api/price": { body: PRICE } });
     renderApp(`/deal/${KEY}/wd/Kosten`);
     await screen.findByTestId("kosten-sums");
+    expect(screen.queryByRole("button", { name: "Ändern" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Position bearbeiten/ })).toBeNull();
   });
 });

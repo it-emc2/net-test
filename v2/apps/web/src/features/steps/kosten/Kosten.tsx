@@ -98,14 +98,23 @@ function Block({ section, edits }: { section: Section; edits: Edits | null }) {
 function Positions({ data, ctx }: { data: Price; ctx: Ctx }) {
   const le = useLineEdits();
   const [open, setOpen] = useState<string | null>(null);
+  // the row buttons („Bearbeiten“, „Zurücksetzen“) appear only after „Ändern“: the list stays compact for reading
+  const [editing, setEditing] = useState(false);
+  const canEdit = le.on && !le.locked;
   const list = sections(data, ctx), targets = le.on ? targetsOf(list, data) : new Map<Row, Target>();
-  const edits: Edits | null = le.on ? { targets, byKey: le.byKey, locked: le.locked, open: setOpen, reset: (key) => le.put(key, null) } : null;
+  const edits: Edits | null = le.on ? { targets, byKey: le.byKey, locked: !canEdit || !editing, open: setOpen, reset: (key) => le.put(key, null) } : null;
   const target = open ? [...targets.values()].find((t) => t.key === open) : undefined;
   return (
     <>
+      {canEdit ? (
+        <div className="flex flex-wrap items-center justify-end gap-3" data-testid="kosten-edit-switch">
+          {editing ? <span className="mr-auto text-[0.9rem] text-muted-foreground">Tippen Sie bei einer Position auf „Bearbeiten“.</span> : null}
+          <Button variant="outline" aria-pressed={editing} onClick={() => setEditing((on) => !on)}>{editing ? "Fertig" : "Ändern"}</Button>
+        </div>
+      ) : null}
       {le.on ? <EditBar text={summary(le.edits, targets.values(), data.taxRate)} locked={le.locked} onResetAll={le.resetAll} /> : null}
       {list.map((s) => <Block key={s.title} section={s} edits={edits} />)}
-      {target && !le.locked ? <EditSheet key={target.key} target={target} edit={le.byKey.get(target.key)} onClose={() => setOpen(null)} onSave={(e) => { le.put(target.key, e); setOpen(null); }} /> : null}
+      {target && canEdit && editing ? <EditSheet key={target.key} target={target} edit={le.byKey.get(target.key)} onClose={() => setOpen(null)} onSave={(e) => { le.put(target.key, e); setOpen(null); }} /> : null}
     </>
   );
 }
