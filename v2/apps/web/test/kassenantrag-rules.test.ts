@@ -93,11 +93,11 @@ describe("Kassenantrag: the entry height after the work", () => {
 });
 
 describe("Kassenantrag: the status „X von 7“", () => {
-  it("counts the seven answers and names what is missing; consent separately", () => {
+  it("counts the seven answers and names what is missing (no consent, owner 2026-12-03)", () => {
     const empty = statusOf(answersOf({ on: true }), {});
     expect(statusLine(empty)).toBe("Antrag: 0 von 7 Angaben");
     expect(missingLine(empty)).toBe("fehlt: schwerfällt, wer hilft, vorhanden, Einstieg heute, Foto, Versichertennummer, Geburtsdatum – kein Hindernis, das Büro wird informiert.");
-    expect(empty.consent).toBe(false);
+    expect(empty).not.toHaveProperty("consent");
     const some = statusOf(answersOf({ on: true, hard: ["x"], helper: "niemand", existing: ["nichts"], entryBeforeCm: "55", consent: true }), { kk_versichertennr: "A1" });
     expect(statusLine(some)).toBe("Antrag: 5 von 7 Angaben");
     expect(some.missing).toEqual(["Foto", "Geburtsdatum"]);

@@ -2,8 +2,8 @@
 // sentence, letter, mail subject, deadline, HTML. Invented data only.
 import { describe, expect, it } from "vitest";
 import {
-  LEVEL_SHOWER_MARKER, MODERNISATION_SENTENCE, kassenantragFacts, mailDraft, nextBusinessDeadline, reasonText, standardFixture,
-  taskDescription, taskTitle, timelineComment, trayHeightCm, letterText, type KassenantragFacts,
+  LEVEL_ENTRY_MAX_CM, LEVEL_SHOWER_MARKER, MODERNISATION_SENTENCE, attachmentList, kassenantragFacts, letterParts, mailDraft, measureLines, nextBusinessDeadline,
+  personOf, reasonText, seatInOffer, showerAdjective, standardFixture, taskDescription, taskTitle, timelineComment, trayHeightCm, letterText, type KassenantragFacts,
 } from "../src/modules/kassenantrag/facts.js";
 import { beforeAfterSvg, differenceText, evidenceHtml, mappeHtml } from "../src/modules/kassenantrag/letter.js";
 
@@ -21,7 +21,7 @@ const offer = (over: Record<string, any> = {}, ka: Record<string, any> | null = 
   duschwanne: { chosenTrayProductId: "SLA1690", traySize: "90 x 160 x 3 cm", trayEnabled: true, workTasks: ["remove_tub", "install_tray"], ...over.duschwanne },
   ...(ka ? { kassenantrag: ka } : {}),
 });
-const facts = (o = offer(), workLines = WORK) => kassenantragFacts({ payload: o, offerNumber: "ANG2026-1130-100000", workLines, materialLines: [] });
+const facts = (o: Record<string, any> = offer(), workLines = WORK, signed?: Record<string, string>) => kassenantragFacts({ payload: o, offerNumber: "ANG2026-1130-100000", workLines, materialLines: [], signed });
 const F = (patch: Partial<KassenantragFacts>) => ({ ...facts(), ...patch }) as KassenantragFacts;
 
 describe("facts and gaps", () => {
@@ -40,13 +40,13 @@ describe("facts and gaps", () => {
     expect(f.cardOn).toBe(false);
     expect(f.gaps).toEqual([
       "Versichertennummer", "Geburtsdatum", "Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft",
-      "Angabe, was schon vorhanden ist", "Foto vom Bad", "Einverständnis des Kunden",
+      "Angabe, was schon vorhanden ist", "Foto vom Bad",
     ]);
   });
 
   it("an empty card counts like no card", () => {
     const f = facts(offer({}, { on: true, hard: [], entryBeforeCm: "", consent: false, files: [], helper: "", existing: [] }));
-    expect(f.gaps).toEqual(["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad", "Einverständnis des Kunden"]);
+    expect(f.gaps).toEqual(["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad"]); // no consent gap (owner 2026-12-03)
   });
 
   it("unknown Kasse, no tray, renting without consent, level shower existing", () => {
@@ -73,7 +73,7 @@ describe("reason text", () => {
     expect(r.individual).toBe(
       "Der Einstieg in die vorhandene Badewanne ist für die Versicherte nicht mehr sicher möglich; im Bad kam es bereits zu einem Sturz bzw. Beinahe-Sturz. " +
       "Beim Waschen ist die Versicherte heute auf die Hilfe von Angehörigen angewiesen. " +
-      "Durch den Umbau der Badewanne zu einer bodengleichen Dusche mit Haltegriff kann sie das Bad wieder selbstständig und sicher nutzen. " +
+      "Durch den Umbau der Badewanne zu einer flachen Dusche mit Haltegriff kann sie das Bad wieder selbstständig und sicher nutzen. " +
       "Die Einstiegshöhe sinkt dabei von ca. 55 cm auf ca. 3 cm.");
     expect(r.text).toBe(`${r.individual} ${r.standard} ${MODERNISATION_SENTENCE}`);
     expect(r.standard).toMatch(/^Aufgrund der bestehenden körperlichen Einschränkungen ist die sichere Nutzung der bisherigen Badewanne erheblich beeinträchtigt\. /);
@@ -84,7 +84,7 @@ describe("reason text", () => {
     expect(reasonText(f).individual).toBe(
       "Der Ein- und Ausstieg in die bzw. aus der vorhandenen Badewanne ist für den Versicherten nicht mehr sicher möglich; das Hinsetzen und Aufstehen im Bad fällt ihm schwer; zudem bereitet ihm Folgendes Schwierigkeiten: „Kniet schlecht“. " +
       "Beim Waschen ist der Versicherte heute auf die Hilfe eines Pflegedienstes angewiesen. " +
-      "Durch den Umbau der Badewanne zu einer bodengleichen Dusche mit Haltegriff kann er das Bad wieder selbstständig und sicher nutzen. " +
+      "Durch den Umbau der Badewanne zu einer flachen Dusche mit Haltegriff kann er das Bad wieder selbstständig und sicher nutzen. " +
       "Die Einstiegshöhe sinkt dabei von ca. 55 cm auf ca. 3 cm.");
   });
 
@@ -149,6 +149,91 @@ describe("letter, mail, office texts", () => {
   });
 });
 
+describe("test run 2026-12-02 (owner 2026-12-03)", () => {
+  const herr = (kd: Record<string, any> = {}) => offer({ Kundendaten: { salutation: "Herr", firstName: "Max", lastName: "Test-Mustermann", ...kd } });
+
+  it("birth date: the step's own field first, then the AH field, then what was typed on the signed Vollmacht / Abtretung — printed TT.MM.JJJJ", () => {
+    const none = { kk_geburtsdatum: "", kk_versichertennr: "" };
+    expect(facts(herr(none), WORK, { geburtsdatum: "12122000", kk_versichertennr: "a 123 456 789" }).customer).toMatchObject({ birthDate: "12.12.2000", insuranceNumber: "A123456789" });
+    expect(facts(herr(none), WORK, { geburtsdatum: "12122000" }).gaps).not.toContain("Geburtsdatum");
+    expect(facts(herr({ kk_geburtsdatum: "1940-02-03" }), WORK, { geburtsdatum: "12122000" }).customer.birthDate).toBe("03.02.1940");
+    expect(facts(herr({ kk_geburtsdatum: "", ah_geburtsdatum: "5.6.1941" })).customer.birthDate).toBe("05.06.1941");
+    expect(facts(herr({ kk_geburtsdatum: "irgendwann" })).customer.birthDate).toBe("irgendwann"); // unreadable: as stored
+    expect(facts(herr(none)).gaps.slice(0, 2)).toEqual(["Versichertennummer", "Geburtsdatum"]);
+  });
+  it("Pflegegrad, Kasse and its address: also from the signed forms when the offer has none", () => {
+    const f = facts(herr({ pflegegrad: "", kassenkundeName: "", kk_krankenkasseAdresse: "" }), WORK, { pflegegrad: "2", kassenkundeName: "AOK Bayern", kk_krankenkasseAdresse: "Postfach 1, 95028 Hof" });
+    expect(f.pflegegrad).toBe("2");
+    expect(f.kasse.entry?.id).toBe("aok-bayern");
+    expect(f.gaps).not.toContain("Pflegegrad");
+  });
+
+  it("gender from the insured person's salutation: Herr / Frau / Familie or none → neutral", () => {
+    const letter = (sal: string) => letterText(facts(herr({ salutation: sal })), "SW", "EmC2");
+    expect(letter("Herr")).toContain("im Auftrag unseres Kunden Test-Mustermann, Max, geb. 03.02.1940");
+    expect(letter("Herr")).toContain("- die Vollmacht des Versicherten");
+    expect(letter("Frau")).toContain("im Auftrag unserer Kundin Test-Mustermann, Max");
+    expect(letter("Frau")).toContain("- die Vollmacht der Versicherten");
+    for (const sal of ["Familie", ""]) {
+      expect(letter(sal)).toContain("im Auftrag der versicherten Person Test-Mustermann, Max");
+      expect(letter(sal)).toContain("- die Vollmacht der versicherten Person");
+      expect(letter(sal)).not.toMatch(/Kundin|Kunden |Kundschaft|\/r\b|des\/der/);
+    }
+    expect(personOf("Herr")).toMatchObject({ nom: "der Versicherte", he: "er", client: "unseres Kunden" });
+    expect(personOf("Frau")).toMatchObject({ nom: "die Versicherte", he: "sie", client: "unserer Kundin" });
+    expect(personOf("Familie")).toMatchObject({ nom: "die versicherte Person", he: "sie", client: "der versicherten Person" });
+    const parts = (sal: string) => letterParts(facts(herr({ salutation: sal })), "SW", "EmC2").insuredLine;
+    expect(parts("Herr")).toMatch(/^Versicherter: Test-Mustermann, Max · geb\. 03\.02\.1940/);
+    expect(parts("Frau")).toMatch(/^Versicherte: /);
+    expect(parts("Familie")).toMatch(/^Versicherte Person: /);
+    expect(reasonText(facts(herr())).individual).toContain("ist für den Versicherten nicht mehr sicher möglich");
+  });
+
+  it("„bodengleich“ only up to 2 cm entry after the work, else „flach“; unknown → „flach“", () => {
+    expect(LEVEL_ENTRY_MAX_CM).toBe(2);
+    expect(showerAdjective(2)).toBe("bodengleichen");
+    expect(showerAdjective(2.6)).toBe("flachen");
+    expect(showerAdjective(null)).toBe("flachen");
+    expect(reasonText(F({ entryAfterCm: 2.6 })).individual).toContain("zu einer flachen Dusche");
+    expect(reasonText(F({ entryAfterCm: 1.5 })).individual).toContain("zu einer bodengleichen Dusche");
+  });
+
+  it("Duschsitz only when a seat is in the offer — never from a printed line alone", () => {
+    const withLine = kassenantragFacts({ payload: offer(), offerNumber: "X", workLines: WORK, materialLines: ["Klappsitz derby plus 362x91x381mm DEPKS"] });
+    expect(withLine.added).toEqual(["Haltegriff"]);
+    expect(reasonText(withLine).individual).not.toContain("Duschsitz");
+    expect(seatInOffer({ optional: { "optSeat[]": ["Klappsitz derby plus 362x91x381mm bis 110kg verchromt VIGOUR DEPKS"], qty_DEPKS: "1" } })).toBe(true);
+    expect(seatInOffer({ optional: { qty_78090000: "2" } })).toBe(true);
+    expect(seatInOffer({ optional: { qty_DEPKS: "0", qty_CLPESDH: "0" } })).toBe(false);
+    expect(seatInOffer({ optional: { quickAdd: [{ label: "Duschhocker Sonder", qty: 1, price: 50 }] } })).toBe(true);
+    expect(seatInOffer({ optional: { quickAdd: [{ label: "Duschhocker Sonder", qty: 0, price: 50 }] } })).toBe(false);
+    expect(seatInOffer({})).toBe(false);
+    const seat = facts({ ...offer(), optional: { "optSeat[]": ["Duschhocker"], qty_78090000: "1" } });
+    expect(seat.added).toEqual(["Haltegriff", "Duschsitz"]);
+    expect(reasonText(seat).individual).toContain("zu einer flachen Dusche mit Haltegriff und Duschsitz kann sie");
+  });
+
+  it("Geplante Maßnahmen: no Trockenbau gap rows, no exact repeats, the Optional thermostat line not next to the thermostat work item", () => {
+    expect(measureLines([
+      "Entfernen und Entsorgen der Badewanne inkl. Befliesung", "Aluprofil für Trockenbau (100 mm) statt Verbindungsprofil", "Aluprofil für Trockenbau statt Verbindungsprofil",
+      "Austausch eines Thermostats", "Auswechseln eines Aufputz-Thermostats", "Einbau der Duschwanne", "einbau der duschwanne",
+    ])).toEqual(["Entfernen und Entsorgen der Badewanne inkl. Befliesung", "Auswechseln eines Aufputz-Thermostats", "Einbau der Duschwanne"]);
+    expect(measureLines(["Austausch eines Thermostats"])).toEqual(["Austausch eines Thermostats"]);
+    expect(measureLines(["Austausch eines Thermostats", "Auswechseln des Duschsystems inkl. Aufputz-Thermostat"])).toEqual(["Auswechseln des Duschsystems inkl. Aufputz-Thermostat"]);
+    const f = facts(offer(), ["- Einbau der Duschwanne", "- Aluprofil für Trockenbau (100 mm) statt Verbindungsprofil"]);
+    expect(letterText(f, "SW", "EmC2")).not.toContain("Aluprofil");
+  });
+
+  it("„Im Anhang“ names the Nachweisblatt", () => {
+    expect(attachmentList(facts())).toEqual([
+      "die Vollmacht der Versicherten", "das Angebot zu den geplanten wohnumfeldverbessernden Maßnahmen", "die Abtretungserklärung",
+      "das Nachweisblatt (Einstieg vorher / nachher, Begründung)",
+    ]);
+    expect(attachmentList(facts(), { evidenceSheet: false })).toHaveLength(3);
+    expect(letterText(facts(), "SW", "EmC2")).toContain("Im Anhang übersenden wir Ihnen:\n- die Vollmacht der Versicherten\n- das Angebot zu den geplanten wohnumfeldverbessernden Maßnahmen\n- die Abtretungserklärung\n- das Nachweisblatt (Einstieg vorher / nachher, Begründung)");
+  });
+});
+
 describe("next business day 17:00 Berlin", () => {
   it.each([
     ["Tue → Wed (winter, +01:00)", "2026-12-01T10:00:00Z", "2026-12-02T17:00:00+01:00"],
@@ -187,5 +272,19 @@ describe("HTML", () => {
     expect(h.indexOf('class="window"')).toBeLessThan(h.indexOf("Nachweisblatt"));
     expect(h).toContain("<div>AOK Bayern – Die Gesundheitskasse</div><div>Pflegeabteilung</div>");
     expect(h).toContain("Hof, 30.11.2026");
+  });
+  it("the date is a line of its own in the flow — after the window, before the subject; never positioned absolutely", () => {
+    const f = facts(offer({ Kundendaten: { salutation: "Herr", firstName: "Maximilian Alexander", lastName: "Test-Mustermann-Langenamen" } }));
+    const h = mappeHtml(f, [], { magicplanLink: "", signerName: "SW", companyName: "EmC2", today: new Date("2026-12-02T10:00:00Z") });
+    const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!;
+    const dateRule = /\.date\s*\{([^}]*)\}/.exec(css)![1]!;
+    expect(dateRule).not.toMatch(/position\s*:\s*(absolute|fixed)/);
+    expect(dateRule).toMatch(/text-align:\s*right/);
+    expect(css).not.toMatch(/position\s*:\s*(absolute|fixed)/);
+    const iWindow = h.indexOf('class="window"'), iDate = h.indexOf('<div class="date">Hof, 02.12.2026</div>'), iSubject = h.indexOf('class="subject"'), iInsured = h.indexOf("Versicherter: ");
+    expect(iWindow).toBeGreaterThan(-1);
+    expect(iDate).toBeGreaterThan(iWindow);
+    expect(iSubject).toBeGreaterThan(iDate);
+    expect(iInsured).toBeGreaterThan(iSubject);
   });
 });

@@ -10,7 +10,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../shared/ui/button.js";
 import { SignatureField, type Clipboard, type FieldHandle } from "./SignatureField.js";
 import { submitDocument, type SubmitAnswer } from "./api.js";
-import { FIELD_NAMES, TEXT, missingFields, type SignDoc } from "./rules.js";
+import { FIELD_NAMES, TEXT, checkInsuredFields, missingFields, type SignDoc } from "./rules.js";
 
 interface Mounts { sig: HTMLElement | null; sig2: HTMLElement | null; submit: HTMLElement | null; label: string }
 const NONE: Mounts = { sig: null, sig2: null, submit: null, label: TEXT.submit };
@@ -102,12 +102,16 @@ export function DocumentView({ token, doc, html, clipboard, onSigned }: {
     tick("rechnungPostCheckbox", "rechnungPost");
     tick("rechnungEmailCheckbox", "rechnungEmail");
 
-    const editedFields: Record<string, string> = {};
-    root.querySelectorAll<HTMLInputElement>("[data-edit-field]").forEach((i) => { editedFields[i.getAttribute("data-edit-field")!] = (i.value || "").trim(); });
+    const typed: Record<string, string> = {};
+    root.querySelectorAll<HTMLInputElement>("[data-edit-field]").forEach((i) => { typed[i.getAttribute("data-edit-field")!] = (i.value || "").trim(); });
     const pg = root.querySelector<HTMLInputElement>('input[name="pflegegrad"]:checked');
-    if (pg) editedFields.pflegegrad = pg.value;
-    const missing = missingFields(doc.key, editedFields);
+    if (pg) typed.pflegegrad = pg.value;
+    const missing = missingFields(doc.key, typed);
     if (missing.length) return setError(TEXT.fillAll + missing.join(", "));
+    // birth date, KVNR, „Pflegegrad seit“: an invalid one is refused here (the server checks the same), a valid one sent normalised
+    const insured = checkInsuredFields(doc.key, typed);
+    if (insured.problems.length) return setError(insured.problems.join(" "));
+    const editedFields = insured.edited;
 
     if (!primary.current?.isFilled()) return setError(TEXT.signHere);
     const signatureImage = primary.current.toPng();

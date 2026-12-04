@@ -122,7 +122,8 @@ const move = async (dealId: string, nr: string) => {
   return updates(bx.take("v2")).find((f) => "opportunity" in f)!;
 };
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
-const FILL = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95032", city: "Hof", firstName: "Erika", lastName: "Muster" };
+// owner 2026-12-03: the server refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts)
+const FILL = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95032", city: "Hof", firstName: "Erika", lastName: "Muster" };
 const bodyFor = (key: string) => key === "angebot" ? { signatureImage: PNG, extraFields: { paymentTermIdx: 0 } } : key === "zusatzblatt" ? { signatureImage: PNG } : { signatureImage: PNG, editedFields: FILL };
 /** signs every document; the Bitrix stage update of the completion */
 async function signAll(tok: string) {

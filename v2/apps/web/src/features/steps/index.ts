@@ -36,8 +36,11 @@ import { arbeitszeitProblem } from "./arbeitszeit/rules.js";
 import { bwtProblem } from "./bwt/rules.js";
 import { fussbodenProblem } from "./fussboden/rules.js";
 import { checkKundendaten } from "./kundendaten/required.js";
+import { kassenantragInputProblem } from "./kundendaten/insured.js";
 import { markupProblem } from "./markup/rules.js";
 setStepCheck("Kundendaten", checkKundendaten);
+// Antrag Pflegekasse: nothing is required; only a filled, invalid Versichertennummer / Geburtsdatum stops „Weiter“ (owner 2026-12-03)
+setStepCheck("Kassenantrag", () => { const o = useOfferStore.getState().offer as Record<string, any> | null; return o ? kassenantragInputProblem(o.Kundendaten ?? {}) : null; });
 setStepCheck("Rabatt", markupProblem);
 setStepCheck("bwt", () => { const o = useOfferStore.getState().offer as Record<string, any> | null; return o ? bwtProblem(o.bwt ?? {}) : null; });
 setStepCheck("Arbeitszeit", () => { const o = useOfferStore.getState().offer as Record<string, any> | null; return o ? arbeitszeitProblem(o.activeOffer, o.Arbeitszeit ?? {}) : null; });

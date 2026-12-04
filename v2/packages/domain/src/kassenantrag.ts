@@ -139,9 +139,6 @@ export const KASSENANTRAG_EXISTING = [
 ] as const;
 export type KassenantragExisting = (typeof KASSENANTRAG_EXISTING)[number]["value"];
 
-/** DRAFT — Finance/Legal confirm the wording before go-live (plan §15) */
-export const KASSENANTRAG_CONSENT_DRAFT = "Ich bin einverstanden, dass meine Angaben und Fotos für den Antrag bei meiner Pflegekasse verwendet werden.";
-
 /** the photo upload: types and limits (server and web) */
 export const KASSENANTRAG_FILE_MIMES = ["image/jpeg", "image/png"] as const;
 export const KASSENANTRAG_FILE_MAX_BYTES = 8 * 1024 * 1024;

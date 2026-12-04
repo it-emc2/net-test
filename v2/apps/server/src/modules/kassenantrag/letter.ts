@@ -1,6 +1,9 @@
 // Kassenantrag — the Antragsmappe as HTML (pure): the letter draft (DIN 5008, address in the
 // window) and the evidence sheet (before/after drawing, reason, what is hard, photos, the plan).
 // Both go into ONE HTML → ONE PDF (Gotenberg, margins 20 mm top/bottom, 0 left/right).
+// The date is a line of its own in the normal flow (right-aligned, after the address window, before
+// the subject) — never positioned absolutely, so a long subject or a wrapping Versicherte line can
+// never run under it (test run 2026-12-02: the date was printed over the wrapped line).
 import { KASSENANTRAG_EXISTING, KASSENANTRAG_HELPERS } from "@oc/domain";
 import { letterParts, nameLastFirst, reasonText, type KassenantragFacts } from "./facts.js";
 
@@ -23,8 +26,8 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; 
 /* DIN 5008 form B: the window starts 45 mm from the top edge = 25 mm below the 20 mm page margin */
 .window { margin-top: 25mm; width: 85mm; min-height: 23mm; }
 .sender { font-size: 7pt; border-bottom: 0.2mm solid #000; padding-bottom: 0.5mm; margin-bottom: 1.5mm; white-space: nowrap; }
-.date { position: absolute; top: 40mm; right: 20mm; }
-.head { margin-top: 6mm; }
+.date { margin-top: 8mm; text-align: right; white-space: nowrap; }
+.head { margin-top: 4mm; }
 .subject { font-weight: bold; }
 p { margin: 0 0 3.5mm; }
 h1 { font-size: 13pt; margin: 0 0 4mm; }

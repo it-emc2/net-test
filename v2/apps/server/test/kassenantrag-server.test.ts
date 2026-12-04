@@ -251,7 +251,7 @@ describe("filing", () => {
 
   it("no card: the gaps go into comment, task and record", async () => {
     const r = await file(PAYLOAD());
-    expect(r).toMatchObject({ status: "filed", gaps: ["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad", "Einverständnis des Kunden"] });
+    expect(r).toMatchObject({ status: "filed", gaps: ["Einstiegshöhe heute", "Angaben, was schwerfällt", "Angabe, wer heute hilft", "Angabe, was schon vorhanden ist", "Foto vom Bad"] });
     const c = calls();
     expect(new URLSearchParams(c[1]!.params).get("fields[COMMENT]")).toContain("Es fehlt: Einstiegshöhe heute, Angaben, was schwerfällt, Angabe, wer heute hilft");
   });

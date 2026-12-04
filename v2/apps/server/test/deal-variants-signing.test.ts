@@ -72,7 +72,8 @@ const byNo = (n: string) => JSON.parse(JSON.stringify(offers.find((o) => o.offer
 const SZ = byNo("ANG2026-1103-134214"), KASSE = byNo("ANG2026-1104-093242");
 const AH = JSON.parse(JSON.stringify((fx("ah/payloads.json") as any[]).find((x) => x.payload.Kundendaten?.payer === "Selbstzahler").payload));
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
-const FILL = { kk_versichertennr: "K1", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "Erika", lastName: "Muster" };
+// owner 2026-12-03: the server refuses a Versichertennummer that is not 1 letter + 9 digits (signing/insured.ts)
+const FILL = { kk_versichertennr: "K123456789", kassenkundeName: "AOK", geburtsdatum: "01.01.1940", phone: "0170", pflegegrad: "2", kk_pflegegradSeit: "2023", kk_krankenkasseAdresse: "Hof", street: "Weg 1", postalCode: "95028", city: "Hof", firstName: "Erika", lastName: "Muster" };
 const db = () => mongoose.connection.db!;
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 const call = async (method: string, url: string, body?: unknown) => {
