@@ -31,7 +31,7 @@ export function StepRow({ step, nav }: { step: string; nav: StepNav }) {
         aria-label={name}
         title={name === stepLabel(step) ? undefined : name}
         className={cn(
-          "flex min-h-10 items-center gap-2.5 rounded-lg border border-transparent px-3 py-1 text-foreground no-underline transition-colors hover:bg-accent-weak",
+          "flex min-h-9 items-center gap-2.5 rounded-lg border border-transparent px-3 text-foreground no-underline transition-colors hover:bg-accent-weak",
           active && "border-accent bg-accent-weak font-bold",
           status.kind === "off" && "text-muted-foreground",
         )}

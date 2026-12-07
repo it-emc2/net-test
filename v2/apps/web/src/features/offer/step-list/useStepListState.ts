@@ -2,21 +2,17 @@
 // It lives in the offer frame (not in the list), because the drawer unmounts its list when it closes
 // and the PC column and the drawer show the same list. A new offer starts fresh.
 import { useCallback, useState } from "react";
-import { offShown } from "./step-list-rules.js";
 
 type Flags = Readonly<Record<string, boolean>>;
-interface State { offerKey: string; groupChoice: Flags; offShown: Flags }
+interface State { offerKey: string; groupChoice: Flags }
 
 export interface StepListUi {
   /** the user's pick per group title (undefined: never touched) */
   groupChoice: Flags;
-  /** per group title: the user's pick for its not chosen steps (undefined: never touched; step-list-rules `offShown`) */
-  offShown: Flags;
   setGroupOpen: (title: string, open: boolean) => void;
-  toggleOff: (title: string) => void;
 }
 
-const fresh = (offerKey: string): State => ({ offerKey, groupChoice: {}, offShown: {} });
+const fresh = (offerKey: string): State => ({ offerKey, groupChoice: {} });
 
 export function useStepListState(offerKey: string): StepListUi {
   const [state, setState] = useState<State>(() => fresh(offerKey));
@@ -31,12 +27,5 @@ export function useStepListState(offerKey: string): StepListUi {
     });
   }, [own]);
 
-  const toggleOff = useCallback((title: string) => {
-    setState((prev) => {
-      const base = own(prev);
-      return { ...base, offShown: { ...base.offShown, [title]: !offShown(base.offShown[title]) } };
-    });
-  }, [own]);
-
-  return { groupChoice: current.groupChoice, offShown: current.offShown, setGroupOpen, toggleOff };
+  return { groupChoice: current.groupChoice, setGroupOpen };
 }

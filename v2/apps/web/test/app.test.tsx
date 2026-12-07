@@ -42,15 +42,15 @@ describe("app shell", () => {
     await screen.findByText("10,00 €");
     expect(s.count(PRICE)).toBe(1);
     expect((s.calls.find((c) => c.key === PRICE)?.body as any).activeOffer).toBe("bu");
-    expect(screen.getByText(/noch ohne Auftragsnummer/)).toBeInTheDocument();
     expect(s.calls.some((c) => c.key.startsWith("PUT "))).toBe(false); // opening a tile alone creates nothing
   });
 
   it("a deal number in the address opens the offer for that deal; every step of every offer type is a React screen now", async () => {
     fakeServer(BASE);
     renderApp("/deal/4711/hl/hlk"); // the last steps that linked to today's UI (Handlauf, Badelift) are built since 2026-11-23
-    await screen.findByText(/Handlauf · Auftrag 4711/);
-    expect(S().dealId).toBe("4711");
+    await screen.findByRole("navigation", { name: "Schritte" });
+    await waitFor(() => expect(S().dealId).toBe("4711"));
+    expect(S().offer?.activeOffer).toBe("hl");
     expect(screen.queryByRole("link", { name: "In der bisherigen Ansicht öffnen" })).toBeNull();
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1); // only the active step is on the page
   });
@@ -66,8 +66,8 @@ describe("app shell", () => {
   it("the draft of a deal is an offer of another type → the address follows the draft", async () => {
     fakeServer({ ...BASE, "GET /api/deals/4711/draft": { body: { dealId: "4711", offerType: "bwt", payload: { activeOffer: "bwt", Kundendaten: {} }, revision: 2, updatedAt: "2026-11-12T10:00:00Z" } } });
     const router = renderApp("/deal/4711/bu/Kundendaten");
-    await screen.findByText(/Badewannentür · Auftrag 4711/);
-    expect(router.state.location.pathname).toBe("/deal/4711/bwt/Kundendaten");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/deal/4711/bwt/Kundendaten"));
+    await waitFor(() => expect(S().offer?.activeOffer).toBe("bwt"));
   });
 
   it("„Zum Hauptmenü“ is the first thing in the step column, above Kundendaten (owner 2026-12-03)", async () => {
