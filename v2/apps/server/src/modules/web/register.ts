@@ -38,6 +38,8 @@ export interface WebDeps {
   assetsDir?: string;
   /** served under /configurator/*; default: <publicDir>/configurator */
   configuratorDir?: string;
+  /** the catch-all served today's index.html or one of its static files (legacy-calls bucket B2-23) */
+  oldUiServed?: () => void;
 }
 
 /** the built files of the React app (apps/web/dist) — from src/ and from the built dist/ alike */
@@ -217,16 +219,19 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
       const f = exists(path.join(d.publicDir, "pdfjs"), p.slice("/pdfjs/".length));
       if (!f) return reply.status(404).send("Not Found");
       setLegacyType(req, staticType(p));
+      d.oldUiServed?.();
       return reply.sendFile(p.slice("/pdfjs/".length), path.join(d.publicDir, "pdfjs"));
     }
     if (p.startsWith("/vendor/fontawesome/")) {
       const rel = p.slice("/vendor/fontawesome/".length);
       if (!exists(d.fontAwesomeDir, rel)) return reply.status(404).send("Not Found");
       setLegacyType(req, staticType(p));
+      d.oldUiServed?.();
       return reply.sendFile(rel, d.fontAwesomeDir);
     }
 
     const rel = p.endsWith("/") ? `${p}index.html` : p;
+    d.oldUiServed?.(); // from here on: today's index.html or one of its files
     if (rel === "/index.html") return sendIndex(reply);
     if (exists(d.publicDir, rel.slice(1))) {
       setLegacyType(req, staticType(rel));

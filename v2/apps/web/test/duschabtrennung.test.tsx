@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
 import * as w from "../src/features/steps/duschabtrennung/engine.js";
 import type { Model } from "../src/features/steps/duschabtrennung/engine.js";
-import { addCard, cardsOf, fieldsOf, hassmannPicks, isOn, modelKey, removeCard, switched } from "../src/features/steps/duschabtrennung/rules.js";
+import { addCard, cardsOf, fieldsOf, hassmannPicks, hassmannRows, isOn, modelKey, removeCard, switched } from "../src/features/steps/duschabtrennung/rules.js";
 import { sketchSVG, specFor } from "../src/features/steps/duschabtrennung/sketch.js";
 import * as z from "../src/features/steps/duschabtrennung/wizard.js";
 import reference from "./fixtures/duschabtrennung.json" with { type: "json" };
@@ -174,14 +174,17 @@ describe("Duschabtrennung — pictures, drawing, audit trail, older picks", () =
     expect(within(card(1)).getByTestId("da-step").textContent).toBe("Ausführung der Duschabtrennung");
   });
 
-  it("picks of the older page Hassmann Duschsysteme are named, stay in the offer and lead to the old view", async () => {
+  it("picks of the older page Hassmann Duschsysteme are listed read-only, stay in the offer, no link to the old view", async () => {
     await open();
     expect(screen.queryByTestId("da-hassmann")).toBeNull();
     const pick = { kind: "door", label: "Pendeltür alt", qty: 1, price: "799,00", productId: "HASS-1" };
     useOfferStore.getState().patch("duschabtrennung" as never, { quickAdd: [pick] } as never);
     const note = await screen.findByTestId("da-hassmann");
     expect(note.textContent).toMatch(/^1 Position aus „Hassmann Duschsysteme“/);
-    expect(within(note).getByRole("link", { name: "Hassmann Duschsysteme in der bisherigen Ansicht" })).toBeTruthy();
+    expect(within(note).getByText("1 ×").closest("li")).toHaveTextContent("1 ×Pendeltür alt · HASS-1799,00 € netto");
+    expect(within(note).queryByRole("link")).toBeNull();
+    expect(within(note).queryByRole("button")).toBeNull();
+    expect(note).toHaveTextContent("lassen sich hier nicht mehr ändern");
     await play([["on"], ["pick", 1, "Nischenlösung"], ["pick", 1, "Pendeltür 1-teilig"], ["pick", 1, "Serie 1.0 VIGOUR"], ["pick", 1, "Linke Ausführung"], ["size", 1, 1, 1, "800"]]);
     await waitFor(() => expect(offer().duschabtrennung.quickAdd.map((q: { productId: string }) => q.productId)).toEqual(["HASS-1", "V1P180E"]));
     expect(hassmannPicks(offer().duschabtrennung)).toBe(1);
@@ -189,6 +192,18 @@ describe("Duschabtrennung — pictures, drawing, audit trail, older picks", () =
 });
 
 describe("Duschabtrennung — rules", () => {
+  it("hassmannRows: the stored rows of the older page as they are (label, else the price's kind label; price as the price reads it)", () => {
+    const quickAdd = [
+      { kind: "door", label: "Pendeltür alt", qty: 2, price: "1.099,00", productId: "HASS-1" },
+      { kind: "GLEITUR", qty: 1, price: 0 },
+      { kind: "config", label: "VIGOUR", qty: 1, price: 500, productId: "V1" },
+    ];
+    expect(hassmannRows({ quickAdd })).toEqual([
+      { label: "Pendeltür alt", productId: "HASS-1", qty: 2, price: 1099 },
+      { label: "Gleittür Hassmann", productId: "", qty: 1, price: null },
+    ]);
+    expect(hassmannRows({})).toEqual([]);
+  });
   const nische = (model = VIGOUR) => {
     let s = z.start(model);
     for (const label of ["Nischenlösung", "Pendeltür 1-teilig", "Serie 1.0 VIGOUR ", "Linke Ausführung"]) {

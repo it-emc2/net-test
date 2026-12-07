@@ -11,7 +11,6 @@ import type { DealDraftResponse, DealRelation, DealVariant, HomeSearchRow } from
 import { dealNumberTop, isNewOfferType, isSecondOfferType, type NewOfferType } from "@oc/domain";
 import { customerName, newTempKey, openSecondOffer, prefillNextOffer, relatedKey, relatedOfType, typeTitle, useOfferStore, variantsKey } from "../offer/index.js";
 import { ahZoneMinutes, cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
-import { CLASSIC_HOME } from "../../shared/lib/classic-ui.js";
 import { Modal } from "./Modal.js";
 import { DealStart } from "./HomeSearch.js";
 import { DealOverview } from "./DealOverview.js";
@@ -320,10 +319,7 @@ export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }
             <TriangleAlert aria-hidden className="size-6 shrink-0 text-destructive" />
             <div className="grid gap-2"><strong>Planungstermine konnten nicht geladen werden</strong>
               <p className="m-0">{q.error instanceof ApiFailure && q.error.status !== 0 ? q.error.message : "Die Verbindung zum Server ist fehlgeschlagen."}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={() => void q.refetch()}><RefreshCw aria-hidden />Erneut versuchen</Button>
-                <Button asChild variant="outline"><a href={CLASSIC_HOME}>Planung in der bisherigen Ansicht</a></Button>
-              </div>
+              <div><Button variant="secondary" onClick={() => void q.refetch()}><RefreshCw aria-hidden />Erneut versuchen</Button></div>
             </div>
           </div>
         ) : !shown.length ? <p className="m-0">Keine Planungstermine für heute gefunden</p> : <>

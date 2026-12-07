@@ -6,11 +6,11 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "rea
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, type MouseEvent } from "react";
 import { usePrefs } from "../../shared/lib/prefs.js";
-import { Alert, Button, ButtonLink, Card, CardTitle, Page, cn } from "../../shared/ui/index.js";
+import { Alert, Button, ButtonLink, Page, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
 import { BarMoney, SelfPayRows } from "./EigenAnteil.js";
 import { Total } from "./Total.js";
-import { flushDraft, legacyAddress, newTempKey, openInLegacy, useAutosave, useOpenOffer, useSaveStatus } from "./model/draft.js";
+import { flushDraft, newTempKey, useAutosave, useOpenOffer, useSaveStatus } from "./model/draft.js";
 import { MONEY_IN_HEADER_HIDES, useNav, useWide } from "./model/nav.js";
 import { useOfferStore } from "./model/store.js";
 import { StepDrawer } from "./StepDrawer.js";
@@ -39,36 +39,6 @@ function useVisibleSteps(type: NewOfferType): { steps: readonly string[]; known:
   const joined = useOfferStore((s) => visibleSteps(type, { offer: s.offer, flag }).join("|"));
   return useMemo(() => ({ steps: joined.split("|"), known }), [joined, known]);
 }
-/** A step that has no React screen yet: continue with the same offer and step in today's UI. */
-export function StepInLegacy() {
-  const { dealId = "", step = "" } = useParams();
-  return (
-    <Card>
-      <CardTitle>{stepLabel(step)}</CardTitle>
-      <p className="m-0">Dieser Schritt wird noch in der bisherigen Ansicht bearbeitet. Ihre Eingaben werden mitgenommen.</p>
-      <LegacyLink dealId={dealId} step={step}>In der bisherigen Ansicht öffnen</LegacyLink>
-    </Card>
-  );
-}
-
-/** Link to today's UI for this offer; unsaved changes are saved first so nothing is lost on the way. */
-export function LegacyLink({ dealId, step, children }: { dealId: string; step: string; children: string }) {
-  const type = useOfferStore((s) => s.offer?.activeOffer as NewOfferType | undefined);
-  return (
-    <Button asChild variant="secondary" className="justify-self-start !whitespace-normal">
-      <a
-        href={legacyAddress(dealId, step)}
-        onClick={(e) => {
-          e.preventDefault();
-          if (type) void openInLegacy(dealId, type, step).then((ok) => { if (!ok) toast.error("Der Wechsel wurde abgebrochen, weil das Angebot nicht gespeichert werden konnte."); });
-        }}
-      >
-        {children}
-      </a>
-    </Button>
-  );
-}
-
 /** /neu/<type>: an offer without a deal number gets a temporary key; the address carries it. */
 export function NewOffer() {
   const { type } = useParams();

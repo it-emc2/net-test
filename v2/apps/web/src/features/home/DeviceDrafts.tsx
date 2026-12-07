@@ -2,6 +2,7 @@
 // old app's named drafts that never reached the server are uploaded from here („Hochladen“ / „Alle hochladen“, upload.ts); what
 // cannot be uploaded safely is counted, so the office can check every tablet before the old UI goes.
 // When nothing unsent is left, one quiet line says so.
+import { isNewOfferType } from "@oc/domain";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -49,7 +50,8 @@ export function DeviceDrafts() {
     const variant = variantName(r.key);
     return `${TYPE_DE[r.offerType ?? ""] ?? r.offerType} · ${r.title || "ohne Namen"} · ${isTempKey(r.key) ? "ohne Deal-Nummer" : `Deal ${r.key}`}${variant ? ` · Variante „${variant}“` : ""} · ${when(r.localAt)}`;
   };
-  const draftJob = (r: DeviceDraft): UploadJob => ({ id: `d:${r.key}`, label: draftLabel(r), open: `/deal/${r.key}/${r.offerType}`, run: () => uploadDeviceDraft(r) });
+  // „Öffnen“ stays in this app (/app/deal/<key>/<type>, the frame picks the first step); a copy without a known offer type has nothing to open
+  const draftJob = (r: DeviceDraft): UploadJob => ({ id: `d:${r.key}`, label: draftLabel(r), open: isNewOfferType(r.offerType) ? `/deal/${r.key}/${r.offerType}` : "", run: () => uploadDeviceDraft(r) });
   const offerJob = (o: QueuedSave): UploadJob => ({ id: `q:${o.id}`, label: `Angebot ${o.body?.offerNumber} (bisherige App) · ${when(o.createdAt)}`, open: "", run: () => uploadQueuedOffer(o) });
   const namedJob = (o: QueuedSave): UploadJob => ({ id: `q:${o.id}`, label: `Entwurf „${o.body?.name}“ (bisherige App) · ${TYPE_DE[o.body?.offerType ?? ""] ?? o.body?.offerType} · ${when(o.createdAt)}`, open: "", run: () => uploadQueuedDraft(o) });
   // the old app's queued saves that can go up, in the order they were saved
@@ -96,7 +98,7 @@ export function DeviceDrafts() {
           return (
             <DeviceRow key={r.key} label={label} state={draftState(r)} upload={r.conflict ? { status: "kept", message: NEWER_ON_SERVER, label, open: "" } : up.states[job.id]}
               busyAll={up.running} onUpload={r.dirty && !r.conflict ? () => void up.upload(job) : undefined}>
-              {unsentHere ? null : <Button onClick={() => nav(job.open)}>Öffnen</Button>}
+              {unsentHere || !job.open ? null : <Button onClick={() => nav(job.open)}>Öffnen</Button>}
               <Button variant="secondary" aria-label={`Vom Gerät löschen: ${label}`} onClick={() => void del(r)}>
                 {confirm === r.key ? "Wirklich löschen (nicht übertragen)" : "✕"}
               </Button>

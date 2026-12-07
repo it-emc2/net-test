@@ -24,7 +24,6 @@ import { startTarget } from "./rules.js";
 import { DealOverview } from "./DealOverview.js";
 import { oldDocuments } from "./overview-rules.js";
 import { DEAL_DOCS_WAIT_MS, autosavedButton, storedFirst, within } from "./search-rules.js";
-import { CLASSIC_HOME } from "../../shared/lib/classic-ui.js";
 
 export function HomePage() {
   const close = useOfferStore((s) => s.close);
@@ -122,8 +121,7 @@ export function HomePage() {
       <DeviceDrafts />
       {pick ? <OfferPicker entry={pick} onClose={() => setPick(null)} /> : null}
       <SecondOfferHost />
-      <p className="text-[0.95rem] text-muted-foreground"><a className="text-primary underline" href={CLASSIC_HOME}>Zur bisherigen Ansicht</a>
-        {admin ? <> · <Link className="text-primary underline" to="/admin/planung" data-testid="debug-link">Diagnose Planung</Link></> : null}</p>
+      {admin ? <p className="text-[0.95rem] text-muted-foreground"><Link className="text-primary underline" to="/admin/planung" data-testid="debug-link">Diagnose Planung</Link></p> : null}
     </Page>
   );
 }

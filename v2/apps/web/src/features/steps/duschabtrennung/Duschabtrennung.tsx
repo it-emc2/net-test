@@ -11,12 +11,11 @@ import { handFile } from "../../../shared/lib/hand-file.js";
 import { toast } from "../../../shared/ui/toaster.js";
 import { Button, Card as Panel, CardTitle, Input, Lightbox, Switch, cn, IMG } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
-import { useParams } from "react-router";
-import { LegacyLink, flushDraft, useOfferStore, variantQuery } from "../../offer/index.js";
+import { flushDraft, useOfferStore, variantQuery } from "../../offer/index.js";
 import { showerChanges } from "../arbeiten/rules.js";
 import * as w from "./engine.js";
 import type { Model, State } from "./engine.js";
-import { SUPPLIERS, addCard, cardsOf, fieldsOf, hassmannPicks, isOn, modelKey, removeCard, switched, type Card, type Supplier } from "./rules.js";
+import { SUPPLIERS, addCard, cardsOf, fieldsOf, hassmannRows, isOn, modelKey, removeCard, switched, type Card, type HassmannRow, type Supplier } from "./rules.js";
 import { sketchSVG, specFor, type Spec } from "./sketch.js";
 import { inputOf, recordOf, viewOf, type Stored, type View } from "./einbauskizze-rules.js";
 import { Einbauskizze } from "./Einbauskizze.js";
@@ -274,11 +273,29 @@ function Wizard({ model, state, onChange }: { model: Model; state: State; onChan
   );
 }
 
+/** positions of the older page „Hassmann Duschsysteme“: listed read-only (owner 2026-12-07), they stay in the offer and the price as stored */
+function HassmannRows({ rows }: { rows: readonly HassmannRow[] }) {
+  return (
+    <div className="grid gap-1 rounded-lg border border-border p-3" data-testid="da-hassmann">
+      <strong>{rows.length === 1 ? "1 Position" : `${rows.length} Positionen`} aus „Hassmann Duschsysteme“</strong>
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {rows.map((r, i) => (
+          <li key={i} data-part="row" className="flex flex-wrap items-baseline gap-x-2 text-[0.95rem]">
+            <span className="tabular-nums">{r.qty} ×</span>
+            <span className="min-w-0 flex-1">{r.label}{r.productId ? <span className="text-muted-foreground"> · {r.productId}</span> : null}</span>
+            <Internal><span data-part="price" className="tabular-nums">{r.price == null ? "ohne Preis" : `${z.euro(r.price)} netto`}</span></Internal>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-[0.85rem] text-muted-foreground">Diese Positionen stammen von der früheren Seite „Hassmann Duschsysteme“ und lassen sich hier nicht mehr ändern. Sie bleiben unverändert im Angebot und im Preis.</p>
+    </div>
+  );
+}
+
 export function Duschabtrennung() {
   const da = useDa();
-  const { dealId = "" } = useParams();
   const on = isOn(da);
-  const older = hassmannPicks(da);
+  const older = hassmannRows(da);
   const remembered = useOfferStore((s) => s.scratch.daCards) as Card[] | undefined;
   const cards = remembered ?? cardsOf(da);
   const keys = [...new Set(cards.map(modelKey))];
@@ -318,7 +335,7 @@ export function Duschabtrennung() {
     if (now ? JSON.stringify(now) !== JSON.stringify(cmp) : remembered && next?.text) saveSkizze(next);
   });
   // „Einbauskizze als PDF“ (U-112): the server draws the sheet from the SAVED draft, so the offer is
-  // saved first (as „In der bisherigen Ansicht öffnen“ does); a record without the drawing data gets it now.
+  // saved first; a record without the drawing data gets it now.
   const einbauPdf = async (view: View): Promise<void> => {
     const fail = (description: string): void => { toast.error("Einbauskizze konnte nicht erstellt werden", { description }); };
     if (!(daNow().einbauskizze as Stored | undefined)?.sheet) saveSkizze(recordOf(view));
@@ -367,13 +384,7 @@ export function Duschabtrennung() {
           <div><Button variant="outline" onClick={() => write(addCard(cards))}><Plus aria-hidden />Weitere Duschabtrennung hinzufügen</Button></div>
         </>
       ) : null}
-      {older ? (
-        <div className="grid gap-2 rounded-lg border-2 border-border p-3" data-testid="da-hassmann">
-          <strong>{older === 1 ? "1 Position" : `${older} Positionen`} aus „Hassmann Duschsysteme“</strong>
-          <p className="m-0">Dieses Angebot enthält Positionen der früheren Seite. Sie bleiben im Angebot und werden berechnet; ändern lassen sie sich in der bisherigen Ansicht.</p>
-          <LegacyLink dealId={dealId} step="Duschabtrennung">Hassmann Duschsysteme in der bisherigen Ansicht</LegacyLink>
-        </div>
-      ) : null}
+      {older.length ? <HassmannRows rows={older} /> : null}
     </Panel>
   );
 }

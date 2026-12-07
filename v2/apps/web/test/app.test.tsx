@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEBOUNCE_MS } from "../src/features/offer/model/usePrice.js";
@@ -130,6 +130,17 @@ describe("app shell", () => {
     const r1 = renderApp("/neu/xy");
     await screen.findByRole("heading", { name: "Hauptmenü" });
     expect(r1.state.location.pathname).toBe("/");
+    cleanup();
+    // an old bookmark of a step of today's UI (…/Duschabtrennung, …/hl): the first step of the type, replacing the address; nothing goes to the old UI
+    for (const [from, to] of [["/deal/4711/bu/Duschabtrennung", "/deal/4711/bu/Kundendaten"], ["/deal/4712/hl/hl", "/deal/4712/hl/Kundendaten"]] as const) {
+      const r = renderApp(from);
+      await waitFor(() => expect(r.state.location.pathname).toBe(to));
+      expect(r.state.historyAction).toBe("REPLACE");
+      await screen.findByRole("navigation", { name: "Schritte" });
+      expect(screen.queryByRole("link", { name: /bisherigen Ansicht/ })).toBeNull();
+      expect(sessionStorage.getItem("konfigurator_state_v1")).toBeNull();
+      cleanup();
+    }
   });
 });
 

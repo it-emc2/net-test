@@ -293,6 +293,16 @@ export type MeResponse = z.infer<typeof MeResponseSchema>;
 export const VersionResponseSchema = z.object({ buildId: z.string() });
 export type VersionResponse = z.infer<typeof VersionResponseSchema>;
 
+// ---------- calls of routes only the old UI uses (admin, evidence before deleting them) ----------
+/** one listed route (or coarse bucket) with its calls per Berlin day; total 0 = never called in the window */
+export const LegacyCallRowSchema = z.object({
+  id: z.string(), method: z.string(), route: z.string(), total: z.number(), lastAt: z.string().nullable(),
+  days: z.array(z.object({ day: z.string(), count: z.number() })),
+});
+export type LegacyCallRow = z.infer<typeof LegacyCallRowSchema>;
+export const LegacyCallsResponseSchema = z.object({ days: z.number(), rows: z.array(LegacyCallRowSchema) });
+export type LegacyCallsResponse = z.infer<typeof LegacyCallsResponseSchema>;
+
 // ---------- pricing ----------
 /** What the browser needs to compute prices itself: the business settings and the price list. */
 export const PriceInputsResponseSchema = z.object({
@@ -730,6 +740,8 @@ export const endpoints = {
   adminSigning: { method: "GET", path: "/admin/api/signing", response: z.looseObject({ items: z.array(z.looseObject({ token: z.string() })) }) },
   /** files the signed documents of a link in the Bitrix deal again */
   adminSigningSendBitrix: { method: "POST", path: "/admin/api/signing/:token/send-bitrix", response: z.looseObject({ sent: z.array(z.unknown()).nullish() }) },
+  /** query: days (1–180, default 30) → calls per route only the old UI uses, most called first; never-called routes with total 0 */
+  adminLegacyCalls: { method: "GET", path: "/admin/api/legacy-calls", response: LegacyCallsResponseSchema },
   /** query: q → services of the catalogue (sorted by id) */
   services: { method: "GET", path: "/api/services", response: z.array(z.looseObject({ serviceId: z.string() })) },
   /** admins only (ADR 018): body = array of products, upserted by productId */

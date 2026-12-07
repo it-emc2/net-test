@@ -1,8 +1,7 @@
 // The steps of each offer type, in today's order (guard: test/steps.test.ts compares this list
 // with the Playwright snapshots of the current UI) — but for Badumbau, where Arbeitszeit moved
-// behind the material (owner decision U-011 B4). The other types follow when all their steps
-// exist here: until then a step in today's UI goes on in today's order. `built` names the steps that already exist
-// as React screens — every other step still opens in today's UI.
+// behind the material (owner decision U-011 B4). Every step of the seven types exists as a React
+// screen (route in app/router.tsx); an unknown step in the address falls back to the first step.
 import { OFFER_TYPE_TITLES, type NewOfferType } from "@oc/domain";
 
 export const STEPS: Record<NewOfferType, readonly string[]> = {
@@ -26,8 +25,8 @@ export const stepLabel = (step: string): string => LABELS[step] ?? step;
 
 export const OFFER_TITLES: Record<NewOfferType, string> = OFFER_TYPE_TITLES;
 
-/** Steps that exist as React screens (phase 4 adds to this list, one screen at a time; each also
- *  needs its route in app/router.tsx). "partly": some sections of the step are still in today's UI. */
+/** The React screens and how complete each is. "partly": some sections of today's UI are not built
+ *  (see docs/rewrite/LEGACY-RETIREMENT.md A2). */
 export const BUILT_STEPS: ReadonlyMap<string, "complete" | "partly"> = new Map([["Kundendaten", "partly"], ["Kassenantrag", "complete"], ["Arbeitszeit", "partly"], ["Arbeiten", "partly"], ["Duschwanne", "complete"], ["Fussboden", "complete"], ["Wandverkleidung", "partly"], ["DuschabtrennungNeu", "partly"], ["Duschvorhang", "complete"], ["Optional", "partly"], ["Rabatt", "complete"], ["Kosten", "partly"], ["Angebotscheck", "complete"], ["Checkliste", "complete"], ["Zusammenfassung", "partly"], ["bwt", "complete"], ["bwtArbeiten", "complete"], ["hlArbeiten", "complete"], ["hlk", "complete"], ["referenzVorher", "complete"], ["referenzNachher", "complete"], ["ah", "complete"], ["Finanzierung", "complete"], ["bl", "complete"], ["wd", "complete"], ["hms", "complete"]]);
 
 /** Referenzbilder: reachable from the step list, but outside Weiter / Zurück (as today's getFlowSteps) */

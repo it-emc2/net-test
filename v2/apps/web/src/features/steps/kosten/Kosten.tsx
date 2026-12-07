@@ -10,11 +10,10 @@
 // prices) — a calm note takes its place. Alltagshilfe's page shows the customer's own prices and stays.
 import { Wrench } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { Button, Card, CardTitle, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { toast } from "../../../shared/ui/toaster.js";
-import { LegacyLink, useOfferStore, useOfferType, usePrice } from "../../offer/index.js";
+import { useOfferStore, useOfferType, usePrice } from "../../offer/index.js";
 import { AhKosten } from "../ah/Kosten.js";
 import { EditBar } from "./EditBar.js";
 import { EditMarker } from "./EditMarker.js";
@@ -121,21 +120,11 @@ function Positions({ data, ctx }: { data: Price; ctx: Ctx }) {
 
 export function Kosten() {
   const type = useOfferType();
-  const { dealId = "" } = useParams();
   const price = usePrice();
   const [busy, setBusy] = useState(false);
   const offer = useOfferStore((s) => s.offer) as Record<string, any> | null;
   const ctx = { type, offer };
   if (type === "ah") return <AhKosten />;
-  if (type !== "bu" && type !== "bwt" && type !== "hl" && type !== "bl" && type !== "wd" && type !== "hms") {
-    return (
-      <Card>
-        <CardTitle>Kosten</CardTitle>
-        <p className="m-0">Dieser Schritt wird noch in der bisherigen Ansicht bearbeitet. Ihre Eingaben werden mitgenommen.</p>
-        <LegacyLink dealId={dealId} step="Kosten">In der bisherigen Ansicht öffnen</LegacyLink>
-      </Card>
-    );
-  }
   const data = price.data as Price | null;
   /** prices the offer again with today's prices (supplier or price-list prices may have changed) */
   const again = async () => {
