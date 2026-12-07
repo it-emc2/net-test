@@ -181,7 +181,6 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
   };
   // one list, shown in the drawer (narrow) or in the PC column
   const stepList = <StepList type={type} steps={shown.steps} current={step} statuses={statuses} hrefOf={(s) => `${base}/${s}${q}`} onLeave={leaveTo} ui={stepListUi} />;
-  const title = `${OFFER_TITLES[type]}${temp ? " · noch ohne Auftragsnummer" : ` · Auftrag ${dealId}`}`;
   return (
     // Wide screens (iPad landscape, desktop): the step list is a sidebar that stays in view (the
     // burger in the header hides/shows it). Narrower (iPad portrait, 834 px): no sidebar, the form
@@ -201,11 +200,10 @@ function OpenOffer({ dealId, type }: { dealId: string; type: NewOfferType }) {
         <div data-testid="bar-money" className={cn("contents", MONEY_IN_HEADER_HIDES)}><BarMoney base={base} fallback={<Total />} className="max-[479px]:min-w-0 max-[479px]:shrink" /></div>
       </div> : null}
       <StepDrawer onHome={goHome} total={<><Total /><SelfPayRows base={base} /></>}>{stepList}</StepDrawer>
-      <nav aria-label="Schritte" className={cn("hidden content-start gap-4 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
+      <nav aria-label="Schritte" className={cn("hidden content-start gap-2 self-start overflow-y-auto pr-1 lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:sticky", sidebar && "lg:grid")}>
         {/* first in the column, above Kundendaten (owner 2026-12-03): the way back is reachable without scrolling the step list.
             Save first, then leave; the Hauptmenü empties the store when it opens (one assignment) */}
         <Button variant="secondary" onClick={goHome}>Zum Hauptmenü</Button>
-        <p className="m-0 font-bold">{title}</p>
         {stepList}
         {wide && sidebar ? <div data-testid="sidebar-money" className={cn("grid gap-4", MONEY_IN_HEADER_HIDES)}><Total /><SelfPayRows base={base} /></div> : null}
       </nav>

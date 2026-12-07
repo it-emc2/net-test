@@ -6,8 +6,8 @@
 //  - Groups start open and the user can close them; the group of the current step is always open.
 //    Why: a Badumbau list with every group open (about 17 rows) still fits the drawer on an iPad in
 //    portrait (834×1194) without scrolling, and a closed group cost a tap to reach its steps.
-//  - Inside a group, "off" steps are hidden behind one quiet row „n nicht gewählt anzeigen“.
-//    The current step is never hidden. "off" steps outside a group stay visible (greyed).
+//  - Every step is shown, chosen or not ("off" steps greyed). Nothing is hidden and there is no
+//    progress line or title above the list (owner 2026-12-07: the list must fit without scrolling).
 import { stepLabel, type StepGroup, type StepStatus } from "../steps.js";
 
 export type StatusMap = Readonly<Record<string, StepStatus>>;
@@ -83,14 +83,3 @@ export function groupOpen(steps: readonly string[], current: string, choice: boo
   if (steps.includes(current)) return true;
   return choice !== false;
 }
-
-/** the rows of an open group, and how many "off" steps the quiet row stands for */
-export function groupRows(steps: readonly string[], statuses: StatusMap, current: string, showOff: boolean): { rows: string[]; offCount: number } {
-  const isOff = (step: string) => statusOf(statuses, step).kind === "off" && step !== current;
-  const offCount = steps.filter(isOff).length;
-  const rows = showOff ? [...steps] : steps.filter((step) => !isOff(step));
-  return { rows, offCount };
-}
-
-export const offToggleLabel = (offCount: number, showOff: boolean): string =>
-  `${offCount} nicht gewählt ${showOff ? "ausblenden" : "anzeigen"}`;

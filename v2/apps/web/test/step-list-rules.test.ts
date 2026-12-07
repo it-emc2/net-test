@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { STEP_GROUPS, visibleSteps, type StepStatus } from "../src/features/offer/steps.js";
 import {
-  countsIn, groupCount, groupOpen, groupRows, groupTitle, offToggleLabel, rowNote, statusWords, stepBlocks, stepName,
+  countsIn, groupCount, groupOpen, groupTitle, rowNote, statusWords, stepBlocks, stepName,
 } from "../src/features/offer/step-list/step-list-rules.js";
 
 const done: StepStatus = { kind: "done" };
@@ -68,19 +68,5 @@ describe("open / closed", () => {
     expect(groupOpen(steps, "Kundendaten", undefined)).toBe(true);
     expect(groupOpen(steps, "Kundendaten", true)).toBe(true);
     expect(groupOpen(steps, "Kundendaten", false)).toBe(false);
-  });
-});
-
-describe("not chosen steps", () => {
-  const steps = ["Duschwanne", "Fussboden", "Wandverkleidung"];
-  const statuses = { Duschwanne: done, Fussboden: off, Wandverkleidung: off };
-  it("hidden behind one row, shown again on request", () => {
-    expect(groupRows(steps, statuses, "Duschwanne", false)).toEqual({ rows: ["Duschwanne"], offCount: 2 });
-    expect(groupRows(steps, statuses, "Duschwanne", true)).toEqual({ rows: steps, offCount: 2 });
-    expect(offToggleLabel(2, false)).toBe("2 nicht gewählt anzeigen");
-    expect(offToggleLabel(2, true)).toBe("2 nicht gewählt ausblenden");
-  });
-  it("the current step stays visible even when it is not chosen", () => {
-    expect(groupRows(steps, statuses, "Fussboden", false)).toEqual({ rows: ["Duschwanne", "Fussboden"], offCount: 1 });
   });
 });
