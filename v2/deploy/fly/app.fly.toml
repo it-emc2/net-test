@@ -17,10 +17,10 @@ primary_region = 'fra'
   # company line of the signing page's contact block (U-071), owner 2026-11-25; the registered
   # company name, spelled as in today's offer templates
   COMPANY_NAME = 'EmC2 Attila Landgrafe'
-  # Kassenantrag vor Ort (KASSENANTRAG-PLAN §13), owner 2026-11-30: on for the test app; the office
-  # task goes to HP (2586) instead of Controlling (248) — test tasks must not reach the office until go-live
+  # Kassenantrag vor Ort (KASSENANTRAG-PLAN §13), owner 2026-11-30: on for the test app. Owner
+  # 2026-12-07: the office task goes to Controlling (248, the default) with SW and HP as observers —
+  # the override KASSENANTRAG_TASK_RESPONSIBLE (HP until go-live) is removed
   KASSENANTRAG = 'on'
-  KASSENANTRAG_TASK_RESPONSIBLE = '2586'
   # the customer gets "signed" as soon as the last signature is stored; mail, Bitrix filing and deal
   # move run afterwards, failed steps are retried for 24 h and the office is mailed (test app only)
   SIGNING_COMPLETION = 'background'

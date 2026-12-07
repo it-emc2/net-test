@@ -127,7 +127,7 @@ Recommendation: **a Bitrix automation rule on the stage calls the app directly**
 | Setting | Effect | Test app |
 |---|---|---|
 | `KASSENANTRAG` = `on` | the card and both triggers exist; anything else: feature absent | on |
-| `KASSENANTRAG_TASK_RESPONSIBLE` | who gets the task instead of Controlling | HP (2586) until go-live, so the office gets no test tasks |
+| `KASSENANTRAG_TASK_RESPONSIBLE` | who gets the task instead of Controlling | not set on the test app since 2026-12-07 (owner): tasks go to Controlling (248), observers SW and HP. Before: HP (2586), so the office got no test tasks |
 
 The server's Bitrix access already holds the `task` right (checked 2026-11-30).
 
