@@ -40,7 +40,9 @@ describe("stored Handlauf offers open as they are", () => {
     if (legacy) expect([...within(legacy).queryAllByRole("textbox"), ...within(legacy).queryAllByRole("button")]).toEqual([]); // read-only
     // the configurations of a configurator offer come back with their names
     const state = (payload.hl.hlConfigurator?.state ?? []) as { name: string }[];
-    for (const c of state) expect(within(screen.getByTestId("hl-rail")).getByText(c.name)).toBeTruthy();
+    for (const c of state) expect(within(screen.getByTestId("hl-configs")).getByText(c.name)).toBeTruthy();
+    // stored before the Handlauf-Planer: no drawing until „Mit Zeichnung planen“
+    if (state.length) expect(screen.getByRole("button", { name: "Mit Zeichnung planen" })).toBeTruthy();
   });
 
   it("an offer without workTasks shows the handrail task ticked (today's page default) and stores nothing by opening", async () => {
@@ -56,8 +58,7 @@ describe("stored Handlauf offers open as they are", () => {
     await screen.findByRole("heading", { name: "Handläufe", level: 2 });
     await waitFor(() => expect(screen.queryByText("Produkte werden geladen …")).toBeNull());
     const user = userEvent.setup();
-    const head = within(screen.getByTestId("hl-step-beschlaege")).getAllByRole("button")[0]!;
-    if (head.getAttribute("aria-expanded") !== "true") await user.click(head);
+    await user.click(within(screen.getByTestId("hl-extra-fittings")).getByRole("button", { name: /^Weitere Beschläge/ }));
     const free = screen.getAllByTestId("hl-fitting").find((b) => b.getAttribute("aria-pressed") === "false")!;
     await user.click(free);
     await waitFor(() => expect(offer().hl.hlConfigurator.lines.length).toBe(payload.hl.hlConfigurator.lines.length + 1));

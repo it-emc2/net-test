@@ -759,3 +759,20 @@ Tests: `apps/server/test/signing-background-completion.test.ts`, `signing-comple
 **Owner decisions 2026-12-07** (LEGACY-RETIREMENT section 4): AH formula panel, manual „Bitrix Integration“ upload and „Kunde speichern“ are dropped (U-156); Hassmann page and Best Product Finder are dropped, stored rows shown read-only (U-154); developer tools dropped except „Payload kopieren“ for admins (U-155); old named drafts stay a read-only archive, no import; the links to the old view go now (U-153). The old Fly app is to stay 4 weeks after the switch and then be stopped, not deleted — cost side, so part of the Vorlage for the management. Open: the count of stored offers of a type React cannot edit (A1-03), the office list (A2-12).
 
 Tests: `apps/server/test/legacy-calls.test.ts`; `apps/web/test/copy-payload.test.tsx`, `classic-ui.test.tsx`, `duschabtrennung.test.tsx`, `home-planung.test.tsx`, `app.test.tsx`, `device-upload.test.tsx`.
+
+## ADR 045 — Handlauf-Planer: a drawing on top of the stored configurator format (owner, 2026-12-07)
+
+**Context.** The Flexofit configurator stored per configuration a tube with metres, fittings with counts and Sonderprodukte (`payload.hl.quickAdd` rows `hl-config`, `hlConfigurator { state, lines }`). Pricing, the PDFs and the old app (same live database) read exactly that. The rep had to know every part and count; a rail with a corner, mixed wall brackets and posts could not be described (deal 67638).
+
+**Decision.** The planner is a layer over the existing `Config`, not a new format.
+1. Optional `plan` per configuration (`side`, `sections[{ len, slope, points[] }]`, `joints[{ part, turn }]`, `start`, `end`, `bracket`, `post`, `override`, `stair`), written into `hlConfigurator.state[i].plan` and restored from it. Nothing else in the stored shape changes; the recorded scenarios of the old configurator still store byte-identical fields (`hl-konfigurator.test.tsx`).
+2. The plan DERIVES quantities into the existing `tubes` and `fittings` (`plan/parts.ts`): the keys the plan can produce are removed and set again on every change, a quantity typed in the position list is kept in `plan.override`. Fittings picked by hand that the plan does not place stay untouched.
+3. A configuration stored without `plan` is never recomputed; „Mit Zeichnung planen“ starts a plan.
+4. Several rails: one configuration per rail. „Gegenseite“ copies with the side flipped and the same `stair` id; the top view shows the other rails of that id as ghosts. Lengths are not synced between them.
+5. Both drawings are schematic (side view unrolled, fixed slope; top view with a fixed stair width) and exist only in the page — nothing of them is in the offer PDF.
+
+**Assumptions, not confirmed by the owner** — all in `apps/web/src/features/steps/hl/plan/assumptions.ts`: about one point per metre (at least two per section); tube metres per section rounded up to 10 cm; one Zuschnitt `FF_SL01` per section; posts only outside, default `FF_E05`, one Auflage per post (`FF_E22c` level, `FF_E22d` stairs), one Abdeckrosette `FF_E08` per floor post; Flexo-Gelenk / 90°-Bogen per joint as picked; default end piece Wandabschlussbogen. No joining part when a run is longer than one tube (5 m steel, 6 m aluminium).
+
+**Known gaps.** The old app shows a planned configuration with its parts but not the drawing, and saving there drops `plan` if the old page rebuilds the state (not tried). The compact controls are 40 px high, below the 48 px target of the port-slice skill, by the owner's wish for compact rows. Not tried on an iPad.
+
+Tests: `apps/web/test/hl-plan.test.ts`, `hl-konfigurator.test.tsx`, `hl-alt.test.tsx`, `hl-varianten.test.tsx`.

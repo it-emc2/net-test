@@ -1,14 +1,23 @@
-// Handlauf, step "Handläufe" (hlk, slices 2 + 3) must store and show what today's UI does for the
-// same taps. Reference: fixtures/hl-konfigurator.json, recorded from today's UI by
-// v2/scripts/capture-handlauf-konfigurator.cjs (with today's Flexofit product list).
+// Handlauf, step "Handläufe" (hlk) with the Handlauf-Planer.
+//  1. What is STORED stays today's format: every recorded scenario of today's UI
+//     (fixtures/hl-konfigurator.json, v2/scripts/capture-handlauf-konfigurator.cjs) is replayed through
+//     the rules with hand-equivalent input on configurations without a drawing, and must store exactly
+//     what today's UI stored (quickAdd, hlConfigurator, hl_area, area, hlNote).
+//  2. The planner UI: the drawing derives the parts; what it writes has the same shape.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
+import { catalogOf, type Product } from "../src/features/steps/hl/catalog.js";
+import {
+  addSonder, configFields, fittingChoices, mkConfig, normTab, pickArea, pickFinish, pickFitting, pickTube, removeLine, removeSonder, setQty, setSonder, tubeEntries, type Config, type Fields, type SonderField, type Work,
+} from "../src/features/steps/hl/rules.js";
+import { keyOf } from "../src/features/steps/hl/catalog.js";
 import reference from "./fixtures/hl-konfigurator.json" with { type: "json" };
 import { BASE, fakeServer, renderApp } from "./helpers.js";
 
 const KEY = "t-0123456789abcdef01234567";
+const cat = catalogOf(reference.products as Product[]);
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
 const SERVER = { ...BASE, "GET /api/products?source=flexofit&limit=500": { body: reference.products } };
 async function open() {
@@ -18,88 +27,156 @@ async function open() {
   await waitFor(() => expect(screen.queryByText("Produkte werden geladen …")).toBeNull());
   return structuredClone(offer());
 }
-const panel = () => screen.getByTestId("hl-panel");
-const step = (key: string) => screen.getByTestId(`hl-step-${key}`);
-const STEP_OF: Record<string, string> = { area: "area", tab: "rohr", tube: "rohr", sonderAdd: "rohr", sonder: "rohr", sonderDel: "rohr", finish: "beschlaege", fit: "beschlaege" };
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const commit = (el: HTMLElement, value: string) => { fireEvent.change(el, { target: { value } }); fireEvent.blur(el); };
-const line = (id: string) => (screen.getByTestId("hl-ledger").querySelector(id.startsWith("sonder:") ? `tr[data-kind="sonder"][data-key="${id.slice(7)}"]` : `tr[data-key*="::${id}::"]`) as HTMLElement);
-const pick = (testid: string, pid: string) => within(panel()).getAllByTestId(testid).find((b) => b.querySelector('[data-part="meta"]')!.textContent!.startsWith(`${pid} ·`))!;
-
-async function play(steps: unknown[][]) {
-  const user = userEvent.setup();
-  for (const [kind, a, b, c] of steps as [string, any, any, any][]) {
-    const s = STEP_OF[kind];
-    if (s) { const head = within(step(s)).getAllByRole("button")[0]!; if (head.getAttribute("aria-expanded") !== "true") await user.click(head); }
-    if (kind === "area") await user.click(within(step("area")).getByRole("button", { name: new RegExp(`^${a === "inside" ? "Innenbereich" : "Außenbereich"}`) }));
-    else if (kind === "tab") await user.click(within(within(step("rohr")).getByRole("group", { name: "Material" })).getByRole("button", { name: a === "__sonder__" ? /^Sonderprodukt( \(\d+\))?$/ : new RegExp(`^${esc(a)}( \\(\\d+\\))?$`) }));
-    else if (kind === "tube") await user.click(pick("hl-tube", a));
-    else if (kind === "finish") await user.click(within(within(step("beschlaege")).getByRole("group", { name: "Oberfläche" })).getByRole("button", { name: a }));
-    else if (kind === "fit") await user.click(pick("hl-fitting", a));
-    else if (kind === "qty") commit(within(line(a)).getByRole("spinbutton"), b);
-    else if (kind === "del") await user.click(within(line(a)).getByRole("button", { name: /entfernen$/ }));
-    else if (kind === "sonderAdd") await user.click(screen.getByRole("button", { name: "Sonderprodukt hinzufügen" }));
-    else if (kind === "sonder") commit(within(screen.getByTestId("hl-sonder")).getAllByLabelText({ name: "Bezeichnung", price: "Preis netto", articleId: "Artikel-ID", qty: "Menge" }[b as string]!)[a]!, c);
-    else if (kind === "sonderDel") await user.click(screen.getAllByRole("button", { name: "Sonderprodukt entfernen" })[a]!);
-    else if (kind === "add") await user.click(screen.getByRole("button", { name: "Weitere Konfiguration" }));
-    else if (kind === "select") await user.click(within(screen.getByTestId("hl-rail")).getAllByRole("button", { pressed: undefined }).filter((x) => x.hasAttribute("aria-pressed"))[a - 1]!);
-    else if (kind === "remove" || kind === "keep") { await user.click(within(screen.getByTestId("hl-rail")).getAllByRole("button", { name: /entfernen$/ })[a - 1]!); await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: kind === "remove" ? "Ja, entfernen" : "Nein, behalten" })); }
-    else if (kind === "rename") commit(screen.getByLabelText("Name der Konfiguration"), a);
-    else if (kind === "toggle") await user.click(within(step(a)).getAllByRole("button")[0]!);
-    else if (kind === "note") { await user.click(screen.getByText("Notizen & Projekt-Skizze anzeigen")); fireEvent.change(screen.getByLabelText(/^Notizen \/ Anmerkungen/), { target: { value: a } }); }
-    else throw new Error(`step not handled: ${kind}`);
-  }
-}
-const txt = (n: Element | null | undefined) => (n?.textContent ?? "").replace(/\s+/g, " ").trim();
-function shown() {
-  const rail = within(screen.getByTestId("hl-rail")).getAllByRole("button").filter((x) => x.hasAttribute("aria-pressed")).map((b) => {
-    const row = b.parentElement!;
-    return { name: txt(b.querySelector('[data-part="name"]')), summary: txt(b.querySelector('[data-part="summary"]')), complete: b.querySelector("span")!.className.includes("bg-success"), active: b.getAttribute("aria-pressed") === "true", removable: !(within(row).getByRole("button", { name: /entfernen$/ }) as HTMLButtonElement).disabled };
-  });
-  const steps = ["area", "rohr", "beschlaege"].map((k) => { const head = within(step(k)).getAllByRole("button")[0]!; return { title: txt(head.querySelector('[data-part="title"]')), value: txt(head.querySelector('[data-part="value"]')), done: !!head.querySelector("svg.lucide-check"), open: head.getAttribute("aria-expanded") === "true" }; });
-  const body = ["area", "rohr", "beschlaege"].flatMap((k) => { const b = step(k).querySelector('[data-part="body"]'); return b ? [{
-    hints: [...b.querySelectorAll('[data-part="hint"]')].map(txt),
-    chips: [...b.querySelectorAll('[data-part="chip"]')].map((c) => ({ text: txt(c), on: c.getAttribute("aria-pressed") === "true" })),
-    cards: [...b.querySelectorAll('[data-part="card"]')].map((c) => ({ title: txt(c.querySelector('[data-part="title"]')), sub: txt(c.querySelector('[data-part="sub"]')), on: c.getAttribute("aria-pressed") === "true" })),
-    picks: [...b.querySelectorAll('[data-testid="hl-tube"],[data-testid="hl-fitting"]')].map((c) => ({ name: txt(c.querySelector('[data-part="name"]')), meta: txt(c.querySelector('[data-part="meta"]')), on: c.getAttribute("aria-pressed") === "true" })),
-    sonder: [...b.querySelectorAll('[data-testid="hl-sonder"] > div')].filter((r) => r.querySelector("input")).map((r) => [...r.querySelectorAll("input")].map((i) => (i as HTMLInputElement).value)),
-  }] : []; });
-  const L = screen.getByTestId("hl-ledger");
-  return {
-    rail, name: (screen.getByLabelText("Name der Konfiguration") as HTMLInputElement).value, status: txt(screen.getByTestId("hl-status")), steps, body,
-    ledger: {
-      title: txt(L.querySelector("h3")), count: txt(L.querySelector('[data-part="count"]')),
-      rows: [...L.querySelectorAll('[data-testid="hl-line"]')].map((r) => ({ name: txt(r.querySelector('[data-part="name"]')), sub: txt(r.querySelector('[data-part="sub"]')), qty: (r.querySelector("input") as HTMLInputElement).value, unit: txt(r.querySelector('[data-part="unit"]')), price: txt(r.querySelector('[data-part="price"]')), total: txt(r.querySelector('[data-part="total"]')) })),
-      empty: L.querySelector('[data-testid="hl-line"]') ? "" : txt(L.querySelector("tbody")), total: txt(screen.getByTestId("hl-ledger-total")),
-    },
-  };
-}
 const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v);
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 const changed = (base: Record<string, unknown> = {}, now: Record<string, unknown> = {}) => Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(now)])]
   .filter((k) => !same(base[k], now[k])).map((k) => [k, now[k] !== undefined ? JSON.parse(JSON.stringify(now[k])) : "<removed>"]));
 
-describe("Handlauf Handläufe (configurator) stores and shows what today's UI does", () => {
-  it("only Sonderprodukt edits leave today's page drawn behind (the recordings say so)", () => {
-    const behind = reference.scenarios.filter((s) => "fresh" in s).map((s) => s.name);
-    for (const name of behind) expect(JSON.stringify((reference.scenarios.find((s) => s.name === name)!).steps)).toMatch(/"sonder/);
-  });
+/** today's taps, as the rules the step calls (configurations without drawing) */
+function replay(steps: unknown[][]): Fields {
+  const hl: Fields = structuredClone(reference.base);
+  let w: Work = { configs: [mkConfig(1)], activeId: "hlc1", counter: 1 };
+  const write = (fields: Fields) => { for (const [k, v] of Object.entries(fields)) { if (v === undefined) delete hl[k]; else hl[k] = v; } };
+  const change = (fn: (w: Work) => Work, syncArea = false) => {
+    w = fn(w); w = { ...w, configs: w.configs.map((c) => (c.id === w.activeId ? normTab(c, cat) : c)) };
+    write(configFields(hl, w.configs, cat, syncArea));
+  };
+  const act = (fn: (c: Config) => Config, syncArea = false) => change((x) => ({ ...x, configs: x.configs.map((c) => (c.id === x.activeId ? fn(c) : c)) }), syncArea);
+  const lineKey = (c: Config, id: string) => Object.keys({ ...c.tubes, ...c.fittings }).find((k) => k.includes(`::${id}::`))!;
+  const kindOf = (c: Config, id: string) => (id.startsWith("sonder:") ? "sonder" : c.tubes[lineKey(c, id)] != null ? "tube" : "fit");
+  const keyArg = (c: Config, id: string) => (id.startsWith("sonder:") ? id.slice(7) : lineKey(c, id));
+  for (const [kind, a, b, c] of steps as [string, any, any, any][]) {
+    if (kind === "area") act((x) => pickArea(x, a), true);
+    else if (kind === "tab") act((x) => ({ ...x, tubeTab: a }));
+    else if (kind === "tube") act((x) => pickTube(x, keyOf(tubeEntries(cat, x.area, x.tubeTab).find((e) => e.product.productId === a)!)));
+    else if (kind === "finish") act((x) => pickFinish(x, a));
+    else if (kind === "fit") act((x) => pickFitting(x, keyOf(fittingChoices(x, cat).find((f) => f.entry.product.productId === a)!.entry)));
+    else if (kind === "qty") act((x) => setQty(x, kindOf(x, a), keyArg(x, a), b));
+    else if (kind === "del") act((x) => removeLine(x, kindOf(x, a), keyArg(x, a)));
+    else if (kind === "sonderAdd") act(addSonder);
+    else if (kind === "sonder") act((x) => setSonder(x, a, b as SonderField, c));
+    else if (kind === "sonderDel") act((x) => removeSonder(x, a));
+    else if (kind === "add") change((x) => { const n = x.counter + 1, k = mkConfig(n); return { configs: [...x.configs, k], activeId: k.id, counter: n }; });
+    else if (kind === "select") change((x) => ({ ...x, activeId: x.configs[a - 1]!.id }));
+    else if (kind === "remove") change((x) => { const gone = x.configs[a - 1]!.id, configs = x.configs.filter((k) => k.id !== gone); return { ...x, configs, activeId: x.activeId === gone ? configs[0]!.id : x.activeId }; });
+    else if (kind === "keep" || kind === "toggle") act((x) => x);
+    else if (kind === "rename") act((x) => ({ ...x, name: String(a).trim() || x.name }));
+    else if (kind === "note") hl.hlNote = a;
+    else throw new Error(`step not handled: ${kind}`);
+  }
+  return hl;
+}
 
-  it("a new offer starts with today's fields", async () => {
+describe("Handlauf Handläufe: the stored format is today's", () => {
+  it("a new offer starts with today's fields (opening writes nothing)", async () => {
     const base = await open();
     expect(sorted(base.hl)).toEqual(reference.base);
   });
 
-  it.each(reference.scenarios.map((s) => [s.name, s] as const))("%s", async (_name, scenario) => {
-    const base = await open();
-    await play(scenario.steps as unknown[][]);
-    await waitFor(() => expect(sorted(changed(base.hl, offer().hl))).toEqual(scenario.hl));
-    // today's Sonderprodukt fields redraw only the position list (the rest catches up at the next tap);
-    // the React page shows every part up to date at once: compared with today's page after that tap
-    // (`fresh`, recorded; UX-CHANGES U-055 proposed)
-    const s2 = scenario as { view: unknown; fresh?: unknown };
-    expect(shown()).toEqual(s2.fresh ?? s2.view);
-    const el = (scenario as { elsewhere?: Record<string, unknown> }).elsewhere ?? {};
-    expect(Object.fromEntries(Object.keys(base).filter((k) => k !== "hl" && !same(base[k], offer()[k])).map((k) => [k, changed(base[k] as never, offer()[k])]))).toEqual(el);
+  it.each(reference.scenarios.map((s) => [s.name, s] as const))("%s — stores what today's UI stored", (_name, scenario) => {
+    expect(sorted(changed(reference.base, replay(scenario.steps as unknown[][])))).toEqual(scenario.hl);
+  });
+});
+
+const rows = () => (offer().hl.quickAdd ?? []) as Record<string, unknown>[];
+const qty = (id: string) => rows().filter((r) => r.productId === id).reduce((a, r) => a + Number(r.qty), 0);
+const ROW_KEYS = ["category", "kind", "label", "price", "productId", "qty"];
+async function inside(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(screen.getByTestId("hl-head")).getByRole("button", { name: "Innen" }));
+  await user.click(screen.getAllByTestId("hl-tube").find((b) => b.textContent!.includes("FF_51 ·"))!);
+  await user.click(within(screen.getByRole("group", { name: "Oberfläche" })).getByRole("button", { name: "Chrom matt" }));
+}
+
+describe("Handlauf-Planer in the step", () => {
+  it("shows one column: tabs, sections, both drawings and the point hint — no second sidebar", async () => {
+    await open();
+    expect(screen.queryByTestId("hl-rail")).toBeNull();
+    expect(screen.getAllByTestId("hl-config-tab")).toHaveLength(1);
+    expect(screen.getAllByTestId("hl-section")).toHaveLength(1);
+    expect(screen.getByTestId("hl-side-view")).toBeTruthy();
+    expect(screen.getByTestId("hl-top-view")).toBeTruthy();
+    expect(screen.getByTestId("hl-point-bar").textContent).toMatch(/^Punkt in einer der Zeichnungen antippen/);
+    for (const v of ["hl-side-view", "hl-top-view"]) expect(within(screen.getByTestId(v)).getAllByRole("button", { name: /^Punkt A\d: Wandhalter$/ })).toHaveLength(4);
+  });
+
+  it("innen: the drawing derives tube, Zuschnitt, brackets and ends — stored in today's row shape, the plan in the state", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await waitFor(() => expect(qty("FF_H04")).toBe(4));
+    expect(["FF_51", "FF_SL01", "FF_H04", "FF_W04"].map(qty)).toEqual([3, 1, 4, 2]);
+    for (const r of rows()) expect(Object.keys(r).filter((k) => k !== "unit").sort()).toEqual(ROW_KEYS);
+    expect(rows().every((r) => r.kind === "hl-config" && r.category === "Handläufe 1")).toBe(true);
+    const hc = offer().hl.hlConfigurator;
+    expect(hc.lines).toEqual(rows().map(({ kind: _k, ...l }) => l));
+    expect(Object.keys(hc.state[0]).sort()).toEqual(["area", "finish", "fittings", "name", "plan", "sonderprodukte", "tubeTab", "tubes"]);
+    expect([offer().hl.hl_area, offer().hl.area]).toEqual(["inside", ["inside"]]);
+    expect(screen.getByTestId("hl-config-tab").textContent).toContain("Innen · links · 3,00 m");
+  });
+
+  it("außen: a tapped point becomes a Stütze with Auflage and Rosette; the bar shows the point", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(within(screen.getByTestId("hl-head")).getByRole("button", { name: "Außen" }));
+    await user.click(screen.getAllByTestId("hl-tube").find((b) => b.textContent!.includes("FF_69 ·"))!);
+    await user.click(within(screen.getByTestId("hl-side-view")).getByRole("button", { name: "Punkt A1: Wandhalter" }));
+    const bar = screen.getByTestId("hl-point-bar");
+    expect(within(bar).getByText("Punkt A1")).toBeTruthy();
+    await user.click(within(bar).getByRole("button", { name: "Stütze" }));
+    await waitFor(() => expect(qty("FF_E05")).toBe(1));
+    expect(["FF_H07", "FF_E05", "FF_E22d", "FF_E08", "FF_W07", "FF_SL01"].map(qty)).toEqual([3, 1, 1, 1, 2, 1]);
+    // keyboard: Enter on a point in the top view selects it
+    const pt = within(screen.getByTestId("hl-top-view")).getByRole("button", { name: "Punkt A2: Wandhalter" });
+    pt.focus(); fireEvent.keyDown(pt, { key: "Enter" });
+    expect(within(screen.getByTestId("hl-point-bar")).getByText("Punkt A2")).toBeTruthy();
+  });
+
+  it("a typed quantity overrides the drawing until „aus Zeichnung“ is tapped; sections add joints", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await waitFor(() => expect(qty("FF_H04")).toBe(4));
+    const line = () => screen.getByTestId("hl-ledger").querySelector('tr[data-key*="::FF_H04::"]') as HTMLElement;
+    const input = within(line()).getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "6" } }); fireEvent.blur(input);
+    await waitFor(() => expect(qty("FF_H04")).toBe(6));
+    await user.click(within(screen.getByTestId("hl-sections")).getByRole("button", { name: "Abschnitt A: ein Punkt mehr" }));
+    expect(qty("FF_H04")).toBe(6); // the override stays
+    await user.click(within(line()).getByRole("button", { name: /zurück auf 5 aus der Zeichnung/ }));
+    await waitFor(() => expect(qty("FF_H04")).toBe(5));
+    await user.click(screen.getByRole("button", { name: "Abschnitt" }));
+    await waitFor(() => expect(qty("FF_F04")).toBe(1));
+    expect([qty("FF_51"), qty("FF_SL01")]).toEqual([4, 2]);
+  });
+
+  it("a fitting added by hand under „Weitere Beschläge“ stays when the drawing changes", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await user.click(within(screen.getByTestId("hl-extra-fittings")).getByRole("button", { name: /^Weitere Beschläge/ }));
+    const picks = within(screen.getByTestId("hl-extra-fittings")).getAllByTestId("hl-fitting");
+    expect(picks.some((b) => b.textContent!.includes("FF_H04 ·"))).toBe(false); // the drawing places those
+    await user.click(picks.find((b) => b.textContent!.includes("FF_T04 ·"))!);
+    await waitFor(() => expect(qty("FF_T04")).toBe(1));
+    await user.click(screen.getByRole("button", { name: "Abschnitt" }));
+    await waitFor(() => expect(qty("FF_F04")).toBe(1));
+    expect(qty("FF_T04")).toBe(1);
+  });
+
+  it("„Gegenseite“ adds the rail on the other side of the same stairs, drawn as a ghost; „Duplizieren“ a separate one", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await user.click(screen.getByRole("button", { name: "Gegenseite" }));
+    await waitFor(() => expect(screen.getAllByTestId("hl-config-tab")).toHaveLength(2));
+    const tabs = screen.getAllByTestId("hl-config-tab");
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[1]!.textContent).toContain("Innen · rechts · 3,00 m");
+    expect(within(screen.getByTestId("hl-top-view")).getAllByTestId("hl-ghost")).toHaveLength(1);
+    expect(offer().hl.hlConfigurator.state.map((s: any) => s.plan.stair)).toEqual([expect.any(String), offer().hl.hlConfigurator.state[0].plan.stair]);
+    expect(qty("FF_H04")).toBe(8);
+    await user.click(screen.getByRole("button", { name: "Duplizieren" }));
+    await waitFor(() => expect(screen.getAllByTestId("hl-config-tab")).toHaveLength(3));
+    expect(within(screen.getByTestId("hl-top-view")).queryAllByTestId("hl-ghost")).toHaveLength(0);
   });
 });
