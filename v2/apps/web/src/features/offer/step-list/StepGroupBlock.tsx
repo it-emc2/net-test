@@ -1,10 +1,10 @@
 // A group of the step list (e.g. „II · Material für Badumbau“): a header button that opens and
-// closes it, its steps, and one quiet row for the steps that are not chosen.
+// closes it, its steps, and one quiet row that hides or shows the steps that are not chosen.
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../../shared/ui/index.js";
 import type { StepGroup } from "../steps.js";
 import { StepRow, type StepNav } from "./StepRow.js";
-import { groupCount, groupOpen, groupRows, groupTitle, offToggleLabel } from "./step-list-rules.js";
+import { groupCount, groupOpen, groupRows, groupTitle, offShown, offToggleLabel } from "./step-list-rules.js";
 import type { StepListUi } from "./useStepListState.js";
 
 const QUIET = "flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-3 text-left text-[0.85rem] text-muted-foreground hover:bg-accent-weak";
@@ -36,9 +36,9 @@ export function StepGroupBlock({ group, steps, nav, ui }: { group: StepGroup; st
   );
 }
 
-/** the open group's rows; the not chosen ones behind „n nicht gewählt anzeigen“ */
+/** the open group's rows; the not chosen ones are shown unless the user hid them */
 function GroupSteps({ group, steps, nav, ui }: { group: StepGroup; steps: readonly string[]; nav: StepNav; ui: StepListUi }) {
-  const showOff = !!ui.offShown[group.title];
+  const showOff = offShown(ui.offShown[group.title]);
   const { rows, offCount } = groupRows(steps, nav.statuses, nav.current, showOff);
   return (
     <>

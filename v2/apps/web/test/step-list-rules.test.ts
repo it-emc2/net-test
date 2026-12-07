@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { STEP_GROUPS, visibleSteps, type StepStatus } from "../src/features/offer/steps.js";
 import {
   countsIn, groupCount, groupOpen, groupRows, groupTitle, offToggleLabel, rowNote, statusWords, stepBlocks, stepName,
-} from "../src/features/offer/step-list/step-list-rules.js";
+ offShown } from "../src/features/offer/step-list/step-list-rules.js";
 
 const done: StepStatus = { kind: "done" };
 const open: StepStatus = { kind: "open" };
@@ -79,6 +79,10 @@ describe("not chosen steps", () => {
     expect(groupRows(steps, statuses, "Duschwanne", true)).toEqual({ rows: steps, offCount: 2 });
     expect(offToggleLabel(2, false)).toBe("2 nicht gewählt anzeigen");
     expect(offToggleLabel(2, true)).toBe("2 nicht gewählt ausblenden");
+    // nothing collapsed by default (owner 2026-12-07): shown until the user hides them
+    expect(offShown(undefined)).toBe(true);
+    expect(offShown(true)).toBe(true);
+    expect(offShown(false)).toBe(false);
   });
   it("the current step stays visible even when it is not chosen", () => {
     expect(groupRows(steps, statuses, "Fussboden", false)).toEqual({ rows: ["Duschwanne", "Fussboden"], offCount: 1 });
