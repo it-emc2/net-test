@@ -27,6 +27,8 @@ import {
   docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isPartnerKey, payloadWithPaymentChoice, recomputeStatus, resolveFields,
 } from "./fields.js";
 import { insuredFieldProblems, normalisedEdits } from "./insured.js";
+import { stepNeedsRun, type PartnerProgress, type StepKey, type StepRun } from "./completion-retry.js";
+import { backgroundCompletion, type BackgroundCompletion } from "./completion-background.js";
 import { documentHtml, documentPdf, signedPdf, type SigningRenderer } from "./documents.js";
 import { ahTotalsOfPayload } from "../documents/index.js";
 import {
@@ -64,6 +66,11 @@ export interface SigningDeps {
   hassmannCart?: ((payload: any) => Promise<string>) | undefined;
   /** cap for building that cart before the signed documents are filed without it (default 15 s) */
   cartTimeoutMs?: number | undefined;
+  /** SIGNING_COMPLETION: "inline" (default) completes before answering the last signature;
+   *  "background" answers first and completes afterwards, retrying failed steps (completion-background.ts) */
+  completion?: "inline" | "background" | undefined;
+  /** background mode: the retry sweep runs every … ms (absent: no timer — tests call the sweep themselves) */
+  sweepEveryMs?: number | undefined;
 }
 
 const SIGN_LINK_INTRO =
@@ -252,8 +259,10 @@ export function signingService(d: SigningDeps) {
     return { sent: pdfs.map((p) => p.filename) };
   }
 
-  /** Two-person offers: person 1's PDFs to the main contact, person 2's to the partner contact. */
-  async function filePerPersonDocs(sr: any, pdfs: { filename: string; buffer: Buffer }[]) {
+  /** Two-person offers: person 1's PDFs to the main contact, person 2's to the partner contact.
+   *  `progress` (background retries): the comments posted before are skipped, the partner contact
+   *  is kept as soon as it is known — a retry after a half-way failure posts nothing twice. */
+  async function filePerPersonDocs(sr: any, pdfs: { filename: string; buffer: Buffer }[], progress?: PartnerProgress) {
     const k = sr.payloadSnapshot?.Kundendaten || {};
     const dealId = sr.bitrixEntityType === "deal" ? sr.bitrixEntityId : "";
     const mainContactId = sr.bitrixEntityType === "contact" ? Number(sr.bitrixEntityId) : dealId ? await d.deals.getDealContactId(dealId) : null;
@@ -272,14 +281,22 @@ export function signingService(d: SigningDeps) {
       }
       partnerContactId = r.contactId;
       sr.partnerContactId = String(partnerContactId);
+      await progress?.onContact(sr.partnerContactId);
       await postTimeline(sr, r.created
         ? `👥 Kontakt für Partner angelegt: ${k.partnerFirstName} ${k.partnerLastName} (ID ${partnerContactId})`
         : `👥 Partner mit bestehendem Kontakt verknüpft: ${k.partnerFirstName} ${k.partnerLastName} (ID ${partnerContactId})`);
     }
     const isP2 = (p: { filename: string }) => /^(vollmacht|abtretung)_p2_/.test(p.filename);
     const note = (who: string) => `✅ Unterschriebene Unterlagen ${who}` + (sr.offerNumber ? ` (${sr.offerNumber})` : "");
-    if (mainContactId) await d.deals.addTimelineComment({ entityType: "contact", entityId: mainContactId, comment: note("(Person 1)"), attachments: toAttachments(pdfs.filter((p) => !isP2(p))) });
-    await d.deals.addTimelineComment({ entityType: "contact", entityId: partnerContactId, comment: note("(Person 2)"), attachments: toAttachments(pdfs.filter(isP2)) });
+    const done = new Set(progress?.done ?? []);
+    if (mainContactId && !done.has("main")) {
+      await d.deals.addTimelineComment({ entityType: "contact", entityId: mainContactId, comment: note("(Person 1)"), attachments: toAttachments(pdfs.filter((p) => !isP2(p))) });
+      await progress?.onDone("main");
+    }
+    if (!done.has("partner")) {
+      await d.deals.addTimelineComment({ entityType: "contact", entityId: partnerContactId, comment: note("(Person 2)"), attachments: toAttachments(pdfs.filter(isP2)) });
+      await progress?.onDone("partner");
+    }
   }
 
   const report = (code: ErrorCode, severity: "error" | "warn", message: string, dealId?: string) =>
@@ -390,58 +407,103 @@ export function signingService(d: SigningDeps) {
     return lines;
   }
 
-  async function complete(sr: any) {
-    const result: Record<string, unknown> = { ok: true, email: "skipped", bitrix: "skipped", partnerFiling: "skipped", dealMove: "skipped" };
-    const cartP = signedCart(sr); // alongside the PDFs; never rejects
-    const pdfs = await signedPdfs(sr, sr.documents, { fresh: true });
+  /**
+   * The completion, step by step (signed PDFs, confirmation mail, Bitrix filing, per-person filing,
+   * deal move, Kassenantrag). Without `run.prior` (inline mode) every step runs — today's completion.
+   * With it (background mode) only the steps that never ran or failed run; the PDFs of a retry are
+   * the stored ones, the variant is decided once (its lines are kept for the timeline note).
+   */
+  async function runSteps(sr: any, run: StepRun = {}) {
+    const prior = run.prior;
+    const want = (k: StepKey) => !prior || (stepNeedsRun(prior.steps[k]) && !run.skip?.includes(k));
+    const step = async (k: StepKey, status: unknown) => { await run.onStep?.(k, String(status)); };
+    const { ok: _ok, error: _error, finishedAt: _f, emailError: _e, ...before } = prior?.result ?? {};
+    const result: Record<string, unknown> = { ok: true, email: "skipped", bitrix: "skipped", partnerFiling: "skipped", dealMove: "skipped", ...before };
+    const cartP = want("bitrix") ? signedCart(sr) : null; // alongside the PDFs; never rejects
+    const needPdfs = !prior || (["stored", "email", "bitrix", "partnerFiling"] as const).some(want);
+    const pdfs = needPdfs ? await signedPdfs(sr, sr.documents, { fresh: !prior || !Object.keys(prior.steps).length }) : [];
     // first of all: keep what was signed — every later step may fail without losing it
-    try { await storeSigned(sr, pdfs); result.stored = true; }
-    catch (err) { d.log.error({ err: msg(err) }, "signing: storing the signed PDFs failed"); result.stored = false; }
-    if (d.mailer.configured) {
-      const attachments: any[] = pdfs.map((p) => ({ filename: p.filename, content: p.buffer, contentType: "application/pdf" }));
-      const body = [
-        buildGreetingLine(sr.prefill), "",
-        "Ihre Unterlagen haben uns erreicht - vielen Dank!",
-        "Anbei erhalten Sie jeweils eine Kopie im Anhang.", "",
-        "Nach erfolgreicher Überprüfung der Unterlagen melden wir uns " + "bzgl. des nächsten Schrittes umgehend bei Ihnen zurück.", "",
-        "Für Rückfragen stehen wir Ihnen jederzeit gerne zur Verfügung!",
-      ].join("\n");
-      const cid = "emc2-signature-picture";
-      const pic = path.join(d.assetsDir, "signaturepicture.png");
-      const hasPic = fs.existsSync(pic);
-      if (hasPic) attachments.push({ filename: "signaturepicture.png", path: pic, cid });
-      try {
-        await d.mailer.send({
-          from: d.mailer.from, replyTo: d.mailer.replyTo, to: sr.customerEmail, bcc: d.officeEmail || undefined,
-          subject: `Unterschriebene Unterlagen – ${sr.offerNumber || "Angebot"}`,
-          text: body, html: buildEmailHtml(body, { signatureCid: hasPic ? cid : null, contactName: "", isAh: isAhOffer(sr) }),
-          attachments,
-        });
-        result.email = "ok";
-      } catch (err) {
-        d.log.warn({ err: msg(err) }, "signing: completion email failed");
-        result.email = "failed"; result.emailError = msg(err);
+    if (want("stored")) {
+      try { await storeSigned(sr, pdfs); result.stored = true; }
+      catch (err) { d.log.error({ err: msg(err) }, "signing: storing the signed PDFs failed"); result.stored = false; }
+      await step("stored", result.stored ? "ok" : "failed");
+    }
+    if (want("email")) {
+      if (d.mailer.configured) {
+        const attachments: any[] = pdfs.map((p) => ({ filename: p.filename, content: p.buffer, contentType: "application/pdf" }));
+        const body = [
+          buildGreetingLine(sr.prefill), "",
+          "Ihre Unterlagen haben uns erreicht - vielen Dank!",
+          "Anbei erhalten Sie jeweils eine Kopie im Anhang.", "",
+          "Nach erfolgreicher Überprüfung der Unterlagen melden wir uns " + "bzgl. des nächsten Schrittes umgehend bei Ihnen zurück.", "",
+          "Für Rückfragen stehen wir Ihnen jederzeit gerne zur Verfügung!",
+        ].join("\n");
+        const cid = "emc2-signature-picture";
+        const pic = path.join(d.assetsDir, "signaturepicture.png");
+        const hasPic = fs.existsSync(pic);
+        if (hasPic) attachments.push({ filename: "signaturepicture.png", path: pic, cid });
+        try {
+          await d.mailer.send({
+            from: d.mailer.from, replyTo: d.mailer.replyTo, to: sr.customerEmail, bcc: d.officeEmail || undefined,
+            subject: `Unterschriebene Unterlagen – ${sr.offerNumber || "Angebot"}`,
+            text: body, html: buildEmailHtml(body, { signatureCid: hasPic ? cid : null, contactName: "", isAh: isAhOffer(sr) }),
+            attachments,
+          });
+          result.email = "ok";
+        } catch (err) {
+          d.log.warn({ err: msg(err) }, "signing: completion email failed");
+          result.email = "failed"; result.emailError = msg(err);
+        }
       }
+      await step("email", result.email);
     }
     // ADR 027 A, step 3: which variant this is; the others are marked and their links closed
-    const dec = await decideVariant(sr);
+    let dec = prior?.decision ?? null;
     const dealId = sr.bitrixEntityType === "deal" ? String(sr.bitrixEntityId || "") : "";
-    result.variant = dec.kind;
-    if (dec.kind === "first" && dec.closed.some((c) => c.signedDocs > 0)) {
-      report(ERROR_CODES.VARIANT_PARTIAL_SIGNING_CLOSED, "warn", `closed ${dec.closed.filter((c) => c.signedDocs > 0).length} partially signed request(s) of other variants`, dealId);
+    if (!dec && (want("bitrix") || want("dealMove"))) {
+      const full = await decideVariant(sr);
+      if (full.kind === "first" && full.closed.some((c) => c.signedDocs > 0)) {
+        report(ERROR_CODES.VARIANT_PARTIAL_SIGNING_CLOSED, "warn", `closed ${full.closed.filter((c) => c.signedDocs > 0).length} partially signed request(s) of other variants`, dealId);
+      }
+      if (full.kind === "second") report(ERROR_CODES.VARIANT_SECOND_SIGNATURE, "warn", `variant ${full.variant.variantId} signed after ${full.chosen.variantId}; deal kept`, dealId);
+      dec = { kind: full.kind, lines: variantLines(full) };
+      await run.onDecision?.(dec);
     }
-    if (dec.kind === "second") report(ERROR_CODES.VARIANT_SECOND_SIGNATURE, "warn", `variant ${dec.variant.variantId} signed after ${dec.chosen.variantId}; deal kept`, dealId);
-    const extra = variantLines(dec);
-    const cart = await cartP;
-    result.hassmannCart = cart.status;
-    const filed: any = await postTimeline(sr, `✅ Alle Dokumente unterschrieben` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + `\nSignierte PDFs sind angehängt.` +
-      (cart.note ? `\n${cart.note}` : "") + (extra.length ? `\n${extra.join("\n")}` : ""), withCart(toAttachments(pdfs), cart));
-    if (sr.documents.some((x: any) => isPartnerKey(x.key))) {
-      try { await filePerPersonDocs(sr, pdfs); result.partnerFiling = "ok"; }
-      catch (err) { d.log.warn({ err: msg(err) }, "signing: per-contact filing failed"); result.partnerFiling = "failed"; }
+    if (dec) result.variant = dec.kind;
+    if (want("bitrix")) {
+      const cart = await cartP!;
+      result.hassmannCart = cart.status;
+      const extra = dec?.lines ?? [];
+      const filed: any = await postTimeline(sr, `✅ Alle Dokumente unterschrieben` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + `\nSignierte PDFs sind angehängt.` +
+        (cart.note ? `\n${cart.note}` : "") + (extra.length ? `\n${extra.join("\n")}` : ""), withCart(toAttachments(pdfs), cart));
+      result.bitrix = filed?.skipped ? "skipped" : filed?.ok === false ? "failed" : "ok";
+      await step("bitrix", result.bitrix);
     }
-    result.bitrix = filed?.skipped ? "skipped" : filed?.ok === false ? "failed" : "ok";
-    if (sr.bitrixEntityType === "deal" && sr.bitrixEntityId && dec.kind === "second") {
+    if (want("partnerFiling")) {
+      if (sr.documents.some((x: any) => isPartnerKey(x.key))) {
+        try { await filePerPersonDocs(sr, pdfs, run.partner); result.partnerFiling = "ok"; }
+        catch (err) { d.log.warn({ err: msg(err) }, "signing: per-contact filing failed"); result.partnerFiling = "failed"; }
+      }
+      await step("partnerFiling", result.partnerFiling);
+    }
+    if (want("dealMove")) {
+      await moveDeal(sr, dec!.kind, dealId, result);
+      await step("dealMove", result.dealMove);
+    }
+    if (want("afterCompletion")) {
+      let status = "skipped";
+      if (d.afterCompletion) {
+        try { await d.afterCompletion(sr); status = "ok"; }
+        catch (err) { d.log.error({ err: msg(err) }, "signing: after-completion step (Kassenantrag) failed"); status = "failed"; }
+      }
+      await step("afterCompletion", status);
+    }
+    return { result };
+  }
+
+  /** the Bitrix deal after the completion: stage, Eigenanteil, the signed offer's amount, number and link */
+  async function moveDeal(sr: any, kind: string, dealId: string, result: Record<string, unknown>) {
+    if (sr.bitrixEntityType === "deal" && sr.bitrixEntityId && kind === "second") {
       // signed wins: the deal keeps the stage, amount, number and link of the variant signed first
       result.dealMove = "kept-first";
     } else if (sr.bitrixEntityType === "deal" && sr.bitrixEntityId) {
@@ -455,11 +517,11 @@ export function signingService(d: SigningDeps) {
         // ADR 027 A: the signed offer's sent total, number and link (AH: its own field set, below;
         // not when the variant could not be found among several)
         let signedOffer: SignedOffer | undefined;
-        if (dec.kind !== "unknown" && !isAhOffer(sr)) {
+        if (kind !== "unknown" && !isAhOffer(sr)) {
           const total = await sentTotal(sr).catch(() => null);
           if (total === null) report(ERROR_CODES.SIGNING_AMOUNT_MISSING, "warn", "no sent total for the signed offer — amount left as it was", dealId);
           signedOffer = { total, offerNumber: String(sr.offerNumber || "") };
-        } else if (dec.kind !== "unknown") {
+        } else if (kind !== "unknown") {
           // AH (owner 2026-11-20): the AH fields of the signed offer AS SENT + its link; ADR 028: and
           // its amount — the figure the „ANG verschickt“ move writes: THE AH total function on the
           // payload as sent (an on-site hand-over records no total; a record made before ADR 028
@@ -483,14 +545,12 @@ export function signingService(d: SigningDeps) {
         result.dealMove = "failed";
       }
     }
-    if (d.afterCompletion) {
-      try { await d.afterCompletion(sr); }
-      catch (err) { d.log.error({ err: msg(err) }, "signing: after-completion step (Kassenantrag) failed"); }
-    }
-    return result;
   }
 
-  return { createRequest, sendSignedDocsToBitrix, postTimeline, complete, storedOrRendered };
+  /** today's completion: every step, in one go */
+  const complete = async (sr: any) => (await runSteps(sr)).result;
+
+  return { createRequest, sendSignedDocsToBitrix, postTimeline, complete, runSteps, storedOrRendered };
 }
 
 const PREFILL_CARRY_KEYS = ["lastName", "firstName", "street", "postalCode", "city", "phone", "geburtsdatum"];
@@ -503,6 +563,12 @@ const PARTNER_CARRY: Record<string, string> = {
 
 export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
   const svc = signingService(d);
+  // SIGNING_COMPLETION=background: answer first, complete afterwards (completion-background.ts)
+  const bg: BackgroundCompletion | null = d.completion === "background" ? backgroundCompletion(svc, d) : null;
+  if (bg) {
+    const stopSweep = d.sweepEveryMs ? bg.startSweep(d.sweepEveryMs) : () => {};
+    app.addHook("onClose", async () => { stopSweep(); await bg.whenIdle(); });
+  }
   const PUBLIC = { config: { public: true } };
   const err500 = (req: FastifyRequest, reply: FastifyReply, what: string, err: unknown) => {
     req.log.error({ err }, `${what} failed`);
@@ -787,7 +853,10 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
   async function answerAlreadySigned(req: FastifyRequest, reply: FastifyReply, sr: any, key: string, sig: string) {
     const cur = (sr.documents || []).find((x: any) => x.key === key);
     const allSigned = sr.documents.length > 0 && sr.documents.every((x: any) => x.status === "signed");
-    if (cur?.status === "signed" && allSigned) {
+    if (cur?.status === "signed" && allSigned && bg) {
+      // background: the claim decides; the sweep retries failures — never a second run, never a 500
+      if ((await bg.startIfUnclaimed(sr)) || cur.signatureImage === sig) return { ok: true, status: sr.status, documents: docsView(sr), completed: true, duplicate: true };
+    } else if (cur?.status === "signed" && allSigned) {
       const c = await runCompletion(sr);
       if (c.ran && !c.ok) return completionFailed(req, reply, c.error);
       if (c.ran || cur.signatureImage === sig) return { ok: true, status: sr.status, documents: docsView(sr), completed: true, duplicate: true };
@@ -882,7 +951,16 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
         if (rec && !rec.identity && rec.identityOnSign) await patchSend(rec.sendId, { identity: rec.identityOnSign });
       } catch (e) { req.log.warn({ err: e }, "send record update at signature failed"); }
 
-      await svc.postTimeline(sr, `✍️ Dokument „${docLabel(sr, key)}" unterschrieben am ${signedAt.toLocaleString("de-DE")}` + (sr.offerNumber ? ` (${sr.offerNumber})` : ""));
+      const signedNote = `✍️ Dokument „${docLabel(sr, key)}" unterschrieben am ${signedAt.toLocaleString("de-DE")}` + (sr.offerNumber ? ` (${sr.offerNumber})` : "");
+      if (bg) {
+        // background: status and claim are stored before the answer; the note and the completion follow it
+        recomputeStatus(sr);
+        await SigningRequest.updateOne({ _id: sr._id, status: { $ne: "expired" } }, { $set: { status: sr.status, completedAt: sr.completedAt ?? null } });
+        const completed = sr.status === "completed";
+        bg.afterAnswer(sr, signedNote, completed && (await bg.claim(sr)));
+        return { ok: true, status: sr.status, documents: docsView(sr), completed };
+      }
+      await svc.postTimeline(sr, signedNote);
 
       recomputeStatus(sr); // sets completed + completedAt when everything is signed
       await SigningRequest.updateOne({ _id: sr._id, status: { $ne: "expired" } }, { $set: { status: sr.status, completedAt: sr.completedAt ?? null } });
@@ -979,5 +1057,5 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
     } catch (err) { return err500(req, reply, "GET /admin/api/signing/:token/documents/:key/pdf", err); }
   });
 
-  return svc;
+  return { ...svc, runSigningSweep: bg ? bg.runSigningSweep : null };
 }

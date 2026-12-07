@@ -65,6 +65,10 @@ export const ERROR_CODES = {
   SIGNING_COMPLETION_FAILED: "SIGNING_COMPLETION_FAILED",
   /** signing: a customer's submit of a document failed on the server before an answer (U-071) */
   SIGNING_SUBMIT_FAILED: "SIGNING_SUBMIT_FAILED",
+  /** signing (SIGNING_COMPLETION=background): steps after the stored signature failed (mail, Bitrix, deal move …) — the server retries them */
+  SIGNING_STEPS_FAILED: "SIGNING_STEPS_FAILED",
+  /** signing (background): failed steps were retried for 24 hours without success — the office was told to do them by hand */
+  SIGNING_RETRY_GAVE_UP: "SIGNING_RETRY_GAVE_UP",
   /** second offer (ADR 027 B): the target type is the type of the open offer — that is a variant */
   SECOND_OFFER_SAME_TYPE: "SECOND_OFFER_SAME_TYPE",
   /** second offer: the target type is not one of NEW_OFFER_TYPES */

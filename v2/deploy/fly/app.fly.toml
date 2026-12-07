@@ -21,6 +21,9 @@ primary_region = 'fra'
   # task goes to HP (2586) instead of Controlling (248) — test tasks must not reach the office until go-live
   KASSENANTRAG = 'on'
   KASSENANTRAG_TASK_RESPONSIBLE = '2586'
+  # the customer gets "signed" as soon as the last signature is stored; mail, Bitrix filing and deal
+  # move run afterwards, failed steps are retried for 24 h and the office is mailed (test app only)
+  SIGNING_COMPLETION = 'background'
   # GOTENBERG_URL is a secret, the same value as today's app: it carries the login of the shared
   # PDF engine `emc2-gotenberg` (deploy/gotenberg on main). No second PDF app.
 
