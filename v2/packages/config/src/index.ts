@@ -56,6 +56,11 @@ const EnvSchema = z.object({
    *  (default); "react" = the React signing page of apps/web (sign.html) at the same address —
    *  links already sent keep working either way, the signing API is the same. */
   SIGNING_UI: z.enum(["classic", "react"]).default("classic"),
+  /** When the customer gets "signed" after the LAST signature: "inline" (default) = after the whole
+   *  completion (signed PDFs, mail, Bitrix filing, deal move — today's behaviour, 30–60 s); "background"
+   *  = as soon as the signature is stored, the completion runs afterwards and failed steps are retried
+   *  (signing/completion-background.ts). */
+  SIGNING_COMPLETION: z.enum(["inline", "background"]).default("inline"),
   /** The company as the customer's signing page names it in its contact block („Fragen? Wir helfen
    *  gern: …“, U-071) — the full legal name in production. A setting, not code: no personal names in code. */
   COMPANY_NAME: z.string().trim().min(1).max(120).default("EmC2"),

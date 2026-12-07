@@ -152,6 +152,9 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   const signingSvc = await registerSigning(app, {
     ...(kassenantrag ? { afterCompletion: (sr: any) => kassenantrag.onSigningCompleted(sr) } : {}),
     ensureSentOffer,
+    // SIGNING_COMPLETION (default inline): background answers the last signature at once; its retry
+    // sweep runs every 60 s on a server, never in tests (they call runSigningSweep themselves)
+    completion: cfg.SIGNING_COMPLETION, ...(cfg.SIGNING_COMPLETION === "background" && cfg.NODE_ENV !== "test" ? { sweepEveryMs: 60_000 } : {}),
     deals, renderer: deps.signingRenderer ?? ownSigningRenderer, hassmannCart,
     mailer: new Mailer({
       smtpHost: cfg.SMTP_HOST, smtpPort: cfg.SMTP_PORT || 587, secure: cfg.SMTP_SECURE === "true", requirePass: false,

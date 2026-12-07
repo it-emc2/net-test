@@ -25,6 +25,21 @@ export const SigningCompletion = model("SigningCompletion", new Schema({
   claimedAt: { type: Date, required: true },
   /** null while running; { ok, email, bitrix, partnerFiling, dealMove, error? } afterwards */
   result: { type: Schema.Types.Mixed, default: null },
+  // Background completions only (SIGNING_COMPLETION=background, signing/completion-background.ts);
+  // absent on every other record (no defaults: an inline record stays exactly as before).
+  /** per step "ok" | "failed" | "skipped" | "kept-first", written as each step ends (a crash loses at most one) */
+  steps: { type: Schema.Types.Mixed, default: undefined },
+  /** the variant decision of the first run ({ kind, lines }) — decided once, reused by retries */
+  decision: { type: Schema.Types.Mixed, default: undefined },
+  /** per-person filing: the comments already posted ("main", "partner") */
+  partnerDone: { type: [String], default: undefined },
+  attempts: { type: Number, default: undefined },
+  firstFailedAt: { type: Date, default: undefined },
+  /** due time of the next retry (also the lease of a running retry); null = nothing to retry */
+  nextRetryAt: { type: Date, default: undefined },
+  gaveUpAt: { type: Date, default: undefined },
+  /** the office was mailed about the failure (once) */
+  officeNotifiedAt: { type: Date, default: undefined },
 }, { minimize: false, collection: "signing_completions" }));
 export type StepName = "pdf" | "mail" | "sentCopy" | "emailLog" | "bitrix" | "provider";
 export type StepStatus = "ok" | "failed" | "skipped";
@@ -232,6 +247,8 @@ export function sendView(s: any) {
 
 /** a completion that never reported back (crash, restart) may be run again after this */
 export const COMPLETION_STALE_MS = 10 * 60 * 1000;
+/** the sweep leaves unfinished completions older than this alone */
+export const COMPLETION_SWEEP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** True for exactly one caller per signing request — also again after a failed or stale completion. */
 export async function claimSigningCompletion(token: string, now = new Date()): Promise<boolean> {
@@ -254,6 +271,29 @@ export async function finishSigningCompletion(token: string, result: Record<stri
 }
 export async function signingCompletion(token: string): Promise<any | null> {
   return SigningCompletion.findOne({ token }).lean();
+}
+export async function setSigningCompletion(token: string, set: Record<string, unknown>, push?: Record<string, unknown>) {
+  await SigningCompletion.updateOne({ token }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(push ? { $addToSet: push } : {}) });
+}
+/** claimed, never finished, older than the stale limit: the process died during the run */
+export async function staleSigningCompletions(now: Date, limit = 20): Promise<any[]> {
+  // not older than a day: an abandoned completion from long ago is the office's business — re-running it
+  // now would mail a customer and move a deal weeks after the fact
+  const from = new Date(now.getTime() - COMPLETION_SWEEP_MAX_AGE_MS), to = new Date(now.getTime() - COMPLETION_STALE_MS);
+  return SigningCompletion.find({ result: null, claimedAt: { $gte: from, $lt: to } }).limit(limit).lean();
+}
+/** failed steps whose retry is due (background completions) */
+export async function dueSigningRetries(now: Date, limit = 20): Promise<any[]> {
+  return SigningCompletion.find({ nextRetryAt: { $lte: now }, gaveUpAt: null }).sort({ nextRetryAt: 1 }).limit(limit).lean();
+}
+/** True for exactly one caller: moves the due time on by the stale limit (the lease of this retry —
+ *  a run that dies is due again after it). */
+export async function leaseSigningRetry(cur: { _id: unknown; nextRetryAt: Date }, now: Date): Promise<boolean> {
+  const won = await SigningCompletion.findOneAndUpdate(
+    { _id: cur._id, nextRetryAt: cur.nextRetryAt, gaveUpAt: null },
+    { $set: { nextRetryAt: new Date(now.getTime() + COMPLETION_STALE_MS) } },
+  );
+  return !!won;
 }
 
 /** The send record a signing request belongs to (created by the e-mail send or by POST /api/signing). */
