@@ -25,6 +25,10 @@ FROM node:24-bookworm-slim
 # „Neu laden“ after a deployment): pass --build-arg BUILD_ID=<commit>; without it "dev" (no notice)
 ARG BUILD_ID=dev
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 BUILD_ID=$BUILD_ID
+# German time for every date the server writes without naming a zone (Bitrix notes „unterschrieben am …“,
+# the audit line in signed PDFs, letters, week days): without it the container runs in UTC and those
+# texts are one or two hours behind. Node takes the zone from its own data, no system package needed.
+ENV TZ=Europe/Berlin
 WORKDIR /app/v2
 COPY --from=build /app/v2/package.json ./
 COPY --from=build /app/v2/node_modules ./node_modules
