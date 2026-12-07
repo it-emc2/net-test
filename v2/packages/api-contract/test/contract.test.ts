@@ -82,3 +82,14 @@ describe("suggest-distance request", () => {
     expect(SuggestDistanceRequestSchema.safeParse({ offerType: 5 }).success).toBe(false);
   });
 });
+
+describe("old-app named draft (device upload only)", () => {
+  it("the queued body passes unchanged; name, type, payload and clientSaveId are required", async () => {
+    const { SaveLegacyDraftRequestSchema, SaveLegacyDraftResponseSchema } = await import("../src/index.js");
+    expect(endpoints.saveLegacyDraft).toMatchObject({ method: "POST", path: "/api/drafts" });
+    const body = { name: "Muster", offerType: "bu", payload: { activeOffer: "bu" }, savedAt: "2026-12-03T08:00:00.000Z", clientSaveId: "c1", extra: 1 };
+    expect(SaveLegacyDraftRequestSchema.parse(body)).toEqual(body);
+    for (const bad of [{ name: " " }, { offerType: "" }, { payload: null }, { clientSaveId: "" }]) expect(SaveLegacyDraftRequestSchema.safeParse({ ...body, ...bad }).success).toBe(false);
+    expect(SaveLegacyDraftResponseSchema.safeParse({ id: "665f", name: "Muster", offerType: "bu", savedAt: "x" }).success).toBe(true);
+  });
+});

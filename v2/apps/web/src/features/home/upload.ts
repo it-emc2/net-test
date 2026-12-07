@@ -2,8 +2,9 @@
 // and deletes the device copy only after the server confirmed the save.
 import { ApiFailure, call } from "../../shared/api/index.js";
 import { deviceDraft, removeDeviceDraft } from "./device.js";
-import { removeQueuedSave } from "./offline-queue.js";
-import { baseFromServer, knownBase, NEWER_ON_SERVER, queuedOfferDecision, type DeviceDraft, type QueuedSave, type UploadOutcome } from "./rules.js";
+import { removeLocalDoc } from "./local-docs.js";
+import { queuedSaves, removeQueuedSave } from "./offline-queue.js";
+import { baseFromServer, knownBase, localDocDone, NEWER_ON_SERVER, queuedDraftRefusal, queuedOfferDecision, type DeviceDraft, type QueuedSave, type UploadOutcome } from "./rules.js";
 
 const failed = (e: unknown): UploadOutcome => ({ status: "failed", message: e instanceof ApiFailure ? e.message : "Übertragen hat nicht geklappt." });
 const is404 = (e: unknown) => e instanceof ApiFailure && e.status === 404;
@@ -44,5 +45,18 @@ export async function uploadQueuedOffer(q: QueuedSave): Promise<UploadOutcome> {
     return failed(e);
   }
   await removeQueuedSave(q.id).catch(() => undefined);
+  return { status: "done" };
+}
+
+/** a queued named draft of the old app → POST /api/drafts with the body as queued, as its own sweep did */
+export async function uploadQueuedDraft(q: QueuedSave): Promise<UploadOutcome> {
+  try {
+    await call("saveLegacyDraft", { body: q.body }); // 201 created, or 200 = this very save landed before (clientSaveId)
+  } catch (e) {
+    if (e instanceof ApiFailure) return queuedDraftRefusal(e.status, e.code, e.message);
+    return failed(e);
+  }
+  await removeQueuedSave(q.id).catch(() => undefined);
+  if (localDocDone(q.offerKey, await queuedSaves())) await removeLocalDoc(q.offerKey!).catch(() => undefined);
   return { status: "done" };
 }

@@ -91,8 +91,9 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   const ownDocuments: OfferDocuments = offerDocuments;
   await registerRetired(app);
   // ---------------- today's UI (phase 6a, ADR 021) ----------------
+  const configuratorDir = cfg.CONFIGURATOR_DIR ?? `${LEGACY_PUBLIC}/configurator`;
   await registerWeb(app, {
-    publicDir: cfg.WEB_PUBLIC_DIR ?? LEGACY_PUBLIC, logicDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/src/logic`,
+    publicDir: cfg.WEB_PUBLIC_DIR ?? LEGACY_PUBLIC, assetsDir: cfg.ASSETS_DIR ?? LEGACY_ASSETS, configuratorDir, logicDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/src/logic`,
     fontAwesomeDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/node_modules/@fortawesome/fontawesome-free`, authSecret: cfg.AUTH_SECRET,
     startUi: cfg.START_UI, secureCookie,
     tempDraftType: async (key) => { const draft: any = await getDealDraft(key); return draft?.offerType ? String(draft.offerType) : null; },
@@ -101,7 +102,7 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   await registerCatalog(app, {
     vigorUri: cfg.VIGOR_MONGODB_URI ?? cfg.MONGODB_URI,
     badoluxDiscount: () => businessConfig.get("BU_BADOLUX_DISCOUNT", 0.25),
-    badoluxModelFile: `${LEGACY_PUBLIC}/configurator/badolux-model.json`,
+    badoluxModelFile: `${configuratorDir}/badolux-model.json`,
     vorhangAssetsDir: `${cfg.ASSETS_DIR ?? LEGACY_ASSETS}/vorhang`,
   });
   await registerVigorPrices(app, { vigorUri: cfg.VIGOR_MONGODB_URI ?? cfg.MONGODB_URI });

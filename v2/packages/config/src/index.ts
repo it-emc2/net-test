@@ -140,8 +140,10 @@ const EnvSchema = z.object({
   WEB_PUBLIC_DIR: z.string().optional(),
   /** Folder that contains the document templates (`src/templates/…`, legacy layout). Default: the legacy app. */
   DOCUMENTS_ROOT: z.string().optional(),
-  /** Static assets (email presets, signature picture). Default: the legacy app's assets. */
+  /** Static assets (email presets, signature picture; served under /assets/*). Default: the legacy app's assets. */
   ASSETS_DIR: z.string().optional(),
+  /** Configurator data and pictures (served under /configurator/*, Badolux model). Default: the legacy app's src/public/configurator. */
+  CONFIGURATOR_DIR: z.string().optional(),
 });
 
 export type AppConfig = Readonly<z.infer<typeof EnvSchema>>;

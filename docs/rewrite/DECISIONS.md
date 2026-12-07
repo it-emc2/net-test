@@ -714,6 +714,19 @@ Tests: `packages/domain/test/kassenantrag.test.ts`, `apps/server/test/kassenantr
 
 **What can still be lost.** A device copy whose server revision moved before the offer is opened again is dropped (rule unchanged); about one second of input on a crash; everything when the device storage is full or private (the header says so); an offer that was left unsent is sent only when it is opened again.
 
-**Not built:** offering a dropped device copy as a version; sending left offers in the background; upload of queued named drafts (needs a contract entry for `POST /api/drafts`); `/adopt` for temporary keys (the temporary server draft stays as a duplicate). **Not verified:** any of this on a real iPad.
+**Not built:** offering a dropped device copy as a version; sending left offers in the background; `/adopt` for temporary keys (the temporary server draft stays as a duplicate). **Not verified:** any of this on a real iPad.
 
 Tests: `apps/web/test/retry-policy.test.ts`, `save-safety-net.test.tsx`, `save-state.test.tsx`, `device-rules.test.ts`, `device-stores.test.ts`, `device-upload.test.tsx`.
+
+## ADR 042 — Own mounts for pictures and configurator data; build number per deployment (2026-12-07)
+
+**Context.** React loads `/assets/*` (pictures, logo) and `/configurator/*` (Duschabtrennung model and images). Both were served only by the old UI's catch-all (`modules/web/register.ts`, `GET /*`), which also answers every unknown address with the old start page. Removing the old UI would have broken them (LEGACY-RETIREMENT, blocking item 7). Separately, `/api/version` answered `"dev"` on the test app, so the update notice (U-146) could never fire.
+
+**Decision.**
+1. `modules/web/static-mounts.ts` registers `GET /assets/*` and `GET /configurator/*`, each from its own folder: `ASSETS_DIR` (existing setting) and `CONFIGURATOR_DIR` (new), defaults as before (`src/public/assets`, `src/public/configurator`). Public as before; existing files answer exactly as before (contract test against the old app unchanged); a missing file is a plain 404 (U-151). The shared helpers moved to `static-files.ts`. The Badolux model route reads from the same configurator folder.
+2. No file is moved yet. The old UI in the same image and the old app's tests and scripts still read these folders at the old paths; the move (inventory C-02, C-03, C-05) follows once the old UI is no longer served. Until then the image still copies `src/public`, `src/templates` and `src/logic`, and the ported-code tests still compare against `src/` — blocking item 8 stays open on purpose.
+3. `v2/Dockerfile` takes `--build-arg BUILD_ID=<commit>` and sets it as `BUILD_ID`; the test-app workflow passes the commit. Without the argument it stays `"dev"` (no notice).
+
+**Known gaps.** With `WEB_PUBLIC_DIR` set but not the two folder settings, the mounts read the default folders, not `WEB_PUBLIC_DIR/assets` (no configuration sets it today). `/assets` without a trailing slash still reaches the catch-all. Documents code still reads the logo and product pictures through fixed `src/public/assets` paths (`documents/product-images.ts`, `ported/signing-docs.ts`, `ported/kalkulation-v2.ts`, `ported/docx-template.ts`). The „Öffnen“ search does not match a draft's name (unchanged from the old app's combined search), so an uploaded named draft (U-150) is found by customer or deal data only.
+
+Tests: `apps/server/test/web-static-mounts.test.ts`, `apps/web/test/device-upload.test.tsx`, `device-rules.test.ts`, `packages/api-contract/test/contract.test.ts`.

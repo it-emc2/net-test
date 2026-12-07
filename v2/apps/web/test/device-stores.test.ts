@@ -1,7 +1,7 @@
 // The device readers against the shapes today's UI writes (fake IndexedDB, see fake-idb.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deviceDraft, deviceDrafts, removeDeviceDraft } from "../src/features/home/device.js";
-import { localDocs } from "../src/features/home/local-docs.js";
+import { localDocs, removeLocalDoc } from "../src/features/home/local-docs.js";
 import { queuedSaves, removeQueuedSave } from "../src/features/home/offline-queue.js";
 import { sessionSnapshots } from "../src/features/home/session-snapshots.js";
 import { fakeIndexedDb } from "./fake-idb.js";
@@ -40,6 +40,8 @@ describe("device readers", () => {
   it("local docs and session snapshots (key outside the record) are read as they are", async () => {
     fakeIndexedDb(seed({ docs: [localDoc()], snapshots: [["current", snapshot()], ["h:ANG2026-1203-091500", snapshot()]] }));
     expect(await localDocs()).toEqual([localDoc()]);
+    await removeLocalDoc("draft:bu:Muster");
+    expect(await localDocs()).toEqual([]);
     expect((await sessionSnapshots()).map((s) => s.key)).toEqual(["current", "h:ANG2026-1203-091500"]);
   });
 });

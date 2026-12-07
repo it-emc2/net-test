@@ -5,7 +5,7 @@
 //  Time: "HH:MM · N Min" (start wraps at 24 h), only start, only duration, or "Dauer offen".
 //  Device list (U-016): pending (dirty/conflict) first, then up to 3 transferred, at most 8;
 //    state: conflict "⚠ an anderer Stelle geändert", dirty "● wartet auf Internet", else "✓ übertragen".
-import { DEAL_NUMBER_RE, TEMP_DRAFT_KEY_RE } from "@oc/api-contract";
+import { DEAL_NUMBER_RE, SaveLegacyDraftRequestSchema, TEMP_DRAFT_KEY_RE } from "@oc/api-contract";
 
 export type OpenKind = "deal" | "offer" | "text" | "";
 export function classifyOpen(raw: string): { kind: OpenKind; value: string } {
@@ -99,9 +99,17 @@ export const isTempKey = (k: string) => TEMP_DRAFT_KEY_RE.test(k);
 //  nt-offline-save-queue every record is unsent. kind "offer" (POST /api/offers, its own endpoint in
 //                        v2): no stored offer → upload; stored offer with the same content → already
 //                        there; stored offer changed after the device saved → newer, kept; else upload.
-//                        kind "draft" (named drafts, POST /api/drafts, not in the API contract) and
-//                        any other kind: counted only.
-//  nt-local-docs         every record is unsent (a copy of a queued named draft): counted only.
+//                        kind "draft" (the old app's named drafts, POST /api/drafts): replayed as the
+//                        old sweep sent it, nothing more. The server decides, atomically: it never
+//                        updates a draft by POST (one per name + type, so nothing is overwritten); the
+//                        same clientSaveId again → 200 = already there (no duplicate); another draft of
+//                        that name → 409 → kept (the old sweep renamed it "<name>-offline-…"; here it
+//                        stays on the device). A pre-check could not tell "ours" from "another" (the
+//                        read routes do not show clientSaveId), so there is none. Any other kind, or a
+//                        record without name/type/payload/clientSaveId: counted only.
+//  nt-local-docs         the readable copy of a queued named draft (key = the record's offerKey): goes
+//                        with the upload, once no queued record of that key is left. A copy without
+//                        any queued record: counted only.
 //  nt-session-recovery   snapshots with no "sent" marker: counted only, not "unsent".
 // The device copy is deleted only after the server confirmed the save.
 
@@ -132,7 +140,8 @@ export interface QueuedSave {
   /** offer: the offer number; draft: "draft:<type>:<name>" */
   offerKey?: string;
   url?: string;
-  body?: { offerNumber?: string; offerType?: string; name?: string; payload?: Record<string, unknown>; pricing?: unknown; savedAt?: string; clientSaveId?: string };
+  /** replayed as it is; other kinds carry other fields (e.g. a log event) */
+  body?: { offerNumber?: string; offerType?: string; name?: string; payload?: Record<string, unknown>; pricing?: unknown; savedAt?: string; clientSaveId?: string; [field: string]: unknown };
   createdAt?: string;
   failures?: number;
   stuck?: boolean;
@@ -143,6 +152,8 @@ export interface LocalDoc { key: string; kind?: string; offerType?: string; name
 export interface SessionSnapshot { key: string; payload?: Record<string, unknown>; offerType?: string; step?: string; savedAt?: string }
 
 export const isUploadableQueued = (q: QueuedSave) => q.kind === "offer" && q.url === "/api/offers" && !!q.body?.offerNumber && !!q.body.payload;
+/** a named draft the old app queued (DraftsManager.js `saveDraftWithName`) that can be replayed as it is */
+export const isUploadableQueuedDraft = (q: QueuedSave) => q.kind === "draft" && q.url === "/api/drafts" && SaveLegacyDraftRequestSchema.safeParse(q.body).success;
 
 /** same content, whatever the key order */
 export function sameContent(a: unknown, b: unknown): boolean {
@@ -163,12 +174,22 @@ export function queuedOfferDecision(q: QueuedSave, stored: { payload?: unknown; 
 /** what an upload did */
 export type UploadOutcome = { status: "done" } | { status: "kept"; message: string } | { status: "failed"; message: string };
 export const NEWER_ON_SERVER = "Auf dem Server liegt ein neuerer Stand. Ihr Stand bleibt auf diesem Gerät. Bitte im Büro melden.";
+export const NAME_TAKEN = "Auf dem Server liegt schon ein anderer Entwurf mit diesem Namen. Der Stand bleibt auf diesem Gerät. Bitte im Büro melden.";
+
+/** a queued named draft: the server's refusal → what happens to the device copy (an answer 2xx = done) */
+export function queuedDraftRefusal(status: number, code: string, message: string): UploadOutcome {
+  if (status === 409) return { status: "kept", message: code === "DUPLICATE" ? NAME_TAKEN : message };
+  return { status: "failed", message };
+}
+
+/** the readable copy goes only when no queued record of its key is left (the same name saved twice offline) */
+export const localDocDone = (key: string | undefined, left: QueuedSave[]) => !!key && !left.some((r) => r.offerKey === key);
 
 /** the line after „Alle hochladen“ */
 export function uploadSummary(outcomes: UploadOutcome[]): string {
   const n = (s: UploadOutcome["status"]) => outcomes.filter((o) => o.status === s).length;
   const parts = [`${n("done")} von ${outcomes.length} übertragen`];
-  if (n("kept")) parts.push(`${n("kept")} bleiben auf dem Gerät (Server hat neueren Stand – bitte im Büro melden)`);
+  if (n("kept")) parts.push(`${n("kept")} bleiben auf dem Gerät (auf dem Server liegt schon ein anderer Stand – bitte im Büro melden)`);
   if (n("failed")) parts.push(`${n("failed")} fehlgeschlagen – bitte erneut versuchen`);
   return parts.join(" · ") + ".";
 }
@@ -177,9 +198,12 @@ export function uploadSummary(outcomes: UploadOutcome[]): string {
 export function deviceSummary(drafts: DeviceDraft[], queue: QueuedSave[], docs: LocalDoc[], snapshots: SessionSnapshot[]) {
   const unsentDrafts = drafts.filter(isUnsentDraft).length;
   const queuedOffers = queue.filter(isUploadableQueued).length;
-  const queuedOther = queue.length - queuedOffers;
+  const queuedDrafts = queue.filter(isUploadableQueuedDraft).length;
+  const queuedOther = queue.length - queuedOffers - queuedDrafts;
+  /** copies with no queued record (a queued one is shown or counted already) */
+  const orphanDocs = docs.filter((d) => !queue.some((q) => q.offerKey === d.key)).length;
   return {
-    unsentDrafts, queuedOffers, queuedOther, localDocs: docs.length, snapshots: snapshots.length,
+    unsentDrafts, queuedOffers, queuedDrafts, queuedOther, orphanDocs, snapshots: snapshots.length,
     nothingUnsent: unsentDrafts + queue.length + docs.length === 0,
   };
 }
