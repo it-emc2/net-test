@@ -249,20 +249,3 @@ export function newTempKey(): string {
   return "t-" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** The same offer and step in today's UI (it runs at "/" and opens the draft from the address). */
-export const legacyAddress = (dealId: string, step: string): string =>
-  `/?${/^t-/.test(dealId) ? "entwurf" : "deal"}=${encodeURIComponent(dealId)}#${step}`;
-
-/**
- * Continue this offer in today's UI: save what is unsaved, tell today's UI which offer type and
- * step are open (it keeps that in the tab's session storage under "konfigurator_state_v1" and
- * otherwise starts at its Hauptmenü), then go there — its draft add-on fills the form from the
- * same draft. Returns false when saving failed (the user stays here and sees why).
- */
-export async function openInLegacy(dealId: string, type: NewOfferType, step: string): Promise<boolean> {
-  const s = await flushDraft();
-  if (s.state === "conflict" || s.state === "failed") return false;
-  try { sessionStorage.setItem("konfigurator_state_v1", JSON.stringify({ offerType: type, step })); } catch { /* private mode: today's UI opens its Hauptmenü */ }
-  window.location.assign(legacyAddress(dealId, step));
-  return true;
-}

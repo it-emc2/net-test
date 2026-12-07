@@ -28,9 +28,7 @@ function Root() {
 const home = () => import("../features/home/index.js").then((m) => ({ Component: m.HomePage }));
 const offer = () => import("../features/offer/index.js").then((m) => ({ Component: m.OfferShell }));
 const newOffer = () => import("../features/offer/index.js").then((m) => ({ Component: m.NewOffer }));
-const stepInLegacy = () => import("../features/offer/index.js").then((m) => ({ Component: m.StepInLegacy }));
-// Steps that exist as React screens — one lazy chunk each. Every other step falls through to
-// ":step" and continues in today's UI.
+// The steps — one lazy chunk each (every step of the seven offer types exists here).
 const kundendaten = () => import("../features/steps/index.js").then((m) => ({ Component: m.Kundendaten }));
 const kassenantrag = () => import("../features/steps/index.js").then((m) => ({ Component: m.Kassenantrag }));
 const arbeitszeit = () => import("../features/steps/index.js").then((m) => ({ Component: m.Arbeitszeit }));
@@ -108,7 +106,7 @@ export const routes: RouteObject[] = [
           { path: "bl", lazy: badelift },
           { path: "wd", lazy: winterdienst },
           { path: "hms", lazy: hausmeister },
-          { path: ":step", lazy: stepInLegacy },
+          { path: ":step", element: null }, // an unknown step (old bookmark): the frame sends the address on to the first step (replace)
         ],
       },
       {

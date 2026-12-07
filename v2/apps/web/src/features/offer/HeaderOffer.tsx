@@ -1,7 +1,7 @@
 // The header while an offer is open (own chunk with the offer model): burger (opens the step list),
 // who/what is open (customer; type · deal · offer number) and, on a PC with room, the total.
-// Outside an offer it shows the brand.
-import { Menu } from "lucide-react";
+// Outside an offer it shows the brand. Also the admins' „Payload kopieren“ of the user menu.
+import { Braces, Menu } from "lucide-react";
 import { Brand } from "../../app/Brand.js";
 import { OFFER_TITLES } from "./steps.js";
 import { BarMoney } from "./EigenAnteil.js";
@@ -9,6 +9,8 @@ import { useMoneyInHeader, useNav, useWide } from "./model/nav.js";
 import { Total } from "./Total.js";
 import { useOfferField, useOfferStore } from "./model/store.js";
 import { VariantSwitch } from "./VariantSwitch.js";
+import { copyPayload } from "./model/copy-payload.js";
+import { toast } from "../../shared/ui/toaster.js";
 
 const who = (last: string, first: string) => [last.trim(), first.trim()].filter(Boolean).join(", ");
 /** line 1: "<Nachname>, <Vorname>"; without a customer the offer type */
@@ -29,6 +31,18 @@ export function useOfferLines() {
   const first = useOfferField<string>("Kundendaten", "firstName") ?? "";
   const last = useOfferField<string>("Kundendaten", "lastName") ?? "";
   return { line1: offerLine(type, last, first), line2: dealLine(type, last, first, dealId, number) };
+}
+
+/** user menu entry (the header shows it to admins only): the open offer's payload as JSON to the clipboard; nothing outside an offer */
+export function CopyPayloadItem({ className, iconClassName, onDone }: { className: string; iconClassName: string; onDone?: () => void }) {
+  const open = useOfferStore((s) => s.offer !== null);
+  if (!open) return null;
+  const copy = async () => {
+    const out = await copyPayload(useOfferStore.getState().offer);
+    if (out.ok) toast.success("Payload kopiert"); else toast.error("Payload nicht kopiert", { description: out.reason });
+    onDone?.();
+  };
+  return <button type="button" className={className} data-testid="menu-copy-payload" onClick={() => void copy()}><Braces aria-hidden className={iconClassName} />Payload kopieren</button>;
 }
 
 export function HeaderLeft() {

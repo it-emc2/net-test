@@ -48,14 +48,14 @@ describe("today's UI from the React app", () => {
       HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
       HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); };
     });
-    it("Hauptmenü: „Zur bisherigen Ansicht“ on the page and in the user menu", async () => {
+    it("Hauptmenü: no „Zur bisherigen Ansicht“ any more, neither on the page nor in the user menu (owner 2026-12-07)", async () => {
       fakeServer({ ...BASE, "GET /api/planning/current": { body: { planning: null } } });
       renderApp("/");
-      await screen.findAllByRole("link", { name: /Zur bisherigen Ansicht/ });
-      // the user menu is a popover (not visible to role queries in jsdom): all anchors with that text
-      const all = Array.from(document.querySelectorAll("a")).filter((a) => /Zur bisherigen Ansicht/.test(a.textContent ?? ""));
-      expect(all.length).toBe(2);
-      for (const a of all) expect(a).toHaveAttribute("href", CLASSIC_HOME);
+      await screen.findByRole("heading", { name: "Hauptmenü" });
+      await screen.findByLabelText("Benutzermenü");
+      // the user menu is a popover (not visible to role queries in jsdom): all anchors of the document
+      const old = Array.from(document.querySelectorAll("a")).filter((a) => /bisherigen Ansicht/.test(a.textContent ?? "") || a.getAttribute("href")?.startsWith(CLASSIC_HOME));
+      expect(old).toEqual([]);
     });
     it("in an offer: „Versionen“ in the header and in the step drawer is the React panel now (U-062), no link to today's UI", async () => {
       fakeServer({ ...BASE });

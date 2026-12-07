@@ -141,12 +141,12 @@ describe("panel", () => {
     expect(await screen.findByTestId("charge-route")).toHaveTextContent("Laden unterwegs: Q1 Autostrom, 150 kW DC");
     expect(screen.queryByTestId("charge")).toBeNull();
   });
-  it("the service is not set up (503): its message and the link to today's view; no other endpoint is asked", async () => {
+  it("the service is not set up (503): its message and „Erneut versuchen“, no link to the old UI; no other endpoint is asked", async () => {
     const srv = fakeServer({ ...HANDLERS(null), "GET /api/planning/v2/today": { status: 503, body: { error: { code: "PLANNING_KEY_MISSING", message: "Der Planungsdienst ist auf diesem Server nicht eingerichtet (PLANNING_API_KEY fehlt).", requestId: "t" } } } });
     renderApp("/");
     await screen.findByText("Planungstermine konnten nicht geladen werden");
     expect(screen.getByText(/PLANNING_API_KEY fehlt/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Planung in der bisherigen Ansicht" })).toHaveAttribute("href", "/?classic=1");
+    expect(within(screen.getByRole("alert")).queryByRole("link")).toBeNull();
     expect(screen.getByTestId("planning-meta")).toHaveTextContent("Planungsdaten konnten nicht geladen werden");
     expect(srv.calls.some((c) => c.key.includes("/api/planning/current"))).toBe(false); // never the 2 MB endpoint
     await userEvent.click(screen.getByRole("button", { name: /Erneut versuchen/ }));
@@ -207,5 +207,15 @@ describe("week calendar", () => {
     await userEvent.click(within(cal).getAllByRole("button", { name: /Erika Mustermann/ })[0]!);
     expect(await screen.findByRole("dialog", { name: "Welche Angebotsart möchten Sie öffnen?" })).toBeInTheDocument();
     expect(srv.calls.some((c) => c.key.startsWith("GET /api/planning/v2/today?date="))).toBe(true);
+  });
+  it("a load error: the message and „Erneut versuchen“ (asks again), no link to the old UI", async () => {
+    const srv = fakeServer({ ...HANDLERS(null), "GET /api/planning/v2/week?from=*": { status: 500, body: { error: { code: "X", message: "kaputt", requestId: "t" } } } });
+    renderApp("/");
+    const cal = await screen.findByTestId("week-calendar");
+    const alert = await within(cal).findByRole("alert");
+    expect(alert).toHaveTextContent("Die Wochenplanung konnte nicht geladen werden.");
+    expect(within(cal).queryByRole("link")).toBeNull();
+    await userEvent.click(within(alert).getByRole("button", { name: "Erneut versuchen" }));
+    await waitFor(() => expect(srv.calls.filter((c) => c.key.startsWith("GET /api/planning/v2/week"))).toHaveLength(2));
   });
 });

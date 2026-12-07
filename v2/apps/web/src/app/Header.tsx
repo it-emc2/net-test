@@ -1,11 +1,11 @@
 // The header (as in today's UI since U-008): logo and title on the left; on the right how
 // saving stands (while an offer is open) and ONE user menu — name, colour theme, dark mode,
-// automatic saving, the admin area (admins only), reload, today's UI, log out.
+// automatic saving, the admin area and „Payload kopieren“ in an open offer (admins only), reload, log out.
 // The menu is a native popover: the browser closes it on Escape or a tap outside, without any
 // library in the start script.
 // Kundenmodus (C7): its switch sits in the header itself, always visible, one tap on and one tap
 // off; while on it reads „Kundenmodus“ with an eye-off icon, so the rep knows why things are hidden.
-import { Eye, EyeOff, LogOut, PanelsTopLeft, RotateCw, Settings } from "lucide-react";
+import { Eye, EyeOff, LogOut, RotateCw, Settings } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -13,12 +13,12 @@ import { Brand } from "./Brand.js";
 import { useLogout, useSession } from "../features/auth/index.js";
 // its own chunk: the save status needs the offer model, which the first page does not
 const HeaderLeft = lazy(() => import("../features/offer/HeaderOffer.js").then((m) => ({ default: m.HeaderLeft })));
+const CopyPayloadItem = lazy(() => import("../features/offer/HeaderOffer.js").then((m) => ({ default: m.CopyPayloadItem })));
 const SaveState = lazy(() => import("../features/offer/SaveState.js").then((m) => ({ default: m.SaveState })));
 import { THEMES, usePrefs, type Mode } from "../shared/lib/prefs.js";
 import { useCustomerModeStore } from "../shared/lib/customer-mode.js";
 import { Switch, cn } from "../shared/ui/index.js";
 import { Internal } from "../shared/ui/internal.js";
-import { CLASSIC_HOME } from "../shared/lib/classic-ui.js";
 import { reloadApp } from "../shared/lib/reload.js";
 import { versionQuery } from "./UpdateCheck.js";
 
@@ -108,7 +108,7 @@ function UserMenu() {
             <Settings aria-hidden className="size-5 text-muted-foreground" />Verwaltung
           </Link>
         </Internal> : null}
-        <a className={ITEM} href={CLASSIC_HOME}><PanelsTopLeft aria-hidden className="size-5 text-muted-foreground" />Zur bisherigen Ansicht</a>
+        {user.role === "admin" ? <Suspense fallback={null}><CopyPayloadItem className={ITEM} iconClassName="size-5 text-muted-foreground" onDone={() => document.getElementById("user-menu")?.hidePopover?.()} /></Suspense> : null}
         <button type="button" className={ITEM} onClick={() => { void reloadApp(); }}><RotateCw aria-hidden className="size-5 text-muted-foreground" />App neu laden</button>
         <hr className="mx-1 my-2 border-0 border-t border-border" />
         <button type="button" className={`${ITEM} text-muted-foreground`} onClick={() => logout.mutate()}><LogOut aria-hidden className="size-5" />Abmelden</button>

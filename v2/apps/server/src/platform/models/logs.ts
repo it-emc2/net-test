@@ -37,3 +37,17 @@ export const UserActionLog = model("UserActionLog", new Schema({
   offerType: { type: String, default: "" },
   message: { type: String, default: "" },
 }, { timestamps: true, collection: "useractionlogs" }));
+
+// v2 only: calls of the routes only the old UI uses, one row per route, method and Berlin day
+// (modules/legacy-calls). No personal data: the route PATTERN only, never a path, query or user.
+const LegacyRouteCallSchema = new Schema({
+  route: { type: String, required: true },
+  method: { type: String, required: true },
+  day: { type: String, required: true }, // YYYY-MM-DD, Europe/Berlin
+  inventoryId: { type: String, required: true }, // inventory id (LEGACY-RETIREMENT.md B2)
+  count: { type: Number, default: 0 },
+  firstAt: { type: Date },
+  lastAt: { type: Date },
+}, { collection: "legacy_route_calls", versionKey: false });
+LegacyRouteCallSchema.index({ route: 1, method: 1, day: 1 }, { unique: true });
+export const LegacyRouteCall = model("LegacyRouteCall", LegacyRouteCallSchema);

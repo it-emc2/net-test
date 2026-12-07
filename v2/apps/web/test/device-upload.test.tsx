@@ -39,6 +39,18 @@ describe("device upload", () => {
     expect(router.state.location.pathname).toBe("/deal/70010/bu");
   });
 
+  it("a copy already on the server: „Öffnen“ stays in React; one without a known offer type has no „Öffnen“ (never the old UI)", async () => {
+    fakeIndexedDb(seed({ drafts: [localRec("70010", { dirty: false }), localRec("70011", { dirty: false, offerType: "xy" })] }));
+    fakeServer({ "GET /api/deals/70010/variants": ONE_VARIANT, "GET /api/deals/70011/variants": ONE_VARIANT });
+    const router = show();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [known, unknown] = rows();
+    expect(within(unknown!).queryByRole("button", { name: "Öffnen" })).toBeNull();
+    expect(document.querySelectorAll("a")).toHaveLength(0);
+    await userEvent.setup().click(within(known!).getByRole("button", { name: "Öffnen" }));
+    expect(router.state.location.pathname).toBe("/deal/70010/bu");
+  });
+
   it("server newer (409) → nothing overwritten, item stays with the message, copy kept", async () => {
     const dbs = fakeIndexedDb(seed({ drafts: [localRec("70010")] }));
     fakeServer({ "GET /api/deals/70010/variants": ONE_VARIANT, "PUT /api/deals/70010/draft": conflict });

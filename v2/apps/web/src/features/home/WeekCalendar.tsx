@@ -11,7 +11,6 @@ import { Button, Card, CardTitle, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
 import { Chip } from "./Planning.js";
 import { emptyLabel, mondayKey, termine, todayModel, typeTone, weekBadge, weekModel, weekRows, type PlanningEntry, type TodayPayload, type WeekPayload } from "./planning-rules.js";
-import { CLASSIC_HOME } from "../../shared/lib/classic-ui.js";
 
 /** label column + appointments; today: the primary tint, pulled out to the card edge */
 const ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 sm:grid-cols-[5.5rem_minmax(0,1fr)]";
@@ -56,7 +55,7 @@ export function WeekCalendar({ onPick }: { onPick: (e: PlanningEntry) => void })
           <Button variant="outline" size="icon" aria-label="Nächste Woche" title="Nächste Woche" onClick={() => setOffset(offset + 1)}><ChevronRight aria-hidden /></Button>
         </div>
       </div>
-      {q.isError ? <p role="alert" className="m-0">Die Wochenplanung konnte nicht geladen werden. <Button variant="link" onClick={() => void q.refetch()}>Erneut versuchen</Button> <a className="text-primary underline" href={CLASSIC_HOME}>Planung in der bisherigen Ansicht</a></p>
+      {q.isError ? <p role="alert" className="m-0">Die Wochenplanung konnte nicht geladen werden. <Button variant="link" onClick={() => void q.refetch()}>Erneut versuchen</Button></p>
         : !seen || q.isPending ? <p className="m-0">Lade Wochenplanung…</p> : !view?.days.length ? (
           <p className="m-0 flex items-center gap-2"><CalendarX aria-hidden className="size-5" />Keine Planungstermine in dieser Woche</p>
         ) : (

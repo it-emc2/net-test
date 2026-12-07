@@ -45,8 +45,23 @@ export function quickAddOf(da: Fields, lines: readonly StoredLine[], on: boolean
     .map((l) => ({ kind: "config", label: l.label || "Duschabtrennung (Konfigurator)", qty: Math.max(1, Number(l.qty) || 1), price: Number(l.net), productId: l.articleNumber || "", finish: l.finish || null }));
   return [...stored.filter((q) => !isConfig(q)), ...priced, ...stored.filter((q) => isConfig(q) && q.group === "Duschvorhang")];
 }
-/** picks of the older page "Hassmann Duschsysteme" (hidden today unless an offer has some): they stay in the offer */
-export const hassmannPicks = (da: Fields): number => (Array.isArray(da.quickAdd) ? (da.quickAdd as QuickAdd[]).filter((q) => q && !isConfig(q)).length : 0);
+/** a row of the older page "Hassmann Duschsysteme", read-only (owner 2026-12-07: no longer edited) */
+export interface HassmannRow { label: string; productId: string; qty: number; price: number | null }
+/** labels the price uses for a row stored without one (packages/pricing core.ts KIND_TO_LABEL) */
+const HASSMANN_KIND: Record<string, string> = { PANDELTUER: "Pendeltür Hassmann", GLEITUR: "Gleittür Hassmann", FLATPANELTUER: "Falt-Pendeltür Hassmann", WALKIN_OHNE_TUER: "Walk-In Hassmann", SONDER: "Sonderduschabtrennung Hassmann" };
+/** "1.099,00" / 799 → number (as the price reads it); empty or 0 → null */
+const money = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+/** picks of the older page "Hassmann Duschsysteme" as stored: they stay in the offer and in the price as they are */
+export const hassmannRows = (da: Fields): HassmannRow[] => (Array.isArray(da.quickAdd) ? (da.quickAdd as QuickAdd[]) : [])
+  .filter((q) => q && !isConfig(q))
+  .map((q) => ({
+    label: String(q.label ?? "").trim() || HASSMANN_KIND[String(q.kind ?? "").toUpperCase()] || "Duschabtrennung (Hassmann)",
+    productId: String(q.productId ?? "").trim(), qty: Number(q.qty) || 0, price: money(q.price),
+  }));
+export const hassmannPicks = (da: Fields): number => hassmannRows(da).length;
 /** the switch: off keeps the configuration and takes its lines out of `quickAdd` */
 export const switched = (da: Fields, on: boolean): Fields => ({ configEnabled: on, quickAdd: quickAddOf(da, ((da.configurator as { lines?: StoredLine[] } | undefined)?.lines ?? []), on) });
 /** Cards → the fields of the offer's section. Every card comes with its model. */

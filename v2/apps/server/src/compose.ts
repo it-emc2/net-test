@@ -34,6 +34,7 @@ import { registerCatalog, registerCatalogBulk, registerProductsRead, registerVig
 import { ahTotalsOfPayload, registerDocuments } from "./modules/documents/index.js";
 import { registerRetired } from "./modules/web/index.js";
 import { registerWeb } from "./modules/web/index.js";
+import { registerLegacyCalls, type LegacyCallsOptions } from "./modules/legacy-calls/index.js";
 import { Gotenberg, withPdfLog, type PdfEngine } from "./integrations/gotenberg.js";
 import type { SigningRenderer } from "./modules/signing/index.js";
 import { MagicApi } from "./integrations/magic.js";
@@ -56,6 +57,8 @@ export interface ApiDeps {
   signingRenderer?: SigningRenderer;
   /** PDF engine (default: Gotenberg at GOTENBERG_URL) */
   pdfEngine?: PdfEngine;
+  /** counting calls of the routes only the old UI uses (default: on, off under NODE_ENV=test) */
+  legacyCalls?: LegacyCallsOptions;
 }
 
 export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
@@ -90,12 +93,14 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   });
   const ownDocuments: OfferDocuments = offerDocuments;
   await registerRetired(app);
+  // calls of the routes only the old UI uses, per day (LEGACY-RETIREMENT.md B2) — evidence before deleting them
+  const legacyCalls = registerLegacyCalls(app, { enabled: cfg.NODE_ENV !== "test", ...deps.legacyCalls });
   // ---------------- today's UI (phase 6a, ADR 021) ----------------
   const configuratorDir = cfg.CONFIGURATOR_DIR ?? `${LEGACY_PUBLIC}/configurator`;
   await registerWeb(app, {
     publicDir: cfg.WEB_PUBLIC_DIR ?? LEGACY_PUBLIC, assetsDir: cfg.ASSETS_DIR ?? LEGACY_ASSETS, configuratorDir, logicDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/src/logic`,
     fontAwesomeDir: `${cfg.DOCUMENTS_ROOT ?? LEGACY_ROOT}/node_modules/@fortawesome/fontawesome-free`, authSecret: cfg.AUTH_SECRET,
-    startUi: cfg.START_UI, secureCookie,
+    startUi: cfg.START_UI, secureCookie, oldUiServed: legacyCalls.oldUiServed,
     tempDraftType: async (key) => { const draft: any = await getDealDraft(key); return draft?.offerType ? String(draft.offerType) : null; },
     indexInjections: ['<script src="/v2/addons/deal-link.js" defer></script>', '<script src="/v2/addons/local-store.js" defer></script>', '<script src="/v2/addons/deal-draft.js" defer></script>', '<script src="/v2/addons/ux.js" defer></script>', '<script src="/v2/addons/header.js" defer></script>', '<script src="/v2/addons/quickwins.js" defer></script>', '<script src="/v2/addons/send-guard.js" defer></script>', '<script src="/v2/addons/offer-record.js" defer></script>', '<script src="/v2/addons/kosten-edit.js" defer></script>'],
   });
