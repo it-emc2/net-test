@@ -1,5 +1,5 @@
 // „Heutige Termine Planung“ + the offer picker + „Kunde nicht erreicht“, as today's Hauptmenü, on the lean
-// planning API. Starting an offer from an appointment: the customer data goes into Kundendaten (planning-rules.ts).
+// planning API. Starting an offer from an appointment: the customer data goes into Kundendaten, for Alltagshilfe also the Reisezone (planning-rules.ts).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Car, Coffee, House, Mail, MapPin, Phone, PhoneOff, RefreshCw, Route, TriangleAlert, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -10,7 +10,7 @@ import { toast } from "../../shared/ui/toaster.js";
 import type { DealDraftResponse, DealRelation, DealVariant, HomeSearchRow } from "@oc/api-contract";
 import { dealNumberTop, isNewOfferType, isSecondOfferType, type NewOfferType } from "@oc/domain";
 import { customerName, newTempKey, openSecondOffer, prefillNextOffer, relatedKey, relatedOfType, typeTitle, useOfferStore, variantsKey } from "../offer/index.js";
-import { cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
+import { ahZoneMinutes, cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
 import { CLASSIC_HOME } from "../../shared/lib/classic-ui.js";
 import { Modal } from "./Modal.js";
 import { DealStart } from "./HomeSearch.js";
@@ -61,6 +61,9 @@ export function useStartFromAppointment() {
       const st = useOfferStore.getState(), o = st.offer as Record<string, any>;
       st.patch("Kundendaten", kunde as never);
       st.setTop({ auftragId: auftragId || undefined, mail: { ...(o.mail ?? {}), auftragId }, postal: { ...(o.postal ?? {}), auftragId } });
+      // Alltagshilfe: the planner's Reisezone, as if its button had been tapped (the steps chunk is loading for this offer anyway)
+      const zoneMin = type === "ah" ? ahZoneMinutes(e.zone) : null;
+      if (zoneMin) void import("../steps/index.js").then((m) => m.preselectAhZone(key, zoneMin));
       void contact.then((f) => {
         const now = useOfferStore.getState();
         if (!f || now.dealId !== key) return; // the offer was left meanwhile

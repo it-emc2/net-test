@@ -3,7 +3,7 @@
 // (Computing the price in the browser with @oc/pricing, so that the server only confirms it,
 // is added with the first screens that change prices — see MODULARIZATION-PLAN.md.)
 import { isClientPricedOffer } from "@oc/domain";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call } from "../../../shared/api/index.js";
 import { useOfferStore } from "./store.js";
@@ -16,7 +16,13 @@ export const DEBOUNCE_MS = 250;
 const SHELL_TYPES = ["wd", "hms"];
 const browserPriced = (offer: Record<string, unknown>): boolean => isClientPricedOffer(offer) && !SHELL_TYPES.includes(String(offer.activeOffer ?? "").toLowerCase());
 
+/** The request body of „Preis neu berechnen“: the offer with today's prices for everything. Only
+ *  for that button — a forced price moves an unsent offer to today's price lists. The server keeps
+ *  the price of a sent offer anyway (answer flagged `_locked`). */
+const forcedPriceRequest = (offer: unknown) => ({ ...(offer as Record<string, unknown>), forceRecompute: true });
+
 export function usePrice() {
+  const client = useQueryClient();
   const version = useOfferStore((s) => s.version);
   const hasOffer = useOfferStore((s) => s.offer !== null);
   const clientPriced = useOfferStore((s) => (s.offer ? browserPriced(s.offer) : false));
@@ -31,8 +37,9 @@ export function usePrice() {
     return () => clearTimeout(t);
   }, [version, settled]);
 
+  const key = ["price", opening, settled] as const;
   const query = useQuery({
-    queryKey: ["price", opening, settled],
+    queryKey: key,
     // the offer is read at request time, so the request always carries the latest state
     queryFn: ({ signal }) => call("price", { body: useOfferStore.getState().offer, signal }),
     // only for a settled version: a hook that saw the offer before it changed (e.g. mounted while the
@@ -44,10 +51,17 @@ export function usePrice() {
     staleTime: Infinity,
     retry: false,
   });
+  /** „Preis neu berechnen“: ONE forced request; its answer becomes the price of this state of the
+   *  offer (shown until the next change). Without the flag the server may answer with its stored snapshot. */
+  const recompute = async () => {
+    const data = await call("price", { body: forcedPriceRequest(useOfferStore.getState().offer) });
+    client.setQueryData(key, data);
+    return data;
+  };
   // a client-priced offer (Alltagshilfe: model/ah-price.ts) never shows a server price — not even
   // one cached for the same key by another offer opened before (the key counts changes, not offers)
-  if (clientPriced) return { data: null, total: null, selfPay: null, pending: false, error: null };
+  if (clientPriced) return { data: null, total: null, selfPay: null, pending: false, error: null, recompute };
   // the empty shell of Winterdienst / Hausmeister-Service has no total of its own (today's summary shows „–“)
   const shell = (query.data as { _clientSideOffer?: unknown } | undefined)?._clientSideOffer === true;
-  return { data: query.data ?? null, total: shell ? null : query.data?.total ?? null, selfPay: query.data?.selfPayAmount ?? null, pending: query.isFetching || version !== settled, error: query.error };
+  return { data: query.data ?? null, total: shell ? null : query.data?.total ?? null, selfPay: query.data?.selfPayAmount ?? null, pending: query.isFetching || version !== settled, error: query.error, recompute };
 }

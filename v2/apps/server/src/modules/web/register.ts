@@ -11,7 +11,9 @@ import fastifyStatic from "@fastify/static";
 import mime from "mime-types";
 import { REWRITES, applyRewrites } from "./rewrites.js";
 import { isAlwaysPublic, isPublicAsset, isPublicSigning } from "./ported/public-paths.js";
+import { isNewOfferType } from "@oc/domain";
 import { tokenFromHeaders, verifyToken } from "../../platform/auth.js";
+import { TEMP_KEY } from "../deal-drafts/index.js";
 
 export interface WebDeps {
   /** legacy src/public */
@@ -29,6 +31,8 @@ export interface WebDeps {
   startUi?: "classic" | "react";
   /** Secure flag of the oc_ui cookie (same rule as the session cookie) */
   secureCookie?: boolean;
+  /** START_UI=react: the offer type of the draft under a temporary key ("t-…"), null when there is none */
+  tempDraftType?: (key: string) => Promise<string | null>;
 }
 
 /** the built files of the React app (apps/web/dist) — from src/ and from the built dist/ alike */
@@ -50,6 +54,11 @@ export function injectHead(html: string): string {
 const OFFER_IN_LINK = /^ANG-?\d[\d-]{0,40}$/i;
 /** a deal number the React app opens („Öffnen“ with a deal number) */
 const DEAL_NUMBER_IN_LINK = /^\d{1,12}$/;
+/** Where an old address of an offer without a deal number (`/?entwurf=t-…`, today's UI) opens in the
+ *  React app: the offer, when the key is well-formed and its draft is of a type the React app edits;
+ *  otherwise the start page. Only a validated key ever reaches the address. */
+export const reactAddressOfTempDraft = (key: string, type: string | null): string =>
+  TEMP_KEY.test(key) && isNewOfferType(type) ? `/app/deal/${key}/${type}` : "/app";
 const escapeHtml = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const LOGIC_FILES = ["pricing-core.js", "tray-search-core.js", "aufschlag-rules.js"];
 
@@ -84,6 +93,13 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
   const sendIndex = (reply: FastifyReply) => {
     if (reactStart && acceptsHtml(reply.request)) reply.header("set-cookie", classicCookie(!!d.secureCookie));
     return sendHtml(reply, "index.html");
+  };
+  /** `/?entwurf=<key>` in the React app; not logged in → today's login, back here afterwards (no draft is read for a stranger) */
+  const tempDraftAddress = async (req: FastifyRequest, key: string): Promise<string> => {
+    if (!TEMP_KEY.test(key)) return "/app";
+    if (!loggedIn(req)) return `/login?next=${encodeURIComponent(`/?entwurf=${key}`)}`;
+    try { return reactAddressOfTempDraft(key, (await d.tempDraftType?.(key)) ?? null); }
+    catch (e) { req.log.warn({ err: e }, "draft of a temporary key could not be read — start page"); return "/app"; }
   };
   /** 302 like Express res.redirect() for an HTML client */
   const found = (reply: FastifyReply, to: string) =>
@@ -173,8 +189,9 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
 
     // START_UI=react (U-061): a bare "/" page request opens the React app; "/?classic=1" (the
     // React app's links to today's UI) remembers the choice for this browser session and continues
-    // at a clean "/"; a Bitrix offer link `/?offer=<ANG number>` opens in the React app (U-075); any
-    // other query (?deal=, a malformed ?offer= …) is today's UI as before
+    // at a clean "/"; a Bitrix offer link `/?offer=<ANG number>` opens in the React app (U-075), so
+    // does an old address `/?entwurf=t-…` of an offer without a deal number; any other query
+    // (?deal=, a malformed ?offer= …) is today's UI as before
     if (reactStart && url.pathname === "/") {
       if (url.searchParams.get("classic") === "1") {
         url.searchParams.delete("classic");
@@ -182,6 +199,9 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
         return found(reply, "/" + (url.search || ""));
       }
       if (!url.search && !wantsClassic(req) && acceptsHtml(req)) return found(reply, "/app");
+      // an old bookmark / open tab of an offer without a deal number opens that offer in the React app
+      const entwurf = url.searchParams.get("entwurf");
+      if (entwurf !== null && !wantsClassic(req) && acceptsHtml(req)) return found(reply, await tempDraftAddress(req, entwurf));
       // U-075: the offer link written to Bitrix (`<base>/?offer=<number>`, format unchanged) opens that
       // stored offer in the React app (as „Öffnen“ with its number; types it cannot edit go on to today's UI)
       const offer = url.searchParams.get("offer") ?? "";
