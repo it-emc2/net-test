@@ -35,13 +35,13 @@ Status words: **built** (in React) · **partly** · **not built** · **dropped**
 | # | Item | Row | Why blocking |
 |---|---|---|---|
 | 1 | Offline / local-first saving is only in the old UI (add-ons `local-store.js`, `deal-draft.js`, `OfflineSaveQueue.js`); React has no service worker, no device-first write, no retry queue | A2-01, A2-02 | U-016 / ADR 025 are accepted as built — but only for today's UI. Work in a cellar without signal is lost in React |
-| 2 | Unsynced work in browser storage on the iPads (`oc-local`, `nt-offline-save-queue`, `nt-local-docs`, `nt-session-recovery`) has no reader in React except a list | A1-04, F-14…F-17 | Deleting the old UI strands offers that never reached the server |
+| 2 | Unsynced work in browser storage on the iPads (`oc-local`, `nt-offline-save-queue`, `nt-local-docs`, `nt-session-recovery`) has no reader in React except a list | A1-04, F-14…F-17 | Deleting the old UI strands offers that never reached the server **Closed 2026-12-07: named drafts are uploaded too (U-150); only other kinds and orphaned copies are counted.** |
 | 3 | Kosten „Bearbeiten“ per position (U-014) exists only as add-on `AO/kosten-edit.js` | A2-06 | Accepted feature; field workers lose it. Stored edits survive, editing does not |
 | 4 | „An Planung übergeben“ (deal → „Zuteilen“, P7-5 option A) exists only in `AO/ux.js` | A2-07 | Accepted feature; nobody moves the deal any more |
 | 5 | Arbeitszeit: suggestion table + „Vorschlag übernehmen“ and the cost overview; React links back to the old UI | A1-07, A2-08, A2-09 | Visible link to a page that would no longer exist |
 | 6 | Production still runs `START_UI=classic`, `SIGNING_UI=classic` (defaults `v2/packages/config/src/index.ts:54,58`) | A1-11, G-11, G-12 | Bitrix links, `/deal/…`, `/` and customer signing links open the old pages |
-| 7 | React needs `/assets/*` and `/configurator/*`, which are served only by the old-UI static catch-all | C-02, C-03 | Removing the catch-all breaks pictures in React and the Duschabtrennung model |
-| 8 | v2 tests and the image read golden fixtures, templates and `src/logic` from the old tree | C-*, E-* | Deleting `src/` breaks the build and the golden gate |
+| 7 | React needs `/assets/*` and `/configurator/*`, which are served only by the old-UI static catch-all | C-02, C-03 | Removing the catch-all breaks pictures in React and the Duschabtrennung model **Closed 2026-12-07 (ADR 042): own mounts; files not moved yet.** |
+| 8 | v2 tests and the image read golden fixtures, templates and `src/logic` from the old tree | C-*, E-* | Deleting `src/` breaks the build and the golden gate **Open on purpose (ADR 042): cannot move before the old UI is no longer served.** |
 | 9 | Owner decision on the office list „Pflegekassenanträge per emc2“ (+ CSV) | A2-12 | Not built, no decision found; may be in use by the office |
 
 ### Five items I am least sure about

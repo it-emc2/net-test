@@ -1,13 +1,13 @@
 // „Auf diesem Gerät gespeichert“: device-only work goes to the server from the React Hauptmenü
 // (legacy retirement A1-04, F-14…F-17). Fake IndexedDB in the shapes today's UI writes, fake server.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newQueryClient, Providers } from "../src/app/providers.js";
 import { DeviceDrafts } from "../src/features/home/DeviceDrafts.js";
 import { fakeIndexedDb } from "./fake-idb.js";
-import { historyRow, localDoc, localRec, queued, queuedDraft, seed, snapshot } from "./device-fixtures.js";
+import { historyRow, localDoc, localRec, queued, queuedDraft, queuedLog, seed, snapshot } from "./device-fixtures.js";
 import { fakeServer, NO_DRAFT, type Reply } from "./helpers.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -105,18 +105,61 @@ describe("device upload", () => {
     expect(screen.getByText("Serverfehler")).toBeInTheDocument();
   });
 
+  it("a named draft of the old app goes up as queued → queue record and readable copy deleted", async () => {
+    const dbs = fakeIndexedDb(seed({ queue: [queuedDraft("a")], docs: [localDoc()] }));
+    const srv = fakeServer({ "POST /api/drafts": { status: 201, body: { id: "d1", name: "Muster", offerType: "bu" } } });
+    show();
+    const row = await screen.findByText(/^Entwurf „Muster“ \(bisherige App\) · Badumbau · /);
+    expect(screen.getByTestId("device-status")).toHaveTextContent("1 Stand liegt nur auf diesem Gerät.");
+    expect(screen.queryByTestId("device-legacy-count")).toBeNull(); // the copy belongs to the row, not counted
+    await userEvent.setup().click(within(row.closest("li")!).getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(screen.getByTestId("device-uploaded")).toHaveTextContent("✓ übertragen"));
+    expect(srv.calls.find((c) => c.key === "POST /api/drafts")?.body).toEqual(queuedDraft("a").body);
+    expect(dbs["nt-offline-save-queue"]!.queue!.rows.size).toBe(0);
+    expect(dbs["nt-local-docs"]!.docs!.rows.size).toBe(0);
+    expect(screen.getByTestId("device-status")).toHaveTextContent("Auf diesem Gerät liegt nichts Ungesendetes.");
+  });
+
+  it("the same name saved twice offline: the first goes up, the copy stays for the second; the second meets the first → kept", async () => {
+    const dbs = fakeIndexedDb(seed({ queue: [queuedDraft("a"), queuedDraft("b", { createdAt: "2026-12-03T09:00:00.000Z" })], docs: [localDoc()] }));
+    const taken = { status: 409, body: { error: { code: "DUPLICATE", message: "Ein Entwurf mit diesem Namen existiert bereits für diesen Bereich", requestId: "t" } } };
+    fakeServer({ "POST /api/drafts": (b) => ((b as { clientSaveId: string }).clientSaveId === "a" ? { status: 201, body: { id: "d1" } } : taken) });
+    show();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Alle hochladen" }));
+    expect(await screen.findByTestId("device-summary")).toHaveTextContent("1 von 2 übertragen · 1 bleiben auf dem Gerät");
+    expect(screen.getByText(/Auf dem Server liegt schon ein anderer Entwurf mit diesem Namen/)).toBeInTheDocument();
+    expect([...dbs["nt-offline-save-queue"]!.queue!.rows.keys()]).toEqual(["b"]);
+    expect(dbs["nt-local-docs"]!.docs!.rows.size).toBe(1);
+  });
+
+  it("a named draft refused (409) or failing → nothing deleted on the device", async () => {
+    for (const reply of [
+      { status: 409, body: { error: { code: "DUPLICATE", message: "x", requestId: "t" } } },
+      { status: 500, body: { error: { code: "INTERNAL", message: "Serverfehler beim Speichern des Entwurfs", requestId: "t" } } },
+    ]) {
+      const dbs = fakeIndexedDb(seed({ queue: [queuedDraft("a")], docs: [localDoc()] }));
+      fakeServer({ "POST /api/drafts": reply });
+      show();
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Hochladen" }));
+      expect(await screen.findByText(reply.status === 409 ? /anderer Entwurf mit diesem Namen/ : "Serverfehler beim Speichern des Entwurfs")).toBeInTheDocument();
+      expect(dbs["nt-offline-save-queue"]!.queue!.rows.size + dbs["nt-local-docs"]!.docs!.rows.size).toBe(2);
+      cleanup();
+    }
+  });
+
   it("not uploadable stores are counted, deleted nothing, no confirmation line", async () => {
-    const dbs = fakeIndexedDb(seed({ queue: [queuedDraft("a")], docs: [localDoc()], snapshots: [["current", snapshot()]] }));
+    const dbs = fakeIndexedDb(seed({ queue: [queuedLog("a"), queuedDraft("b", { body: { name: "Muster" } })], docs: [localDoc("draft:bu:Alt")], snapshots: [["current", snapshot()]] }));
     fakeServer({});
     show();
     const counts = await screen.findAllByTestId("device-legacy-count");
     expect(counts.map((c) => c.textContent)).toEqual([
-      "1 ungesendete Speicherungen der bisherigen App (Entwürfe mit Namen) auf diesem Gerät – bitte im Büro melden.",
+      "2 weitere ungesendete Speicherungen der bisherigen App auf diesem Gerät (nicht hochladbar) – bitte im Büro melden.",
       "1 Entwürfe der bisherigen App nur auf diesem Gerät – bitte im Büro melden.",
       "1 Sicherungsstände der bisherigen App (Wiederherstellung) auf diesem Gerät.",
     ]);
     expect(screen.getByTestId("device-status")).toHaveTextContent("Auf diesem Gerät liegt noch Ungesendetes der bisherigen App.");
-    expect(dbs["nt-offline-save-queue"]!.queue!.rows.size + dbs["nt-local-docs"]!.docs!.rows.size).toBe(2);
+    expect(screen.queryByRole("button", { name: "Hochladen" })).toBeNull();
+    expect(dbs["nt-offline-save-queue"]!.queue!.rows.size + dbs["nt-local-docs"]!.docs!.rows.size).toBe(3);
   });
 
   it("empty device → one quiet confirmation line", async () => {

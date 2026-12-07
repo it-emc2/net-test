@@ -25,11 +25,14 @@ export function queued(id: string, f: Record<string, unknown> = {}) {
     createdAt, ...f,
   };
 }
-export function queuedDraft(id: string) {
+/** a named draft as DraftsManager.js saveDraftWithName() queues it */
+export function queuedDraft(id: string, f: Record<string, unknown> = {}) {
   const createdAt = "2026-12-03T08:00:00.000Z";
-  return { id, kind: "draft", offerKey: "draft:bu:Muster", url: "/api/drafts", body: { name: "Muster", offerType: "bu", payload: payload(), savedAt: createdAt, clientSaveId: id }, createdAt };
+  return { id, kind: "draft", offerKey: "draft:bu:Muster", url: "/api/drafts", body: { name: "Muster", offerType: "bu", payload: payload(), savedAt: createdAt, clientSaveId: id }, createdAt, ...f };
 }
-export const localDoc = () => ({ key: "draft:bu:Muster", kind: "draft", offerType: "bu", name: "Muster", payload: payload(), savedAt: "2026-12-03T08:00:00.000Z" });
+/** an audit event of the configurator (kind "log"): never uploaded from here */
+export const queuedLog = (id: string) => ({ id, kind: "log", offerKey: "", url: "/api/bitrix/log-action", body: { event: "x" }, createdAt: "2026-12-03T07:00:00.000Z" });
+export const localDoc = (key = "draft:bu:Muster") => ({ key, kind: "draft", offerType: "bu", name: "Muster", payload: payload(), savedAt: "2026-12-03T08:00:00.000Z" });
 export const snapshot = () => ({ payload: payload(), offerType: "bu", step: "Kundendaten", savedAt: "2026-12-03T08:01:00.000Z" });
 
 export { sentMark };

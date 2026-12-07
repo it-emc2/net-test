@@ -1,5 +1,5 @@
-// „Auf diesem Gerät gespeichert“ (U-016): work kept in this browser's storage. Drafts and offers that
-// never reached the server are uploaded from here („Hochladen“ / „Alle hochladen“, upload.ts); what
+// „Auf diesem Gerät gespeichert“ (U-016): work kept in this browser's storage. Drafts, offers and the
+// old app's named drafts that never reached the server are uploaded from here („Hochladen“ / „Alle hochladen“, upload.ts); what
 // cannot be uploaded safely is counted, so the office can check every tablet before the old UI goes.
 // When nothing unsent is left, one quiet line says so.
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,9 +11,9 @@ import { DeviceRow } from "./DeviceRow.js";
 import { deviceDrafts, removeDeviceDraft } from "./device.js";
 import { localDocs } from "./local-docs.js";
 import { queuedSaves } from "./offline-queue.js";
-import { deviceSummary, draftState, isTempKey, isUnsentDraft, isUploadableQueued, NEWER_ON_SERVER, shownDrafts, type DeviceDraft, type QueuedSave } from "./rules.js";
+import { deviceSummary, draftState, isTempKey, isUnsentDraft, isUploadableQueued, isUploadableQueuedDraft, NEWER_ON_SERVER, shownDrafts, type DeviceDraft, type QueuedSave } from "./rules.js";
 import { sessionSnapshots } from "./session-snapshots.js";
-import { uploadDeviceDraft, uploadQueuedOffer } from "./upload.js";
+import { uploadDeviceDraft, uploadQueuedDraft, uploadQueuedOffer } from "./upload.js";
 import { useDeviceUpload, type UploadJob } from "./useDeviceUpload.js";
 
 const TYPE_DE: Record<string, string> = { bu: "Badumbau", bwt: "Badewannentür", hl: "Handlauf", bl: "Badelift", ah: "Alltagshilfe", hms: "HMS", wd: "WD" };
@@ -45,24 +45,26 @@ export function DeviceDrafts() {
 
   const { queue, docs, snapshots } = old.data;
   const sum = deviceSummary(q.data, queue, docs, snapshots);
-  const offers = queue.filter(isUploadableQueued);
   const draftLabel = (r: DeviceDraft) => {
     const variant = variantName(r.key);
     return `${TYPE_DE[r.offerType ?? ""] ?? r.offerType} · ${r.title || "ohne Namen"} · ${isTempKey(r.key) ? "ohne Deal-Nummer" : `Deal ${r.key}`}${variant ? ` · Variante „${variant}“` : ""} · ${when(r.localAt)}`;
   };
   const draftJob = (r: DeviceDraft): UploadJob => ({ id: `d:${r.key}`, label: draftLabel(r), open: `/deal/${r.key}/${r.offerType}`, run: () => uploadDeviceDraft(r) });
   const offerJob = (o: QueuedSave): UploadJob => ({ id: `q:${o.id}`, label: `Angebot ${o.body?.offerNumber} (bisherige App) · ${when(o.createdAt)}`, open: "", run: () => uploadQueuedOffer(o) });
+  const namedJob = (o: QueuedSave): UploadJob => ({ id: `q:${o.id}`, label: `Entwurf „${o.body?.name}“ (bisherige App) · ${TYPE_DE[o.body?.offerType ?? ""] ?? o.body?.offerType} · ${when(o.createdAt)}`, open: "", run: () => uploadQueuedDraft(o) });
+  // the old app's queued saves that can go up, in the order they were saved
+  const oldApp = queue.flatMap((o) => (isUploadableQueued(o) ? [offerJob(o)] : isUploadableQueuedDraft(o) ? [namedJob(o)] : []));
   // all of them, also beyond the 8 lines shown
-  const jobs = [...q.data.filter((r) => r.dirty && !r.conflict).map(draftJob), ...offers.map(offerJob)]
+  const jobs = [...q.data.filter((r) => r.dirty && !r.conflict).map(draftJob), ...oldApp]
     .filter((j) => up.states[j.id]?.status !== "kept");
 
   const counts = [
-    sum.queuedOther ? `${sum.queuedOther} ungesendete Speicherungen der bisherigen App (Entwürfe mit Namen) auf diesem Gerät – bitte im Büro melden.` : "",
-    sum.localDocs ? `${sum.localDocs} Entwürfe der bisherigen App nur auf diesem Gerät – bitte im Büro melden.` : "",
+    sum.queuedOther ? `${sum.queuedOther} weitere ungesendete Speicherungen der bisherigen App auf diesem Gerät (nicht hochladbar) – bitte im Büro melden.` : "",
+    sum.orphanDocs ? `${sum.orphanDocs} Entwürfe der bisherigen App nur auf diesem Gerät – bitte im Büro melden.` : "",
     sum.snapshots ? `${sum.snapshots} Sicherungsstände der bisherigen App (Wiederherstellung) auf diesem Gerät.` : "",
   ].filter(Boolean);
 
-  if (!shown.length && !offers.length && !counts.length && !up.done.length && !up.summary) {
+  if (!shown.length && !oldApp.length && !counts.length && !up.done.length && !up.summary) {
     return <p data-testid="device-empty" className="m-0 text-muted-foreground">{NOTHING_UNSENT}</p>;
   }
   const del = async (r: DeviceDraft) => {
@@ -71,7 +73,7 @@ export function DeviceDrafts() {
     setConfirm("");
     await qc.invalidateQueries({ queryKey: ["device-drafts"] });
   };
-  const unsent = sum.unsentDrafts + sum.queuedOffers;
+  const unsent = sum.unsentDrafts + sum.queuedOffers + sum.queuedDrafts;
   return (
     <Card data-testid="device-drafts">
       <CardTitle>Auf diesem Gerät gespeichert</CardTitle>
@@ -101,10 +103,9 @@ export function DeviceDrafts() {
             </DeviceRow>
           );
         })}
-        {offers.map((o) => {
-          const job = offerJob(o);
-          return <DeviceRow key={job.id} label={job.label} state="● nicht übertragen" upload={up.states[job.id]} busyAll={up.running} onUpload={() => void up.upload(job)} />;
-        })}
+        {oldApp.map((job) => (
+          <DeviceRow key={job.id} label={job.label} state="● nicht übertragen" upload={up.states[job.id]} busyAll={up.running} onUpload={() => void up.upload(job)} />
+        ))}
         {up.done.map((d) => (
           <li key={d.id} data-testid="device-uploaded" className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <span className="min-w-60 flex-1">{d.label}</span>

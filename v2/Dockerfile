@@ -21,7 +21,10 @@ COPY src/public/referenz-manifest.js /app/src/public/referenz-manifest.js
 RUN npx tsc -b && npm run build -w @oc/web && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-bookworm-slim
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+# the build number the server answers on /api/version (the open React app compares it and offers
+# „Neu laden“ after a deployment): pass --build-arg BUILD_ID=<commit>; without it "dev" (no notice)
+ARG BUILD_ID=dev
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 BUILD_ID=$BUILD_ID
 WORKDIR /app/v2
 COPY --from=build /app/v2/package.json ./
 COPY --from=build /app/v2/node_modules ./node_modules

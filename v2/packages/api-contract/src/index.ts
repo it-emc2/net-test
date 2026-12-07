@@ -545,6 +545,18 @@ export function homeSearchRow(item: Record<string, any>, list: "search" | "deal"
 }
 /** a legacy draft (GET /api/drafts/:id) */
 export const LegacyDraftResponseSchema = z.looseObject({ id: z.unknown(), name: z.string().nullish(), offerType: z.string().nullish(), offerNumber: z.string().nullish(), payload: z.record(z.string(), z.unknown()).nullish() });
+/**
+ * A named draft of the OLD app (POST /api/drafts). In the contract only so the Hauptmenü can upload the
+ * named drafts the old app queued on a device (nt-offline-save-queue); goes when the old devices are
+ * drained. The body is replayed unchanged (other fields pass through); the upload relies on name,
+ * offerType, payload and clientSaveId. Create-only, one draft per (name, offerType): the same
+ * clientSaveId again → 200 with the stored draft (a replay), another draft of that name → 409 DUPLICATE.
+ */
+export const SaveLegacyDraftRequestSchema = z.looseObject({
+  name: z.string().trim().min(1), offerType: z.string().trim().min(1), payload: z.record(z.string(), z.unknown()),
+  clientSaveId: z.string().min(1), savedAt: z.string().optional(),
+});
+export const SaveLegacyDraftResponseSchema = z.looseObject({ id: z.unknown(), name: z.string().nullish(), offerType: z.string().nullish() });
 /** a stored offer (GET /api/offers/:offerNumber) */
 export const StoredOfferResponseSchema = z.looseObject({ ok: z.boolean().nullish(), offer: z.looseObject({ offerNumber: z.string(), offerType: z.string().nullish(), payload: z.record(z.string(), z.unknown()).nullish() }) });
 /** copies a legacy draft or a stored offer into the deal's draft (a new version; the source is only read) */
@@ -618,6 +630,8 @@ export const endpoints = {
   /** the legacy drafts + stored offers of a deal (up to 20 + 20), as today's rows of the deal dialog */
   homeByDeal: { method: "GET", path: "/api/offers/v2/by-deal/:dealId", response: HomeSearchResponseSchema },
   legacyDraft: { method: "GET", path: "/api/drafts/:id", response: LegacyDraftResponseSchema },
+  /** only for the device upload of the old app's queued named drafts (Hauptmenü); goes when the old devices are drained */
+  saveLegacyDraft: { method: "POST", path: "/api/drafts", request: SaveLegacyDraftRequestSchema, response: SaveLegacyDraftResponseSchema },
   storedOffer: { method: "GET", path: "/api/offers/:offerNumber", response: StoredOfferResponseSchema },
   /** a legacy draft / stored offer becomes a new version of the deal's draft (query variant=…); REVISION_CONFLICT when the draft moved on */
   importDealDraft: { method: "POST", path: "/api/deals/:dealId/draft/import", request: ImportDealDraftRequestSchema, response: SaveDealDraftResponseSchema },

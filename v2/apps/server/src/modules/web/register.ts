@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import compress from "@fastify/compress";
 import fastifyStatic from "@fastify/static";
-import mime from "mime-types";
 import { REWRITES, applyRewrites } from "./rewrites.js";
+import { existingFile as exists, legacyType as onSend, setLegacyType, staticType } from "./static-files.js";
+import { registerStaticMounts } from "./static-mounts.js";
 import { isAlwaysPublic, isPublicAsset, isPublicSigning } from "./ported/public-paths.js";
 import { isNewOfferType } from "@oc/domain";
 import { tokenFromHeaders, verifyToken } from "../../platform/auth.js";
@@ -33,6 +34,10 @@ export interface WebDeps {
   secureCookie?: boolean;
   /** START_UI=react: the offer type of the draft under a temporary key ("t-…"), null when there is none */
   tempDraftType?: (key: string) => Promise<string | null>;
+  /** served under /assets/* (React app pictures); default: <publicDir>/assets */
+  assetsDir?: string;
+  /** served under /configurator/*; default: <publicDir>/configurator */
+  configuratorDir?: string;
 }
 
 /** the built files of the React app (apps/web/dist) — from src/ and from the built dist/ alike */
@@ -69,17 +74,11 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
 
 
   const loggedIn = (req: FastifyRequest) => !!verifyToken(tokenFromHeaders(req.headers), d.authSecret);
-  const exists = (rootIn: string, rel: string) => {
-    const root = path.resolve(rootIn);
-    const full = path.resolve(root, rel);
-    if (full !== root && !full.startsWith(root + path.sep)) return null; // no path traversal
-    try { return fs.statSync(full).isFile() ? full : null; } catch { return null; }
-  };
   const injected = (d.indexInjections ?? []).join("\n");
   const rewritten: Record<string, string> = {};
   /** any page from today's UI: shim first in <head>; the main page also gets the add-ons */
   const sendHtml = (reply: FastifyReply, file: string) => {
-    (reply.request as any).ocType = "text/html; charset=utf-8";
+    setLegacyType(reply.request, "text/html; charset=utf-8");
     let html = injectHead(fs.readFileSync(path.join(d.publicDir, file), "utf8"));
     if (file === "index.html" && injected) html = html.replace("</body>", `${injected}\n</body>`);
     return reply.type("text/html; charset=UTF-8").send(html);
@@ -167,21 +166,14 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
   app.get("/app", { config: { public: true } }, reactApp);
   app.get("/app/*", { config: { public: true } }, reactApp);
 
+  // ---- pictures and configurator data the React app needs: own folders, own mounts (more specific
+  // than the catch-all below, so they never reach today's SPA fallback)
+  registerStaticMounts(app, {
+    assetsDir: d.assetsDir ?? path.join(d.publicDir, "assets"),
+    configuratorDir: d.configuratorDir ?? path.join(d.publicDir, "configurator"),
+  });
+
   // ---- everything else: legacy authGate rules + express.static + SPA fallback
-  // Content-Type exactly like legacy: Express static (send@1 → mime-types 3 contentType), plus the
-  // explicit types of the legacy pdf.js and Font Awesome mounts
-  const FA: Record<string, string> = { ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf" };
-  const staticType = (p: string) => {
-    const ext = path.extname(p).toLowerCase();
-    if (p.startsWith("/pdfjs/") && (ext === ".js" || ext === ".mjs")) return "application/javascript; charset=utf-8";
-    if (p.startsWith("/vendor/fontawesome/") && FA[ext]) return FA[ext];
-    return mime.contentType(ext) || "application/octet-stream";
-  };
-  const onSend = async (req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
-    const t = (req as any).ocType as string | undefined;
-    if (t && reply.statusCode === 200) reply.header("content-type", t);
-    return payload;
-  };
   app.get("/*", { config: { public: true }, onSend }, async (req, reply) => {
     const url = new URL(req.url, "http://x");
     const p = decodeURIComponent(url.pathname);
@@ -224,20 +216,20 @@ export async function registerWeb(app: FastifyInstance, d: WebDeps) {
     if (p.startsWith("/pdfjs/")) {
       const f = exists(path.join(d.publicDir, "pdfjs"), p.slice("/pdfjs/".length));
       if (!f) return reply.status(404).send("Not Found");
-      (req as any).ocType = staticType(p);
+      setLegacyType(req, staticType(p));
       return reply.sendFile(p.slice("/pdfjs/".length), path.join(d.publicDir, "pdfjs"));
     }
     if (p.startsWith("/vendor/fontawesome/")) {
       const rel = p.slice("/vendor/fontawesome/".length);
       if (!exists(d.fontAwesomeDir, rel)) return reply.status(404).send("Not Found");
-      (req as any).ocType = staticType(p);
+      setLegacyType(req, staticType(p));
       return reply.sendFile(rel, d.fontAwesomeDir);
     }
 
     const rel = p.endsWith("/") ? `${p}index.html` : p;
     if (rel === "/index.html") return sendIndex(reply);
     if (exists(d.publicDir, rel.slice(1))) {
-      (req as any).ocType = staticType(rel);
+      setLegacyType(req, staticType(rel));
       const file = rel.slice(1);
       if (REWRITES[file]) { // P7-4: confirm() → in-page dialog (web/rewrites.ts)
         rewritten[file] ??= applyRewrites(file, fs.readFileSync(path.join(d.publicDir, file), "utf8"));

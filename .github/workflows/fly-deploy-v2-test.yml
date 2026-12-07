@@ -19,5 +19,6 @@ jobs:
       - run: >
           flyctl deploy . --config v2/deploy/fly/app.fly.toml --dockerfile v2/Dockerfile
           --ignorefile v2/Dockerfile.dockerignore --remote-only
+          --build-arg BUILD_ID=${{ github.sha }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_V2_TEST }}
