@@ -15,6 +15,7 @@ import { usePrefs } from "../../../shared/lib/prefs.js";
 import { isRetryable } from "../../../shared/offline/retry-policy.js";
 import { applySnapshot, dropSnapshot, hasSnapshot, settleSnapshot, useDeviceCopy, writeSnapshot } from "./device-copy.js";
 import { forgetUnanswered, hasUnanswered, ownSaveVersion, pauseRetry, rememberUnanswered, scheduleRetry, sendKey, stopRetry } from "./save-retry.js";
+import { openedEvent } from "./opened-rules.js";
 import { useOfferStore, type OpenVariant } from "./store.js";
 import { snapshotKey, variantOfType, variantQuery } from "./variants.js";
 
@@ -99,6 +100,7 @@ export function useOpenOffer(dealId: string, type: NewOfferType, variant?: strin
         if (applySnapshot(dealId, v, type, 0)) return say(variant && variant !== FIRST_VARIANT_ID ? { status: "moved", variantId: FIRST_VARIANT_ID } : { status: "ready" });
         useOfferStore.getState().start(type, { date: todayIso(), ...(pricingRules ? { pricingRules } : {}) }, dealId, v);
         takePrefill(dealId);
+        void call("logAction", { body: openedEvent(dealId, type) }).catch(() => undefined); // as today, once per new offer
         say(variant && variant !== FIRST_VARIANT_ID ? { status: "moved", variantId: FIRST_VARIANT_ID } : { status: "ready" });
       });
     };
