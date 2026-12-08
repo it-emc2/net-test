@@ -9,7 +9,11 @@
 //    bonus below the threshold stays ticked but is not priced (main d0528418)
 //  - the attachments: the offer PDF (always), then the enclosed documents — for Alltagshilfe its
 //    own set, of which a Selbstzahler gets neither Abtretung nor Vollmacht
+//  - the Handlauf-Zeichnung (handlauf-send.ts) is listed when a rail has a plan; it can be taken
+//    out like an enclosed document and put back
 //  - stored: `mail` { auftragId, to, subject, body } and `auftragId`
+import { DRAWING_ID, drawingName, hasDrawing } from "./handlauf-send.js";
+
 type Fields = Record<string, unknown>;
 const obj = (v: unknown): Fields => (v && typeof v === "object" && !Array.isArray(v) ? (v as Fields) : {});
 const str = (v: unknown) => String(v ?? "").trim();
@@ -170,8 +174,11 @@ export function attachments(offer: Fields, removed: readonly string[] = []): Att
   const ah = typeOf(offer) === "ah", out = new Set(excluded(offer, removed));
   if (ah && kdOf(offer).payer === "Selbstzahler") { out.add("abtretung_ah"); out.add("vollmacht"); }
   return [{ id: "angebot", name: `${str(offer.offerNumber) || "Angebot"}.pdf`, meta: "Angebots-PDF", fixed: true },
-    ...(ah ? AH_PRESETS : PRESETS).filter((p) => !out.has(p.id)).map((p) => ({ id: p.id, name: p.name, meta: "Default", fixed: false }))];
+    ...(ah ? AH_PRESETS : PRESETS).filter((p) => !out.has(p.id)).map((p) => ({ id: p.id, name: p.name, meta: "Default", fixed: false })),
+    ...(hasDrawing(offer) && !out.has(DRAWING_ID) ? [{ id: DRAWING_ID, name: drawingName(str(offer.offerNumber)), meta: "Handlauf-Zeichnung", fixed: false }] : [])];
 }
+/** the drawing was taken out of this mail and can be put back */
+export const drawingRemoved = (offer: Fields, removed: readonly string[] = []): boolean => hasDrawing(offer) && removed.includes(DRAWING_ID);
 export const countText = (n: number): string => (n === 1 ? "1 Datei" : `${n} Dateien`);
 
 // ---- the preview of the mail ----

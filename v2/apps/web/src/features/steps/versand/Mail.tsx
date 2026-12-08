@@ -6,9 +6,10 @@
 // (drag and drop, paste, "Datei auswählen"); the product-picture PDF is gone.
 import { FileCheck, FilePen, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { Check, DropZone, Field, TextAreaField, cn } from "../../../shared/ui/index.js";
+import { Button, Check, DropZone, Field, TextAreaField, cn } from "../../../shared/ui/index.js";
 import { useOfferStore, usePrice } from "../../offer/index.js";
-import { attachments, bonusKey, bonusNeuFor, ccDefault, countText, mailChanges, previewHtml, touchedOf, type MailField, type Touched } from "./mail-rules.js";
+import { DRAWING_ID } from "./handlauf-send.js";
+import { attachments, drawingRemoved, bonusKey, bonusNeuFor, ccDefault, countText, mailChanges, previewHtml, touchedOf, type MailField, type Touched } from "./mail-rules.js";
 import { TEXT, addFiles, fileSize, isDocx } from "./send-rules.js";
 
 type Offer = Record<string, unknown>;
@@ -69,6 +70,7 @@ export function Mail() {
           {files.map((f) => <FileRow key={f.id} name={f.name} meta={f.meta} fixed={f.fixed} onRemove={() => st().remember("mailRemoved", [...removed, f.id])} />)}
           {uploads.map((f, i) => <FileRow key={`u${i}`} name={f.name} meta={`Hinzugefügt · ${fileSize(f.size)}`} onRemove={() => st().remember("mailUploads", uploads.filter((_, j) => j !== i))} />)}
         </ul>
+        {drawingRemoved(offer, removed) ? <div><Button variant="secondary" data-testid="zf-mail-drawing-back" onClick={() => st().remember("mailRemoved", removed.filter((id) => id !== DRAWING_ID))}>Handlauf-Zeichnung wieder anhängen</Button></div> : null}
         <DropZone id="zf-mail-add" data-testid="zf-mail-drop" title="Dateien hier ablegen, einfügen (⌘V) oder auswählen" hint="Gehen als Anhang mit der E-Mail an den Kunden."
           onFiles={(added) => st().remember("mailUploads", addFiles((st().scratch.mailUploads as File[] | undefined) ?? [], added))} />
       </div>

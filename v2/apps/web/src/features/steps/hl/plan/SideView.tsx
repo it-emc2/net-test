@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import type { Plan } from "./model.js";
 import { sideGeo, type SidePoint } from "./geometry.js";
-import { Defs, METAL, PointTarget, Rail, TXT, TXT_B, useIds, type Ids } from "./svg.js";
+import { Defs, EndPiece, METAL, PointTarget, Rail, TXT, TXT_B, railOpacity, useIds, type Ids } from "./svg.js";
 
 function Mark({ p, ids }: { p: SidePoint; ids: Ids }) {
   const t = p.label ? <text className={TXT} x={p.label.x} y={p.label.y} textAnchor="middle">{p.label.text}</text> : null;
@@ -25,7 +25,8 @@ function Mark({ p, ids }: { p: SidePoint; ids: Ids }) {
   return <circle cx={p.px} cy={p.py + 16} r="6" fill="none" stroke={METAL.free} strokeWidth="1.5" strokeDasharray="3 2" />;
 }
 
-export function SideView({ plan, sel, onSelect }: { plan: Plan; sel: [number, number] | null; onSelect: (i: number, q: number) => void }) {
+/** `section`: the selected section (its rail full strength, the others dimmed), null = none */
+export function SideView({ plan, sel, section, onSelect }: { plan: Plan; sel: [number, number] | null; section: number | null; onSelect: (i: number, q: number) => void }) {
   const g = useMemo(() => sideGeo(plan), [plan]);
   const ids = useIds();
   return (
@@ -36,7 +37,7 @@ export function SideView({ plan, sel, onSelect }: { plan: Plan; sel: [number, nu
           <path d={s.fill} fill={`url(#${ids.step})`} />
           <path d={s.edge} fill="none" stroke={METAL.edge} strokeWidth="1.6" />
           {s.points.map((p) => <Mark key={p.q} p={p} ids={ids} />)}
-          <Rail s={s.rail} w={6} />
+          <g opacity={railOpacity(i, section)} data-rail={i}><Rail s={s.rail} w={6} /></g>
           <text className={TXT_B} x={s.label.x} y={s.label.y} textAnchor="middle">{s.label.text}</text>
         </g>
       ))}
@@ -49,7 +50,7 @@ export function SideView({ plan, sel, onSelect }: { plan: Plan; sel: [number, nu
           {j.label ? <text className={TXT} x={j.label.x} y={j.label.y} textAnchor="middle">{j.label.text}</text> : null}
         </g>
       ))}
-      {g.ends.map(([x, y], k) => <circle key={k} cx={x} cy={y} r="5" fill={METAL.end} />)}
+      {g.ends.map((e, k) => <g key={k} opacity={railOpacity(k === 0 ? 0 : plan.sections.length - 1, section)}><EndPiece e={e} w={6} ids={ids} which={k === 0 ? "start" : "end"} /></g>)}
       {g.sections.flatMap((s) => s.points).map((p) => (
         <PointTarget key={`${p.i}-${p.q}`} i={p.i} q={p.q} kind={p.kind} selected={!!sel && sel[0] === p.i && sel[1] === p.q} onSelect={onSelect} ring={[p.px, p.py + 16]}>
           <rect x={p.px - 14} y={p.py - 6} width="28" height={p.gy - p.py + 10} fill="transparent" />

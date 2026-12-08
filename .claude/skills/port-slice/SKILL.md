@@ -59,6 +59,7 @@ Write the rules down as the comment header of the new `rules.ts` (see `versand/s
 | Server | `v2/apps/server/src/modules/<topic>/` | error shape `{error:{code,message,requestId}}` |
 
 UI rules: ≥16 px text, ≥48 px targets, German "Sie", in-page dialogs (no `alert/confirm`), `data-testid` on sections. Lazy route per step; no `document`/`window` listeners.
+Fields: read `v2/apps/web/src/shared/ui/README.md` first — Safari on the iPad draws `<select>` and `type="number"` itself, so they look different than on the PC; use the shared kit (chips, `Stepper`, `Input`).
 
 ## 5. Replay test
 

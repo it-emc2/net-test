@@ -11,6 +11,8 @@ import { vigorPriceFetcher } from "./integrations/vigor.js";
 import { registerOffersExternal, registerOffersRead, registerOffersWrite, resolveAnsprechpartner } from "./modules/offers/index.js";
 import { getDealDraft, registerDealDrafts } from "./modules/deal-drafts/index.js";
 import { registerEinbauskizze } from "./modules/einbauskizze/index.js";
+import { registerHandlaufPlan } from "./modules/handlauf-plan/index.js";
+import { registerOfferPhotos } from "./modules/offer-photos/index.js";
 import { registerSends } from "./modules/sends/index.js";
 import { createSentAwarePricing, sentOfferRecorder } from "./modules/sends/index.js";
 import { registerOfferNumbers } from "./modules/sends/index.js";
@@ -124,6 +126,7 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
     },
   });
   const deals = dealWrites(bitrix, { offerLinkBase: cfg.OFFER_LINK_BASE });
+  await registerOfferPhotos(app, { deals });
   await registerDealDrafts(app, {
     // the monthly amount of a handed-over Alltagshilfe offer, for the variant panel (ADR 028)
     ahAmountOf: (payload, reading) => ahTotalsOfPayload(payload, undefined, reading).customerAmount,
@@ -139,6 +142,8 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   });
   // Einbauskizze: the sheet for the Handwerker from the saved draft (U-112)
   await registerEinbauskizze(app, { pdf: pdfEngine });
+  // Handlauf: the drawings as one PDF (customer mail, Bitrix) and the photos of the stairs (ADR 045, owner 2026-12-08)
+  await registerHandlaufPlan(app, { pdf: pdfEngine });
   await registerCustomers(app);
   // the public config tells the web app the feature exists (KASSENANTRAG-PLAN §13); absent = off
   await registerAdmin(app, { businessConfig, authSecret: cfg.AUTH_SECRET, secureCookie, publicFlags: cfg.KASSENANTRAG ? { KASSENANTRAG: true } : {} });

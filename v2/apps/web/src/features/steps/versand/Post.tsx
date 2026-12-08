@@ -21,6 +21,7 @@ import { historyChanged } from "./Verlauf.js";
 import { StopActions } from "./NeueVersion.js";
 import { NOTHING, NeedsNewVersion, refusal, saveBeforeSend, setStop } from "./version.js";
 import { TEXT as SIGN, canPostSigned, signedLetter, signedParts, signedSent, type SignedDoc } from "./sign-rules.js";
+import { PHOTOS_FILE_FAILED, drawingJob, photoCount } from "./handlauf-send.js";
 import { TEXT as SEND_TEXT, bitrixJobs, errorOf, filedName, materialCodes, missingMain, type MainItem } from "./send-rules.js";
 
 type Offer = Record<string, any>;
@@ -125,7 +126,8 @@ async function send(io: { ask: (a: Omit<Ask, "resolve">) => Promise<boolean>; as
   }
   // the same documents the mail files in Bitrix — best effort: one that cannot be made is named in the comment
   const docWarnings: string[] = [], bitrixDocs: { filename: string; base64: string }[] = [];
-  for (const job of bitrixJobs(type, number, false, new Date())) { // one time for all cart files of this send
+  // the Handlauf-Zeichnung is filed only: the letter carries the offer and its enclosed documents
+  for (const job of [...bitrixJobs(type, number, false, new Date()), ...drawingJob(payload, number)]) { // one time for all cart files of this send
     say("info", `Erzeuge ${job.label} …`);
     try {
       const file = await postForFile(job.path, payload);
@@ -165,6 +167,7 @@ async function send(io: { ask: (a: Omit<Ask, "resolve">) => Promise<boolean>; as
     say("error", `${text} – ${warn}`);
     toast.warning("Bitrix-Ablage fehlgeschlagen", { description: warn });
   } else say("success", text);
+  if (photoCount(payload)) void call("offerPhotosFileToDeal", { body: payload }).catch(() => toast.warning("Fotos nicht im Deal abgelegt", { description: PHOTOS_FILE_FAILED }));
   st().remember("postSent", true); // one tap, at most one letter
   st().remember("internalNote", "");
   const sentOffer = { ...offerNow(), offerNumber: number };

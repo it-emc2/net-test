@@ -8,3 +8,4 @@ export * from "./pflegekassen.js";
 export * from "./kassenantrag.js";
 export * from "./einbauskizze.js";
 export * from "./insured-data.js";
+export * from "./offer-photos.js";

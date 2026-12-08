@@ -9,7 +9,7 @@ import {
   asksFrequency, landlordText, ownershipFromKundendaten, ownershipShown, pickFrequency, pickOwnership,
   INSURED_FIELDS, asksSecondPerson, personLabel, withAnswers,
 } from "../src/features/steps/kundendaten/kassenantrag-rules.js";
-import { asIs, fitSize, jpegName } from "../src/features/steps/kundendaten/photo-reduce.js";
+import { asIs, fitSize, jpegName } from "../src/shared/lib/photo-reduce.js";
 import { flagOn } from "../src/shared/lib/feature-flags.js";
 
 const kasse = (id: string) => PFLEGEKASSEN.find((k) => k.id === id)!;

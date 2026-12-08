@@ -18,6 +18,7 @@ import { historyChanged } from "./Verlauf.js";
 import { StopActions } from "./NeueVersion.js";
 import { NOTHING, NeedsNewVersion, refusal, saveBeforeSend, setStop } from "./version.js";
 import { ccDefault, excluded, touchedOf, type Touched } from "./mail-rules.js";
+import { PHOTOS_FILE_FAILED, drawingJob, drawingToCustomer, photoCount } from "./handlauf-send.js";
 import {
   TEXT, atLocal, bitrixJobs, done, filedName, errorOf, filingFailed, materialCodes, missingMain, movePayload, movedText, sending, sentTitle, started,
   type MainItem, type SentResult,
@@ -67,6 +68,14 @@ async function post(form: FormData): Promise<Response> {
   }
 }
 
+/** the photos of the stairs to the deal's timeline; a failure is a warning, the send stands */
+function filePhotos(payload: Offer) {
+  void call("offerPhotosFileToDeal", { body: payload }).catch(() => {
+    push("warning", PHOTOS_FILE_FAILED);
+    toast.warning("Fotos nicht im Deal abgelegt", { description: PHOTOS_FILE_FAILED });
+  });
+}
+
 function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (items: MainItem[]) => Promise<boolean>, onSent: (s: Sent) => void) {
   const { dealId: key = "", type: typeParam = "" } = useParams();
   const navigate = useNavigate();
@@ -102,12 +111,13 @@ function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (i
       const edited = (scratch.editedDocx as File | null | undefined) ?? null;
       if (edited) push("info", `Geänderte DOCX wird verwendet: ${edited.name}`);
       // the documents for Bitrix first: none missing, or nothing goes out
-      const docs: File[] = [];
-      for (const job of bitrixJobs(type, number, !!edited, new Date())) { // one time for all cart files of this send
+      const removed = (scratch.mailRemoved as string[] | undefined) ?? [];
+      const docs: File[] = [], toCustomer: File[] = []; // the Handlauf-Zeichnung goes with the mail unless taken out of its list
+      for (const job of [...bitrixJobs(type, number, !!edited, new Date()), ...drawingJob(offer, number)]) { // one time for all cart files of this send
         push("info", `Erzeuge ${job.label} …`);
         try {
           const file = await postForFile(job.path, payload);
-          if (file.status !== 204) docs.push(new File([file.blob], filedName(job, file.filename), { type: file.type }));
+          if (file.status !== 204) (("mail" in job) && drawingToCustomer(offer, removed) ? toCustomer : docs).push(new File([file.blob], filedName(job, file.filename), { type: file.type }));
         } catch (err) {
           if (job.optional) continue;
           throw new Error(`${job.label} konnte nicht erzeugt werden: ${messageOf(err)}`);
@@ -127,7 +137,7 @@ function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (i
       form.append("offerNumber", number);
       form.append("offerType", type);
       form.append("payload", JSON.stringify(payload));
-      form.append("excludePreset", JSON.stringify(excluded(offer, (scratch.mailRemoved as string[] | undefined) ?? [])));
+      form.append("excludePreset", JSON.stringify(excluded(offer, removed)));
       form.append("excludeBitrixPresets", "");
       form.append("includeProductImages", ""); // no product-picture PDF (removed, U-024)
       form.append("dealId", deal);
@@ -135,7 +145,7 @@ function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (i
       form.append("sendId", crypto.randomUUID());
       const variantId = sendVariantOf(st(), deal); // the variant this mail is a send of (ADR 027 A)
       if (variantId) form.append("variantId", variantId);
-      for (const f of (scratch.mailUploads as File[] | undefined) ?? []) form.append("attachments", f, f.name);
+      for (const f of [...toCustomer, ...((scratch.mailUploads as File[] | undefined) ?? [])]) form.append("attachments", f, f.name);
       for (const d of docs) form.append("bitrixDocs", d, d.name);
       if (edited) form.append("editedDocx", edited, edited.name);
 
@@ -155,6 +165,7 @@ function useSend(ask: (a: Omit<Ask, "resolve">) => Promise<boolean>, askMain: (i
 
       st().remember("internalNote", "");
       historyChanged();
+      if (photoCount(payload)) filePhotos(payload); // after the mail went out; never holds the send up
       const filing = result.bitrixComment;
       if (filing?.ok === false) {
         const text = filingFailed(String(filing.error ?? "").trim());

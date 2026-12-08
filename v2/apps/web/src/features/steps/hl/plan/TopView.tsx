@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { KIND_SHORT, type Plan } from "./model.js";
 import type { TopPoint } from "./geometry.js";
 import { topGeo, type Ghost } from "./top-geometry.js";
-import { Defs, METAL, PointTarget, Rail, TXT, TXT_B, useIds, type Ids } from "./svg.js";
+import { Defs, EndPiece, METAL, PointTarget, Rail, TXT, TXT_B, railOpacity, useIds, type Ids } from "./svg.js";
 
 function Mark({ p, ids }: { p: TopPoint; ids: Ids }) {
   const [ox, oy] = p.on;
@@ -20,7 +20,8 @@ function Mark({ p, ids }: { p: TopPoint; ids: Ids }) {
   return <circle cx={p.px} cy={p.py} r="5" fill="none" stroke={METAL.free} strokeWidth="1.5" strokeDasharray="3 2" />;
 }
 
-export function TopView({ plan, ghosts, sel, onSelect }: { plan: Plan; ghosts: readonly Ghost[]; sel: [number, number] | null; onSelect: (i: number, q: number) => void }) {
+/** `section`: the selected section (its rail full strength, the others dimmed), null = none */
+export function TopView({ plan, ghosts, sel, section, onSelect }: { plan: Plan; ghosts: readonly Ghost[]; sel: [number, number] | null; section: number | null; onSelect: (i: number, q: number) => void }) {
   const g = useMemo(() => topGeo(plan, ghosts), [plan, ghosts]);
   const ids = useIds();
   return (
@@ -39,7 +40,7 @@ export function TopView({ plan, ghosts, sel, onSelect }: { plan: Plan; ghosts: r
           {s.arrow ? <g><line {...s.arrow.line} stroke="currentColor" strokeWidth="2" /><circle cx={s.arrow.dot[0]} cy={s.arrow.dot[1]} r="3" fill="currentColor" /><polygon points={s.arrow.head} fill="currentColor" /></g> : null}
           <text className={TXT_B} x={s.label.x} y={s.label.y} textAnchor="middle">{s.label.text}</text>
           {s.wall ? <line {...s.wall} stroke={METAL.wall} strokeOpacity=".55" strokeWidth="6" /> : null}
-          <Rail s={s.rail} w={5} />
+          <g opacity={railOpacity(i, section)} data-rail={i}><Rail s={s.rail} w={5} /></g>
         </g>
       ))}
       {g.sections.map((s, i) => (
@@ -48,7 +49,7 @@ export function TopView({ plan, ghosts, sel, onSelect }: { plan: Plan; ghosts: r
           {s.joint ? <circle cx={s.joint[0]} cy={s.joint[1]} r="6" fill={`url(#${ids.ros})`} stroke={METAL.joint} strokeWidth="2.5" /> : null}
         </g>
       ))}
-      {g.ends.map(([x, y], k) => <circle key={k} cx={x} cy={y} r="4.5" fill={METAL.end} />)}
+      {g.ends.map((e, k) => <g key={k} opacity={railOpacity(k === 0 ? 0 : plan.sections.length - 1, section)}><EndPiece e={e} w={5} ids={ids} which={k === 0 ? "start" : "end"} /></g>)}
       {g.sections.flatMap((s) => s.points).map((p) => (
         <PointTarget key={`${p.i}-${p.q}`} i={p.i} q={p.q} kind={p.kind} selected={!!sel && sel[0] === p.i && sel[1] === p.q} onSelect={onSelect} ring={[p.px, p.py]}>
           <circle cx={p.px} cy={p.py} r="14" fill="transparent" />
