@@ -3,6 +3,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
+import { ownStockText } from "../src/features/steps/fussboden/wand.js";
 import { articlesOfCard, panelsOf, selectionOf, type Full } from "../src/features/steps/wandverkleidung/selection-rules.js";
 import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import vigour from "./fixtures/wv-vigour.json" with { type: "json" };
@@ -71,5 +72,28 @@ describe("Wandverkleidung „Ihre Auswahl“ — on the step", () => {
     act(() => setCustomerMode(true));
     expect(part(card, "price")).toBe("3 Stück");
     expect(part(card, "own")).toBeNull();
+  });
+});
+
+describe("own stock on the VIGOUR colour tiles (today's `.wv-tile-own-badge`)", () => {
+  it("rules: the widths in stock, none → nothing; Sonderdekor and unknown colours have none", () => {
+    expect(ownStockText({ V3WVK02: 4, V3WV02: 1 }, "Stein grau")).toBe("Lager: 997: 4 / 1497: 1");
+    expect(ownStockText({ V3WV02: 2 }, "stein grau")).toBe("Lager: 1497: 2");
+    expect(ownStockText({ V3WVK02: 0 }, "Stein grau")).toBe("");
+    expect(ownStockText({ V3WVK09: 3 }, "Sonderdekor")).toBe("");
+    expect(ownStockText({ V3WVK09: 3 }, "Lila")).toBe("");
+  });
+
+  it("on the step: the tile shows our stock, the Kundenmodus hides it", async () => {
+    fakeServer({ ...BASE, "GET /admin/api/config/public": { body: { WV_OWN_LAGER: { V3WVK02: 4, V3WV02: 1 } } }, "GET /api/vigor-prices?ids=V3WVK02&full=1": { body: vigour.vigorPrices.V3WVK02 } });
+    renderApp(`/deal/${KEY}/bu/Wandverkleidung`);
+    await screen.findByRole("heading", { name: "Wandverkleidung" });
+    act(() => useOfferStore.getState().patch("wandverkleidung" as never, STEIN_GRAU as never));
+    const colors = await screen.findByTestId("vgs-colors");
+    const own = (code: string) => colors.querySelector(`[data-code="${code}"] [data-part="own"]`)?.textContent ?? null;
+    await waitFor(() => expect(own("Stein grau")).toBe("Lager: 997: 4 / 1497: 1"));
+    expect(own("Marmor weiß")).toBeNull();
+    act(() => setCustomerMode(true));
+    expect(own("Stein grau")).toBeNull();
   });
 });
