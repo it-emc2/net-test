@@ -26,8 +26,8 @@ import {
   statusLine, statusOf, toggleExisting, toggleHard,
   type Answers, type Existing, type Frequency, type Helper, type Ownership, type YesNo,
 } from "./kassenantrag-rules.js";
-import { reducePhoto } from "./photo-reduce.js";
-import { toBase64 } from "./uploads.js";
+import { toBase64 } from "../../../shared/lib/base64.js";
+import { reducePhoto } from "../../../shared/lib/photo-reduce.js";
 
 const KD = "Kundendaten";
 type Fields = Record<string, unknown>;

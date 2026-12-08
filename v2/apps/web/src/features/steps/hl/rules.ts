@@ -95,6 +95,10 @@ export function workOf(hl: Fields): Work {
 }
 
 export const finishFor = (c: Config) => (c.area === "outside" ? OUTSIDE_FINISH : c.finish);
+/** the finish a position shows: only the fittings that come in a finish (the Zuschnitt, filed
+ *  under the tube families, and the further products have none) */
+export const finishOfLine = (c: Config, e: Entry): string =>
+  (FITTING_FAMILIES as readonly string[]).includes(e.family) || (OUTSIDE_FITTING_FAMILIES as readonly string[]).includes(e.family) ? finishFor(c) || "" : "";
 export const tubeEntries = (cat: Catalog, area: Area, family: string): Entry[] => cat.entries.filter((e) => e.family === family && e.areas.includes(area as "inside") && e.product?.productId !== "FF_SL01");
 export const tubeTabs = (cat: Catalog, area: Area): string[] => (area ? TUBE_GROUPS[area].filter((f) => tubeEntries(cat, area, f).length) : []);
 /** the tab the tube step shows (today's render sets it on the configuration) */
@@ -181,7 +185,7 @@ export interface Row { kind: "tube" | "fit" | "sonder"; key: string; name: strin
 export function rowsOf(c: Config, cat: Catalog): Row[] {
   const out: Row[] = [];
   for (const [key, m] of Object.entries(c.tubes)) { const q = num(m), e = cat.byKey.get(key); if (q <= 0 || !e) continue; const p = num(e.product.price); out.push({ kind: "tube", key, name: e.label || productVariant(e.product), sub: e.product.productId || "", qty: q, unit: "m", price: p, total: q * p }); }
-  for (const [key, n] of Object.entries(c.fittings)) { const q = num(n), e = cat.byKey.get(key); if (q <= 0 || !e) continue; const p = num(e.product.price); out.push({ kind: "fit", key, name: e.label || productVariant(e.product), sub: finishFor(c) || "", qty: q, unit: "Stk.", price: p, total: q * p }); }
+  for (const [key, n] of Object.entries(c.fittings)) { const q = num(n), e = cat.byKey.get(key); if (q <= 0 || !e) continue; const p = num(e.product.price); out.push({ kind: "fit", key, name: e.label || productVariant(e.product), sub: finishOfLine(c, e), qty: q, unit: "Stk.", price: p, total: q * p }); }
   c.sonderprodukte.forEach((s, i) => { const q = num(s.qty), p = price(s); if (q <= 0 || !s.name || p <= 0) return; out.push({ kind: "sonder", key: String(i), name: s.name, sub: s.articleId || "", qty: q, unit: "Stk.", price: p, total: q * p }); });
   return out;
 }

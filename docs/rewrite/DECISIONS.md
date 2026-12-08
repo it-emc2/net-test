@@ -776,3 +776,29 @@ Tests: `apps/server/test/legacy-calls.test.ts`; `apps/web/test/copy-payload.test
 **Known gaps.** The old app shows a planned configuration with its parts but not the drawing, and saving there drops `plan` if the old page rebuilds the state (not tried). The compact controls are 40 px high, below the 48 px target of the port-slice skill, by the owner's wish for compact rows. Not tried on an iPad.
 
 Tests: `apps/web/test/hl-plan.test.ts`, `hl-konfigurator.test.tsx`, `hl-alt.test.tsx`, `hl-varianten.test.tsx`.
+
+## ADR 046 — Handlauf: photos outside the offer, the drawing as a PDF (owner, 2026-12-08)
+
+**Context.** The owner wants photos of the stairs in the Handlauf step (to Bitrix, small database, visible again on reopening) and the top view sendable to Bitrix and to the customer. Until now photos came only from Magicplan (U-011 B5) and the drawings existed only in the page (ADR 045 point 5). Both are changed by this decision, for the Handlauf step only.
+
+**Photos.**
+1. Module `offer-photos`, collection `offer_photos { key, scope, name, mime, size, data, thumb, filedAt }` — the pattern of the Kassenantrag photos. `key` is the deal number or the draft key. JPEG / PNG by signature, 8 MB each, 12 per key and scope.
+2. The offer holds references only, in the top-level key `hlFotos` — a workflow key of the send identity (`sends/identity.ts`, with the legacy key lists), so a photo added after a send does not make the sent offer read as changed.
+3. Filing happens AFTER a successful send (mail or post): one timeline note on the deal, Bitrix only. A failure warns and never undoes the send. Without a deal nothing is filed.
+4. After filing the full picture is deleted and the 400 px preview made on the device stays (Bitrix files cannot be read back by the app). Filed photos cannot be deleted from the app.
+
+**Drawing.**
+5. The plan rules and geometry are pure and live in `@oc/domain/handlauf-plan`; the web re-exports them. A string renderer with fixed colours draws the same geometry as the page.
+6. Module `handlauf-plan` builds one A4 PDF through the PDF engine: offer number and date, per planned configuration its name, area, length, top view, side view and parts WITHOUT prices; no variant name, no customer name; footer „Schematische Darstellung, nicht maßstäblich.“ No plan → no PDF.
+7. Mail: an attachment, on by default, removable; with the send it is on the Bitrix deal either way. Post: Bitrix only. The offer document and the signing documents are untouched (two legacy renderers).
+8. A failure to build the PDF never stops a send.
+
+**Also decided.** No Wandhalter by default at a wall-fixed end (`endPointKind` in `assumptions.ts`); stored plans are not recomputed.
+
+**Open.**
+- **Retention of the previews** (pictures of a customer's home): no period and no deletion job yet — a decision for management.
+- The parts and holder positions on a customer-facing drawing rest on the unconfirmed assumptions of ADR 045; the supplier has been asked.
+- `hlFotos` changes the price fingerprint like the Kassenantrag key (ADR 039) — unchanged here.
+- The attachment counts towards the mail's limit of 10 files.
+
+Tests: `apps/server/test/offer-photos.test.ts`, `handlauf-plan.test.ts`, `offer-identity.test.ts`; `apps/web/test/hl-fotos.test.tsx`, `versand-senden.test.tsx`; `packages/domain/test/handlauf-plan-svg.test.ts`.

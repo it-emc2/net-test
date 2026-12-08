@@ -5,6 +5,17 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "scripts": { "build": "tsc -b" }
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./handlauf-plan": {
+      "types": "./dist/handlauf-plan/index.d.ts",
+      "default": "./dist/handlauf-plan/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
 }

@@ -166,13 +166,23 @@ export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose:
   }
   if (choice) {
     const has = typeTitle(choice.existing), want = typeTitle(choice.type);
+    // the wanted offer exists under another Auftrag of this customer (owner 2026-12-08): only that one is offered
+    if (choice.same) {
+      const same = choice.same;
+      return (
+        <Modal title={`Gespeichertes Angebot ${want} öffnen`} onClose={onClose}>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid="picker-choice">
+            <p className="m-0" data-testid="picker-same">Das Angebot {want} dieses Kunden ist unter einer eigenen Auftragsnummer gespeichert: Auftrag {same.dealId}. Unter Auftrag {choice.dealId} liegt das Angebot {has}.</p>
+            <Button size="lg" className="h-auto min-h-14 whitespace-normal" data-action="open-same" onClick={() => { nav(`/deal/${same.dealId}/${choice.type}`); onClose(); }}>Angebot {want} öffnen (Auftrag {same.dealId})</Button>
+          </div>
+        </Modal>
+      );
+    }
     return (
       <Modal title="Angebot öffnen oder weiteres anlegen?" onClose={onClose}>
-        <div className="grid gap-3" data-testid="picker-choice">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3" data-testid="picker-choice">
           <p className="m-0">Zu Auftrag {choice.dealId} gibt es bereits ein Angebot {has}.</p>
-          {choice.same ? <p className="m-0" data-testid="picker-same">Für diesen Kunden gibt es auch schon ein Angebot {want}: Auftrag {choice.same.dealId}.</p> : null}
-          {choice.same ? <Button size="lg" data-action="open-same" onClick={() => { nav(`/deal/${choice.same!.dealId}/${choice.type}`); onClose(); }}>Angebot {want} öffnen (Auftrag {choice.same.dealId})</Button> : null}
-          <Button size="lg" variant={choice.same ? "outline" : "default"} data-action="open-existing" onClick={() => { nav(`/deal/${choice.dealId}/${choice.existing}`); onClose(); }}>Bestehendes Angebot ({has}) öffnen</Button>
+          <Button size="lg" className="h-auto min-h-14 whitespace-normal" data-action="open-existing" onClick={() => { nav(`/deal/${choice.dealId}/${choice.existing}`); onClose(); }}>Bestehendes Angebot ({has}) öffnen</Button>
           {/* Winterdienst / Hausmeister-Service cannot be a „Weiteres Angebot“ (SECOND_OFFER_TYPES) */}
           {isSecondOfferType(choice.type) ? <Button size="lg" variant="outline" className="h-auto min-h-14 whitespace-normal" data-action="second-offer"
             onClick={() => { if (isSecondOfferType(choice.type)) openSecondOffer({ dealId: choice.dealId, type: choice.existing, variantId: choice.variantId, customer: choice.customer, inOffer: false, related: choice.related }, choice.type); onClose(); }}>

@@ -4,7 +4,7 @@
 // drawing places is kept as override and shows „aus Zeichnung: n“ to go back (a line removed that
 // way stays with 0 until it is reset).
 import { RotateCcw, X } from "lucide-react";
-import { IMG, Stepper, cn } from "../../../shared/ui/index.js";
+import { Stepper, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { imageFor, money, productVariant, type Catalog } from "./catalog.js";
 import { formatDecimal } from "./decimal.js";
@@ -13,6 +13,9 @@ import { derive } from "./plan/parts.js";
 import { ledgerTotal, rowsOf, type Config, type Row } from "./rules.js";
 import { onActive } from "./state.js";
 import { DecimalField, ICON_BTN, ProductImage } from "./ui.js";
+
+/** the picture of a position: 72 px square, the whole product visible; the placeholder icon scaled to match */
+export const LINE_IMG = "photo-plate size-18 rounded-lg [&_svg]:size-8";
 
 /** one step of the quantity stepper: a tenth of a metre for the tube, one piece otherwise */
 export const qtyStep = (r: Pick<Row, "kind">) => (r.kind === "tube" ? 0.1 : 1);
@@ -36,8 +39,8 @@ function Line({ r, cat, owned, typed, from }: { r: Row; cat: Catalog; owned: boo
   const set = (raw: string) => onActive(cat, (x) => setQtyPlanned(x, cat, r.kind, r.key, raw));
   return (
     <li data-testid="hl-line" data-kind={r.kind} data-key={r.key} data-plan={owned ? (typed ? "override" : "derived") : undefined}
-      className={cn("grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-lg border-2 border-border bg-card px-2 py-1.5", r.qty === 0 && "text-muted-foreground")}>
-      <ProductImage src={img} className={cn(IMG.mini, "rounded")} />
+      className={cn("grid grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-lg border-2 border-border bg-card px-2 py-1.5", r.qty === 0 && "text-muted-foreground")}>
+      <ProductImage src={img} className={LINE_IMG} />
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="font-semibold leading-snug" data-part="name">{r.name}</div>
         <div className="text-[0.85rem] text-muted-foreground" data-part="sub">{meta}<Internal> · <span data-part="price">{money(r.price)}/{r.unit}</span></Internal></div>

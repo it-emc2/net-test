@@ -5,7 +5,7 @@ import { productVariant, type Catalog } from "../catalog.js";
 import type { Area } from "../rules.js";
 import { CONTROL_ROW, Chips, Labelled, SelectBox } from "../ui.js";
 import { INSIDE, OUTSIDE } from "./assumptions.js";
-import type { Plan } from "./model.js";
+import { setEnd, type Plan } from "./model.js";
 
 /** the end pieces to choose from: inside by family (in the finish), outside by product */
 export function endOptions(area: Area, cat: Catalog): [string, string][] {
@@ -20,8 +20,8 @@ export function Ends({ plan, area, cat, onPlan }: { plan: Plan; area: Area; cat:
   const field = (which: "start" | "end", label: string) => (
     <Labelled label={label} className={area === "outside" ? "min-w-0 flex-1 basis-60" : undefined}>
       {area === "inside"
-        ? <Chips label={label} value={plan[which]} options={options} onChange={(v) => onPlan((p) => ({ ...p, [which]: v }))} />
-        : <SelectBox label={label} value={plan[which]} options={options} onChange={(v) => onPlan((p) => ({ ...p, [which]: v }))} />}
+        ? <Chips label={label} value={plan[which]} options={options} onChange={(v) => onPlan((p) => setEnd(p, which, v, area))} />
+        : <SelectBox label={label} value={plan[which]} options={options} onChange={(v) => onPlan((p) => setEnd(p, which, v, area))} />}
     </Labelled>
   );
   return <div className={CONTROL_ROW} data-testid="hl-ends">{field("start", "Anfang")}{field("end", "Ende")}</div>;

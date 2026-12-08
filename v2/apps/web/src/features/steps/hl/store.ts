@@ -2,7 +2,9 @@
 import { useOfferStore } from "../../offer/index.js";
 import type { Fields } from "./rules.js";
 
-export const useHl = () => useOfferStore((s) => ((s.offer as Record<string, Fields> | null)?.hl ?? {}) as Fields);
+/** one empty section for an offer without `hl`: a new object per call would re-render without end */
+const NONE: Fields = Object.freeze({});
+export const useHl = () => useOfferStore((s) => ((s.offer as Record<string, Fields> | null)?.hl ?? NONE) as Fields);
 export const hlNow = (): Fields => ((useOfferStore.getState().offer as Record<string, Fields> | null)?.hl ?? {}) as Fields;
 export const str = (v: unknown) => (v == null ? "" : String(v));
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

@@ -63,10 +63,5 @@ export const fileName = (kind: UploadKind, name: string): string => name || `${k
 export const landlordAnswer = (living: unknown, confirmed: boolean): { vermieterGenehmigung?: "Ja" } =>
   confirmed && living === "Miete" ? { vermieterGenehmigung: "Ja" } : {};
 
-/** the file's content as base64 (without the "data:…," head) */
-export const toBase64 = (file: Blob): Promise<string> => new Promise((resolve, reject) => {
-  const r = new FileReader();
-  r.onload = () => resolve(String(r.result).split(",")[1] || "");
-  r.onerror = () => reject(r.error ?? new Error("Datei konnte nicht gelesen werden"));
-  r.readAsDataURL(file);
-});
+/** the file's content as base64 — shared with the photo uploads (shared/lib/base64.ts) */
+export { toBase64 } from "../../../shared/lib/base64.js";

@@ -40,7 +40,7 @@ function SectionCard({ plan, area, i, selected, onSelect, onPlan }: Omit<Props, 
             canDown={s.points.length > LIMITS.points.min} canUp={s.points.length < LIMITS.points.max} onStep={(d) => onPlan((p) => stepPoints(p, i, d, area))} />
         </Labelled>
       </div>
-      {plan.sections.length > 1 ? <button type="button" className={cn(ICON_BTN, "self-center")} aria-label={`${name} entfernen`} onClick={(e) => { e.stopPropagation(); onPlan((p) => removeSection(p, i)); }}><Trash2 aria-hidden /></button> : null}
+      {plan.sections.length > 1 ? <button type="button" className={cn(ICON_BTN, "self-center")} aria-label={`${name} entfernen`} onClick={(e) => { e.stopPropagation(); onPlan((p) => removeSection(p, i, area)); }}><Trash2 aria-hidden /></button> : null}
     </div>
   );
 }

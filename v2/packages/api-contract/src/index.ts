@@ -135,6 +135,18 @@ export const ERROR_CODES = {
   EINBAUSKIZZE_NONE: "EINBAUSKIZZE_NONE",
   /** Einbauskizze sheet: the PDF engine failed (502) */
   EINBAUSKIZZE_PDF_FAILED: "EINBAUSKIZZE_PDF_FAILED",
+  /** offer photo (Handlauf „Fotos“): not a JPEG / PNG, or the content does not match the type (400) */
+  OFFER_PHOTO_INVALID: "OFFER_PHOTO_INVALID",
+  /** offer photo: larger than 8 MB (thumbnail: 512 KB) (413) */
+  OFFER_PHOTO_TOO_LARGE: "OFFER_PHOTO_TOO_LARGE",
+  /** offer photo: the offer has 12 photos of this kind already (409) */
+  OFFER_PHOTO_LIMIT: "OFFER_PHOTO_LIMIT",
+  /** offer photo: it is in the Bitrix deal already — the app keeps only its thumbnail and cannot delete it (409) */
+  OFFER_PHOTO_FILED: "OFFER_PHOTO_FILED",
+  /** offer photos: the timeline comment with the photos failed — nothing changed, the next send tries again (502) */
+  OFFER_PHOTOS_FILE_FAILED: "OFFER_PHOTOS_FILE_FAILED",
+  /** „Handlauf-Zeichnung“: the PDF engine failed (502) */
+  HANDLAUF_PLAN_PDF_FAILED: "HANDLAUF_PLAN_PDF_FAILED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 /** the areas a recorded failure belongs to (where in the app it happened) */
@@ -252,6 +264,22 @@ export const KassenantragFileUploadRequestSchema = z.object({
 export const KassenantragFileSchema = z.object({ id: z.string(), name: z.string(), mime: z.string(), size: z.number().int(), createdAt: z.union([z.string(), z.date()]).optional() });
 export type KassenantragFile = z.infer<typeof KassenantragFileSchema>;
 export const KassenantragFilesResponseSchema = z.object({ files: z.array(KassenantragFileSchema) });
+/** a photo of the customer's home for an offer (Handlauf: the stairs). `key` = the offer's deal-draft key
+ *  (deal number or "t-…"), base64 with or without data-URL prefix; `thumb`: the browser's small JPEG
+ *  (longest side 400 px) — kept after the photo went to the Bitrix deal */
+export const OfferPhotoUploadRequestSchema = z.object({
+  key: z.string(), scope: z.enum(["hl"]), name: z.string().trim().min(1).max(200), mime: z.enum(["image/jpeg", "image/png"]), base64: z.string().min(1),
+  thumb: z.string().min(1).optional(),
+});
+/** `filed`: the photo is in the Bitrix deal — only the thumbnail is left in the app */
+export const OfferPhotoSchema = z.object({
+  id: z.string(), name: z.string(), mime: z.string(), size: z.number().int(), filed: z.boolean(), filedAt: z.union([z.string(), z.date(), z.null()]).optional(),
+  createdAt: z.union([z.string(), z.date()]).optional(),
+});
+export type OfferPhoto = z.infer<typeof OfferPhotoSchema>;
+export const OfferPhotosResponseSchema = z.object({ photos: z.array(OfferPhotoSchema) });
+/** after a send: body = the offer as sent (its `hlFotos` and deal number). `skipped`: no-photos | no-deal | nothing-new; 502 on a failed comment */
+export const OfferPhotosFileResultSchema = z.object({ filed: z.number().int(), skipped: z.string().optional() });
 /** does the deal have an Antragsmappe? `createdAt`: the first Mappe; `version`/`rebuiltAt`: the newest („Antrag neu erstellen“) */
 export const KassenantragStatusSchema = z.union([
   z.object({ filed: z.literal(false) }),
@@ -770,6 +798,22 @@ export const endpoints = {
   kassenantragStatus: { method: "GET", path: "/api/kassenantrag/deal/:dealId", response: KassenantragStatusSchema },
   /** „Antrag neu erstellen“: a new version of the Mappe in the deal's timeline + a comment on the office task (409 without a Mappe) */
   kassenantragRebuild: { method: "POST", path: "/api/kassenantrag/deal/:dealId/rebuild", request: KassenantragRebuildRequestSchema, response: KassenantragRebuildResponseSchema },
+  // ---------- photos of an offer (Handlauf „Fotos“) ----------
+  /** a photo with its thumbnail (8 MB, 12 per key and scope, JPEG/PNG) → 201 */
+  offerPhotoUpload: { method: "POST", path: "/api/offer-photos", request: OfferPhotoUploadRequestSchema, response: OfferPhotoSchema },
+  /** query: ids=<id,id,…> (the offer's references) or key=…&scope=… → the photos with their filed state (oldest first) */
+  offerPhotos: { method: "GET", path: "/api/offer-photos", response: OfferPhotosResponseSchema },
+  /** the photo itself (image/jpeg | image/png); 404 once it is in the Bitrix deal */
+  offerPhoto: { method: "GET", path: "/api/offer-photos/:id", response: z.unknown() },
+  /** the thumbnail (image/jpeg; a photo without one: the photo) */
+  offerPhotoThumb: { method: "GET", path: "/api/offer-photos/:id/thumb", response: z.unknown() },
+  /** 409 OFFER_PHOTO_FILED once it is in the Bitrix deal */
+  offerPhotoDelete: { method: "DELETE", path: "/api/offer-photos/:id", response: z.object({ ok: z.literal(true) }) },
+  /** after a successful send (versand/handlauf-send.ts): the offer's photos not yet filed → one timeline comment, then the full photos are deleted */
+  offerPhotosFileToDeal: { method: "POST", path: "/api/offer-photos/file-to-deal", response: OfferPhotosFileResultSchema },
+  // ---------- Handlauf-Zeichnung (ADR 045) ----------
+  /** body: the offer → the PDF „Handlauf-Zeichnung“ of every configuration with a drawing; 204 when none has one */
+  handlaufPlanPdf: { method: "POST", path: "/api/handlauf-plan/pdf", response: z.unknown() },
 } as const;
 export type EndpointName = keyof typeof endpoints;
 

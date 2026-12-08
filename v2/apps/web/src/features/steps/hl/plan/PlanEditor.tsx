@@ -11,6 +11,7 @@ import { startPlan } from "./edit.js";
 import { Ends } from "./Ends.js";
 import { setPoint, type Plan, type PointKind } from "./model.js";
 import { derive } from "./parts.js";
+import { PdfButton } from "./PdfButton.js";
 import { PointBar } from "./PointBar.js";
 import { Sections } from "./Sections.js";
 import { SideView } from "./SideView.js";
@@ -48,6 +49,7 @@ export function PlanEditor({ c, cat, all }: { c: Config; cat: Catalog; all: read
       <div className={LAB}>Draufsicht · Pfeil zeigt treppauf</div>
       <div className={BOX + " p-2"}><TopView plan={plan} ghosts={ghosts} sel={sel} section={shown} onSelect={onSelect} /></div>
       <PointBar c={c} cat={cat} sel={sel} onKind={onKind} />
+      <div><PdfButton /></div>
     </section>
   );
 }

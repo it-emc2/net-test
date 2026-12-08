@@ -121,6 +121,10 @@ export const WizardPayloadSchema = z.looseObject({
       upgradePending: z.string().optional(),
     }).optional(),
   }).optional(),
+  /** v2 only, step „Handläufe“: photos of the stairs (collection offer_photos, scope "hl") — references
+   *  only, the photos themselves stay out of the offer. A workflow key (sends/identity.ts): read by no
+   *  document, no price; copied with a variant (the photos belong to the deal). */
+  hlFotos: z.array(z.looseObject({ id: z.string(), name: z.string().optional() })).optional(),
 });
 export type KassenantragAnswers = NonNullable<WizardPayload["kassenantrag"]>;
 
