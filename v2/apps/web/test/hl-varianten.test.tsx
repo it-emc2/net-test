@@ -38,7 +38,7 @@ describe("Handlauf — variants and second offer type", () => {
       [`GET /api/deals/${DEAL}/variants`]: { body: { dealId: DEAL, defaultVariantId: V1, variants: [row(V1, "Variante 1", { isDefault: true }), row(V2, "Günstig")] } },
       [`PUT /api/deals/${DEAL}/draft?variant=${V1}`]: { body: { dealId: DEAL, revision: 4, changed: true } } });
     const router = renderApp(`/deal/${DEAL}/hl/hlk?variante=${V1}`);
-    const rail = await screen.findByTestId("hl-rail");
+    const rail = await screen.findByTestId("hl-configs");
     await waitFor(() => expect(within(rail).getByText(namesA[0]!)).toBeTruthy());
     await userEvent.click(await screen.findByTestId("variant-switch"));
     const panel = await screen.findByTestId("variant-panel");
@@ -46,8 +46,8 @@ describe("Handlauf — variants and second offer type", () => {
     await userEvent.click(within(within(panel).getAllByTestId("variant-row")[1]!).getAllByRole("button")[0]!);
     await waitFor(() => expect(router.state.location.search).toBe(`?variante=${V2}`));
     expect(router.state.location.pathname).toBe(`/deal/${DEAL}/hl/hlk`);
-    await waitFor(() => expect(within(screen.getByTestId("hl-rail")).getByText(namesB[0]!)).toBeTruthy());
-    expect(within(screen.getByTestId("hl-rail")).queryByText(namesA[0]!)).toBeNull();
+    await waitFor(() => expect(within(screen.getByTestId("hl-configs")).getByText(namesB[0]!)).toBeTruthy());
+    expect(within(screen.getByTestId("hl-configs")).queryByText(namesA[0]!)).toBeNull();
     expect(S().offer!.hl).toEqual(b.hl); // opened, not changed
   });
 

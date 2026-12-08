@@ -26,13 +26,20 @@
 //    no key when none) and area (list) from the areas of all configurations — written only when an
 //    area is picked: removing a configuration leaves them as they were (today the tick boxes are
 //    synced on an area pick only — quirk, ported)
+// Handlauf-Planer (plan/, owner-approved mock): a configuration may carry a drawing (`plan`), stored
+// as one more key of its state entry; the planner derives tube metres and fittings into the same
+// `tubes` / `fittings` (plan/parts.ts), so everything below is unchanged. Configurations stored
+// without `plan` open as they are; new ones start with a plan (newConfig).
 // "Weiter" asks for nothing on this step (today's navigation has no check for it).
-import { FITTING_FAMILIES, INNEN_FINISHES, OUTSIDE_FINISH, OUTSIDE_FITTING_FAMILIES, TUBE_GROUPS, finishOf, keyOf, productVariant, type Catalog, type Entry } from "./catalog.js";
+import { FITTING_FAMILIES, INNEN_FINISHES, OUTSIDE_FINISH, OUTSIDE_FITTING_FAMILIES, TUBE_GROUPS, finishOf, productVariant, type Catalog, type Entry } from "./catalog.js";
+import { copyPlan, newPlan, planLength, planOf, type Plan } from "./plan/model.js";
 
 export type Fields = Record<string, unknown>;
 export type Area = "" | "inside" | "outside";
 export interface Sonder { name: string; price: number | ""; articleId: string; qty: number }
-export interface Config { id: string; name: string; area: Area; tubeTab: string; tubes: Record<string, number>; finish: string; fittings: Record<string, number>; sonderprodukte: Sonder[]; open: { area: boolean; rohr: boolean; beschlaege: boolean } }
+export interface Config { id: string; name: string; area: Area; tubeTab: string; tubes: Record<string, number>; finish: string; fittings: Record<string, number>; sonderprodukte: Sonder[]; open: { area: boolean; rohr: boolean; beschlaege: boolean };
+  /** Handlauf-Planer (plan/): the drawing the quantities are derived from; absent in configurations stored before it */
+  plan?: Plan }
 export interface Line { label: string; category: string; productId: string; qty: number; price: number; unit?: "m" }
 export interface Work { configs: Config[]; activeId: string; counter: number }
 export const SONDER_TAB = "__sonder__";
@@ -53,15 +60,36 @@ export function autoOpen(c: Config): Config {
   return { ...c, open };
 }
 
+/** a new configuration made in this version: it starts with a drawing (Handlauf-Planer) */
+export const newConfig = (counter: number): Config => mkConfig(counter, { plan: newPlan() });
+/** „Duplizieren“ / „Gegenseite“: a copy of the active configuration (new id and name „Handläufe n“),
+ *  made the active tab. „Gegenseite“ = the rail on the other side of the same stairs (plan.side flipped,
+ *  same staircase id); a configuration without drawing is copied as it is. */
+export function copyActive(w: Work, opposite: boolean): Work {
+  const src = w.configs.find((c) => c.id === w.activeId);
+  if (!src) return w;
+  const n = w.counter + 1, pair = src.plan ? copyPlan(src.plan, opposite) : null;
+  const copy: Config = { ...structuredClone(src), id: `hlc${n}`, name: `Handläufe ${n}`, ...(pair ? { plan: pair.copy } : {}) };
+  const configs = w.configs.map((c) => (c.id === src.id && pair ? { ...c, plan: pair.source } : c));
+  return { configs: [...configs, copy], activeId: copy.id, counter: n };
+}
+/** the short text of a tab: „Innen · links · 5,10 m“ */
+export function tabSummary(c: Config): string {
+  const parts: string[] = [];
+  if (c.area) parts.push(c.area === "inside" ? "Innen" : "Außen");
+  if (c.plan) parts.push(c.plan.side === "l" ? "links" : "rechts", `${planLength(c.plan).toFixed(2).replace(".", ",")} m`);
+  return parts.join(" · ");
+}
 /** the configurations of a stored offer (or one new, empty one) */
 export function workOf(hl: Fields): Work {
   const saved = (hl.hlConfigurator as { state?: unknown } | undefined)?.state;
   const list = Array.isArray(saved) ? (saved as Fields[]) : [];
-  if (!list.length) return { configs: [mkConfig(1)], activeId: "hlc1", counter: 1 };
+  if (!list.length) return { configs: [newConfig(1)], activeId: "hlc1", counter: 1 };
   const configs = list.map((s, i) => autoOpen(mkConfig(i + 1, {
     ...(s?.name ? { name: String(s.name) } : {}), area: (s?.area as Area) || "", tubeTab: String(s?.tubeTab || ""), finish: String(s?.finish || ""),
     tubes: { ...((s?.tubes as Record<string, number>) || {}) }, fittings: { ...((s?.fittings as Record<string, number>) || {}) },
     sonderprodukte: Array.isArray(s?.sonderprodukte) ? [...(s.sonderprodukte as Sonder[])] : [],
+    ...(planOf(s?.plan) ? { plan: planOf(s?.plan)! } : {}),
   })));
   return { configs, activeId: configs[0]!.id, counter: list.length };
 }
@@ -166,7 +194,7 @@ export function linesOf(configs: readonly Config[], cat: Catalog): Line[] {
   }
   return out;
 }
-export const stateOf = (configs: readonly Config[]) => configs.map((c) => ({ name: c.name, area: c.area, tubeTab: c.tubeTab, finish: c.finish, tubes: { ...c.tubes }, fittings: { ...c.fittings }, sonderprodukte: [...c.sonderprodukte] }));
+export const stateOf = (configs: readonly Config[]) => configs.map((c) => ({ name: c.name, area: c.area, tubeTab: c.tubeTab, finish: c.finish, tubes: { ...c.tubes }, fittings: { ...c.fittings }, sonderprodukte: [...c.sonderprodukte], ...(c.plan ? { plan: c.plan } : {}) }));
 
 /** the fields of payload.hl the configurator writes (undefined = no key) */
 export function configFields(hl: Fields, configs: readonly Config[], cat: Catalog, syncArea = false): Fields {
