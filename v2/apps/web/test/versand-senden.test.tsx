@@ -14,6 +14,8 @@ import { useOfferStore } from "../src/features/offer/index.js";
 import { POLL_MS } from "../src/features/steps/versand/Senden.js";
 import { TEXT, addFiles, bitrixJobs, errorOf, fileSize, filedName, materialCodes, missingMain, movePayload, sendStamp } from "../src/features/steps/versand/send-rules.js";
 import { toast } from "../src/shared/ui/toaster.js";
+import { addSection, newPlan } from "@oc/domain/handlauf-plan";
+import { DRAWING_ID } from "../src/features/steps/versand/handlauf-send.js";
 import reference from "./fixtures/versand-senden.json" with { type: "json" };
 import { renderApp } from "./helpers.js";
 
@@ -410,5 +412,78 @@ describe("sending — rules and what goes beyond the recordings", () => {
     expect(materialCodes({ supplierCodes: { wv: "WV-WW", fb: "WV-WW", dw: "DW-SL" } })).toBe("WV-WW · DW-SL");
     expect(movePayload({ activeOffer: "bu", Kundendaten: { payer: "Selbstzahler" }, Arbeitszeit: { workDays: 2 } }, { offerTotal: 100, selfPayAmount: 50 }, "N", "DW-SL"))
       .toEqual({ opportunity: 100, finalTotal: 100, workDays: 2, offerType: "bu", offerNumber: "N", materialCodes: "DW-SL" });
+  });
+});
+
+describe("sending — the Handlauf-Zeichnung and the photos of the stairs (owner 2026-12-08)", () => {
+  const filled = SCENARIOS.find((s) => s.name === "sent, dialog closed")!;
+  const PDF = "/api/handlauf-plan/pdf", PHOTOS = "/api/offer-photos/file-to-deal";
+  let filedPhotos: Obj[] = [];
+  const start = async (extra: Obj, removed?: string[], photos: "ok" | "fail" = "ok") => {
+    filedPhotos = [];
+    const o = { ...offerOf(filled), ...extra };
+    server(filled, o);
+    const real = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      if (url === PDF) return new Response("%PDF-1.4 drawing", { status: 200, headers: { "content-type": "application/pdf", "content-disposition": 'inline; filename="Server.pdf"' } });
+      if (url === PHOTOS) { filedPhotos.push(JSON.parse(String(init!.body))); return photos === "ok" ? json({ filed: 1 }) : json({ error: { code: "OFFER_PHOTOS_FILE_FAILED", message: "x", requestId: "t" } }, 502); }
+      return real(url as never, init as never);
+    });
+    renderApp(`/deal/${KEY}/bu/Zusammenfassung`);
+    await screen.findByTestId("zf-send");
+    if (removed) useOfferStore.getState().remember("mailRemoved", removed);
+    fireEvent.change(screen.getByLabelText("Lead ID / Auftrag ID", { selector: "#zf-mail-deal" }), { target: { value: "65418" } });
+    return userEvent.setup();
+  };
+  const sendAll = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByTestId("zf-send").querySelector<HTMLElement>('[data-action="send"]')!);
+    const main = await screen.findByTestId("zf-main");
+    for (const box of within(main).getAllByRole("checkbox")) await user.click(box);
+    await user.click(within(main).getByRole("button", { name: "Bestätigt – senden" }));
+    await screen.findByTestId("zf-sent");
+  };
+  const form = () => vi.mocked(globalThis.fetch).mock.calls.find((c) => c[0] === "/api/email/send-offer")![1]!.body as FormData;
+  const names = (f: FormData, k: string) => f.getAll(k).map((x) => (x as File).name);
+  const withPlan = { hl: { hlConfigurator: { state: [{ id: "c1", name: "Handläufe 1", area: "inside", plan: addSection(newPlan("inside"), "inside") }] } } };
+
+  it("an offer with a drawing: listed in the mail's attachments, made with the send and sent to the customer (on by default)", async () => {
+    const user = await start(withPlan);
+    expect(within(screen.getByTestId("zf-mail-files")).getAllByTestId("zf-mail-file").map((t) => t.textContent)).toEqual(expect.arrayContaining([expect.stringContaining(`Handlauf-Zeichnung_${NUMBER}.pdf`)]));
+    await sendAll(user);
+    const f = form();
+    expect(names(f, "attachments")).toEqual([`Handlauf-Zeichnung_${NUMBER}.pdf`]);
+    expect(names(f, "bitrixDocs")).not.toContain(`Handlauf-Zeichnung_${NUMBER}.pdf`);
+    expect(filedPhotos).toEqual([]); // no photos, no filing call
+  });
+
+  it("taken out of the mail: still made, filed in Bitrix only; it can be put back", async () => {
+    const user = await start(withPlan, [DRAWING_ID]);
+    const back = screen.getByTestId("zf-mail-drawing-back");
+    await user.click(back);
+    expect(useOfferStore.getState().scratch.mailRemoved).toEqual([]);
+    useOfferStore.getState().remember("mailRemoved", [DRAWING_ID]);
+    await sendAll(user);
+    const f = form();
+    expect(names(f, "attachments")).toEqual([]);
+    expect(names(f, "bitrixDocs")).toContain(`Handlauf-Zeichnung_${NUMBER}.pdf`);
+    expect(JSON.parse(String(f.get("excludePreset")))).toContain(DRAWING_ID); // unknown to the server's presets: ignored there
+  });
+
+  it("no drawing: nothing asked for, nothing attached", async () => {
+    const user = await start({});
+    await sendAll(user);
+    expect(vi.mocked(globalThis.fetch).mock.calls.some((c) => c[0] === PDF)).toBe(false);
+    expect(names(form(), "attachments")).toEqual([]);
+  });
+
+  it("photos of the stairs: filed after the mail went out; a failure is a warning, the send stands", async () => {
+    const user = await start({ hlFotos: [{ id: "p1", name: "treppe.jpg" }] }, undefined, "fail");
+    await sendAll(user);
+    await waitFor(() => expect(filedPhotos).toHaveLength(1));
+    expect(filedPhotos[0]).toMatchObject({ hlFotos: [{ id: "p1", name: "treppe.jpg" }], offerNumber: NUMBER });
+    const order = vi.mocked(globalThis.fetch).mock.calls.map((c) => c[0]);
+    expect(order.indexOf(PHOTOS)).toBeGreaterThan(order.indexOf("/api/email/send-offer"));
+    await waitFor(() => expect(vi.mocked(toast.warning)).toHaveBeenCalledWith("Fotos nicht im Deal abgelegt", expect.anything()));
+    expect(screen.getByTestId("zf-sent")).toBeTruthy();
   });
 });

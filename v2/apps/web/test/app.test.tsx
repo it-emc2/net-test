@@ -52,7 +52,7 @@ describe("app shell", () => {
     await waitFor(() => expect(S().dealId).toBe("4711"));
     expect(S().offer?.activeOffer).toBe("hl");
     expect(screen.queryByRole("link", { name: "In der bisherigen Ansicht öffnen" })).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1); // only the active step is on the page
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Fotos", "Handläufe"]); // only the active step is on the page (its two cards)
   });
 
   it("an existing draft is opened as it was saved — also when it was last edited in today's UI", async () => {

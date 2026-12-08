@@ -41,8 +41,8 @@ export function Notes() {
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 font-semibold [&::-webkit-details-marker]:hidden">Notizen &amp; Projekt-Skizze anzeigen<ChevronDown aria-hidden className="size-5" /></summary>
       {open ? (
         <div className="grid gap-3 pt-3">
-          <TextAreaField id="hl-note" label="Notizen / Anmerkungen (werden im Entwurf + Angebot gespeichert)" placeholder="z. B. Besonderheiten, Kundenwünsche, Hinweise zur Montage …" rows={20} value={str(hl.hlNote)} onChange={(v) => writeHl({ hlNote: v })} />
           <SketchPad value={sketch} onChange={(next) => writeHl({ sketch: { json: next.json, dataUrl: next.dataUrl } })} />
+          <TextAreaField id="hl-note" label="Notizen / Anmerkungen (werden im Entwurf + Angebot gespeichert)" placeholder="z. B. Besonderheiten, Kundenwünsche, Hinweise zur Montage …" rows={20} value={str(hl.hlNote)} onChange={(v) => writeHl({ hlNote: v })} />
         </div>
       ) : null}
     </details>

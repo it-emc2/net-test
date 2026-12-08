@@ -10,7 +10,7 @@ import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import { BASE, fakeServer, renderApp, showAllSteps, type Reply } from "./helpers.js";
 
 // jsdom draws no pictures: the reducer hands the chosen file on as it is
-vi.mock("../src/features/steps/kundendaten/photo-reduce.js", () => ({
+vi.mock("../src/shared/lib/photo-reduce.js", () => ({
   reducePhoto: async (file: File) => (file.type === "image/jpeg" || file.type === "image/png" ? { blob: file, mime: file.type, name: file.name } : null),
 }));
 

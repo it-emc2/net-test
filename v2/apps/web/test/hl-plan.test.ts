@@ -6,7 +6,10 @@ import { defaultPointCount, sectionMetres } from "../src/features/steps/hl/plan/
 import { pickAreaPlanned, removeLinePlanned, resetQty, setQtyPlanned, startPlan } from "../src/features/steps/hl/plan/edit.js";
 import { sideGeo } from "../src/features/steps/hl/plan/geometry.js";
 import { topGeo } from "../src/features/steps/hl/plan/top-geometry.js";
-import { addSection, newPlan, planForArea, setJoint, setLen, setPoint, stepPoints, type Plan } from "../src/features/steps/hl/plan/model.js";
+import { addSection, newPlan, planForArea, planOf, removeSection, setEnd, setJoint, setLen, setPoint, setSlope, stepLen, stepPoints, type Plan } from "../src/features/steps/hl/plan/model.js";
+import { endKind, endShape } from "../src/features/steps/hl/plan/end-geometry.js";
+import { formatDecimal, parseDecimal } from "../src/features/steps/hl/decimal.js";
+import { steppedQty } from "../src/features/steps/hl/Ledger.js";
 import { applyPlan, derive } from "../src/features/steps/hl/plan/parts.js";
 import { configFields, copyActive, mkConfig, newConfig, tabSummary, pickFinish, pickFitting, pickTube, stateOf, workOf, type Config } from "../src/features/steps/hl/rules.js";
 import reference from "./fixtures/hl-konfigurator.json" with { type: "json" };
@@ -29,14 +32,14 @@ describe("Handlauf-Planer rules", () => {
   it("points: about one per metre, at least two; a new length resets the count, the stepper keeps 2–8", () => {
     expect([0.3, 1, 1.2, 2.4, 3, 6].map(defaultPointCount)).toEqual([2, 2, 3, 4, 4, 7]);
     let p = newPlan();
-    expect(p.sections[0]!.points).toEqual(["w", "w", "w", "w"]);
+    expect(p.sections[0]!.points).toEqual(["x", "w", "w", "x"]); // the default Wandabschlussbogen at both ends carries the rail there
     p = setLen(p, 0, "1,2", "inside");
-    expect(p.sections[0]!.points).toHaveLength(3);
+    expect(p.sections[0]!.points).toEqual(["x", "w", "x"]); // first and last point stay first and last
     expect(setLen(p, 0, "7", "inside")).toBe(p); // outside the limits: unchanged
     p = stepPoints(stepPoints(p, 0, -1, "inside"), 0, -1, "inside");
     expect(p.sections[0]!.points).toHaveLength(2);
     p = addSection(p, "outside");
-    expect(p.sections[1]).toEqual({ len: 1, slope: "eben", points: ["s", "s"] });
+    expect(p.sections[1]).toEqual({ len: 1, slope: "eben", points: ["s", "x"] }); // its outer end meets the wall end piece
     expect(p.joints).toEqual([{ part: "flex", turn: "g" }]);
   });
 
@@ -104,6 +107,58 @@ describe("Handlauf-Planer rules", () => {
     expect([qtyOf(c, "FF_E05"), qtyOf(c, "FF_E08"), qtyOf(c, "FF_SL01")]).toEqual([2, 0, 0]);
   });
 
+  it("wall-attached end pieces: no Wandhalter at that end for NEW points; stored plans and set points stay (owner 2026-12-08)", () => {
+    // the owner's example: innen, A 3,30 m auf + B 1,80 m eben, 90°-Bogen, Wandabschlussbogen at both ends
+    let p = newPlan("inside");
+    p = setLen(p, 0, "3,3", "inside");
+    p = addSection(p, "inside");
+    p = setLen(p, 1, "1,8", "inside");
+    p = setJoint(p, 0, { part: "b90", turn: "l" });
+    expect(p.sections.map((s) => s.points.join(""))).toEqual(["xwwww", "wwx"]); // A's last point is at the joint now: a bracket
+    const c = make("inside", "FF_51", p, "Chrom matt");
+    expect(["FF_51", "FF_SL01", "FF_H04", "FF_B04", "FF_W04"].map((id) => qtyOf(c, id))).toEqual([5.1, 2, 6, 1, 2]);
+    // the same in the other order (sections first, then the lengths)
+    let r = addSection(newPlan("inside"), "inside");
+    r = setLen(setLen(r, 0, "3,3", "inside"), 1, "1,8", "inside");
+    expect(r.sections.map((s) => s.points.join(""))).toEqual(["xwwww", "wwx"]);
+    // append: a joint point the user set by hand stays; remove: the point now at the end becomes „frei“
+    expect(addSection(setPoint(newPlan("inside"), 0, 3, "w", "inside"), "inside").sections.map((s) => s.points.join(""))).toEqual(["xwww", "wx"]);
+    expect(removeSection(p, 1, "inside").sections.map((s) => s.points.join(""))).toEqual(["xwwwx"]);
+    expect(removeSection(p, 0, "inside").sections.map((s) => s.points.join(""))).toEqual(["xwx"]);
+    const handSet = setPoint(p, 1, 0, "x", "inside"); // B1 set „frei“ by hand… then A removed: B1 is the end, stays „frei“
+    expect(removeSection(handSet, 0, "inside").sections[0]!.points.join("")).toBe("xwx");
+    const handW = setPoint(p, 0, 4, "x", "inside"); // A5 (joint) set „frei“ by hand, B removed: A5 is the end → stays „frei“
+    expect(removeSection(handW, 1, "inside").sections[0]!.points.join("")).toBe("xwwwx");
+    // a section removed in the middle changes no end
+    const three = addSection(p, "inside");
+    expect(removeSection(three, 1, "inside").sections.map((s) => s.points.join(""))).toEqual(["xwwww", "wx"]);
+    // outside: the joint point takes the outside default of its section (level → Stütze)
+    const o2 = addSection(setSlope(newPlan("outside"), 0, "eben"), "outside");
+    expect(o2.sections.map((s) => s.points.join(""))).toEqual(["xwws", "sx"]);
+    // a stored plan is read as it is — its brackets at the ends stay
+    const stored = { ...p, sections: [{ len: 3.3, slope: "auf", points: ["w", "w", "w", "w", "w"] }, { len: 1.8, slope: "eben", points: ["w", "w", "w"] }] };
+    expect(planOf(JSON.parse(JSON.stringify(stored)))!.sections.map((s) => s.points.join(""))).toEqual(["wwwww", "www"]);
+    // Wandanschluss gerade / schräg are wall ends too (outside)
+    const o = setEnd(setEnd(newPlan("outside"), "start", "FF_A06", "outside"), "end", "FF_S0001", "outside");
+    expect(o.sections[0]!.points).toEqual(["x", "w", "w", "x"]);
+    // switching the end piece: the outer point follows only while it has the old end piece's default…
+    let q = setEnd(newPlan("inside"), "end", "FF_S", "inside");
+    expect(q.sections[0]!.points).toEqual(["x", "w", "w", "w"]); // Sonderabschluss: free end → a Wandhalter
+    q = setEnd(q, "end", "FF_W", "inside");
+    expect(q.sections[0]!.points).toEqual(["x", "w", "w", "x"]);
+    q = setEnd(q, "start", "", "inside"); // „ohne“: the bare end needs its bracket
+    expect(q.sections[0]!.points).toEqual(["w", "w", "w", "x"]);
+    // …a point the user set otherwise is kept
+    const set = setPoint(newPlan("inside"), 0, 3, "w", "inside");
+    expect(setEnd(set, "end", "FF_S", "inside").sections[0]!.points).toEqual(["x", "w", "w", "w"]);
+    expect(setEnd(setEnd(set, "end", "FF_S", "inside"), "end", "FF_W", "inside").sections[0]!.points).toEqual(["x", "w", "w", "x"]); // (then it is the default again)
+    const kept = setPoint(setEnd(newPlan("inside"), "end", "FF_S", "inside"), 0, 3, "x", "inside");
+    expect(setEnd(kept, "end", "", "inside").sections[0]!.points).toEqual(["x", "w", "w", "x"]); // set „frei“ by hand at a free end: stays
+    // more or fewer points: added and taken away before the last one
+    expect(stepPoints(newPlan("inside"), 0, 1, "inside").sections[0]!.points).toEqual(["x", "w", "w", "w", "x"]);
+    expect(stepPoints(newPlan("inside"), 0, -1, "inside").sections[0]!.points).toEqual(["x", "w", "x"]);
+  });
+
   it("a configuration stored without a drawing opens and stays as stored", () => {
     const hl = { hlConfigurator: { state: [{ name: "Alt", area: "inside", tubeTab: "Stahlrohr 35mm", finish: "Chrom matt", tubes: { [key(cat, "FF_06")]: 3.85 }, fittings: { [key(cat, "FF_H04")]: 2 }, sonderprodukte: [] }] } };
     const w = workOf(hl);
@@ -112,7 +167,7 @@ describe("Handlauf-Planer rules", () => {
     expect(stateOf(w.configs)).toEqual(hl.hlConfigurator.state);
     const planned = applyPlan(startPlan(w.configs[0]!), cat);
     expect(planned.plan).toBeDefined();
-    expect(planned.fittings[key(cat, "FF_H04")]).toBe(4); // from then on derived
+    expect(planned.fittings[key(cat, "FF_H04")]).toBe(2); // from then on derived (4 points, both outer ones beside a Wandabschlussbogen)
   });
 
   it("new configurations start with a drawing; stateOf / workOf keep it", () => {
@@ -231,3 +286,71 @@ describe("Handlauf-Planer drawings (iPad polish)", () => {
     expect(v.h).toBeLessThan(190); // before: ~212 (a fixed 0,55 m margin above and below)
   });
 });
+
+describe("Handlauf-Planer fields and end pieces (iPad polish 2)", () => {
+  it("decimal: comma and point are both taken, anything else is refused", () => {
+    expect(["3,5", "3.5", " 2 ", "0,3", ",5", "6."].map(parseDecimal)).toEqual([3.5, 3.5, 2, 0.3, 0.5, 6]);
+    expect(["", "abc", "1,2,3", "1.2.3", "-1", "3 m", "1e2"].map(parseDecimal)).toEqual([null, null, null, null, null, null, null]);
+    expect([3.5, 4, 0.30000000000000004, 3.85].map(formatDecimal)).toEqual(["3,5", "4", "0,3", "3,85"]);
+  });
+
+  it("length: typed with a comma or a point, stepped by 0,1 m inside the limits", () => {
+    let p = newPlan();
+    expect(setLen(p, 0, "2.5", "inside").sections[0]!.len).toBe(2.5);
+    expect(setLen(p, 0, "2,5", "inside").sections[0]!.len).toBe(2.5);
+    expect(setLen(p, 0, "zwei", "inside")).toBe(p);
+    p = stepLen(p, 0, 1, "inside");
+    expect(p.sections[0]!.len).toBe(3.1);
+    p = setLen(p, 0, "6", "inside");
+    expect(stepLen(p, 0, 1, "inside")).toBe(p);
+    p = setLen(p, 0, "0,3", "inside");
+    expect(stepLen(p, 0, -1, "inside")).toBe(p);
+  });
+
+  it("position list stepper: 0,1 m for the tube, 1 for a fitting, never below one step", () => {
+    expect([steppedQty({ kind: "tube", qty: 3.3 }, 1), steppedQty({ kind: "tube", qty: 3.3 }, -1), steppedQty({ kind: "tube", qty: 0.1 }, -1)]).toEqual([3.4, 3.2, 0.1]);
+    expect([steppedQty({ kind: "fit", qty: 4 }, 1), steppedQty({ kind: "fit", qty: 1 }, -1), steppedQty({ kind: "fit", qty: 0 }, 1)]).toEqual([5, 1, 1]);
+  });
+
+  it("end pieces: each stored value has its drawing", () => {
+    expect(["FF_W", "FF_W07", "FF_A06", "FF_S0001", "FF_S", "FF_S07", "FF_KFS12", "FF_KE04B", "", "FF_X"].map(endKind))
+      .toEqual(["wall-bend", "wall-bend", "wall-straight", "wall-angled", "special", "special", "cap", "ball", "none", "none"]);
+  });
+
+  const vb = (v: string) => { const [x, y, w, h] = v.split(" ").map(Number) as [number, number, number, number]; return { x0: x, y0: y, x1: x + w, y1: y + h }; };
+  const inside = (v: ReturnType<typeof vb>, pts: [number, number][]) => pts.every(([x, y]) => x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1);
+  const ENDS = ["FF_W", "FF_W07", "FF_A06", "FF_S0001", "FF_S07", "FF_KFS12", "FF_KE04B", ""];
+
+  it.each(ENDS)("end piece %s: Anfang and Ende are mirror images and lie inside both drawings", (end) => {
+    for (const plan of [P([[3, "eben", "www"]]), P([[3.3, "auf", "www"], [1.8, "eben", "ww"]], [{ part: "b90", turn: "l" }]), P([[2, "ab", "ww"], [2, "eben", "ww"]], [{ part: "flex", turn: "r" }])]) {
+      const p = { ...plan, start: end, end };
+      for (const g of [topGeo(p), sideGeo(p)]) {
+        const v = vb(g.viewBox);
+        for (const e of g.ends) expect(inside(v, e.extent)).toBe(true);
+      }
+    }
+    // a straight level run: the end is the start mirrored about the middle of the rail
+    const top = topGeo({ ...P([[3, "eben", "www"]]), start: end, end }), r = top.sections[0]!.rail, mid = (r.x1 + r.x2) / 2;
+    const [a, b] = top.ends;
+    const mirror = (pts: [number, number][]) => pts.map(([x, y]) => [Math.round((2 * mid - x) * 1000) / 1000, Math.round(y * 1000) / 1000]).sort().join(" ");
+    const plain = (pts: [number, number][]) => pts.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]).sort().join(" ");
+    expect(plain(b.extent)).toBe(mirror(a.extent));
+    expect([a.kind, !!a.fix, !!a.cap, !!a.ball]).toEqual([b.kind, !!b.fix, !!b.cap, !!b.ball]);
+  });
+
+  it("wall ends are fixed at the wall; the Sonderabschluss ends straight and free with only an angled cap", () => {
+    const wall = endShape("FF_W", [100, 50], [1, 0], [0, -1], { half: 3.5, wall: 13, bend: true });
+    expect(wall.fix).toEqual([113, 37]); // on the wall line, 13 beyond the end
+    expect(wall.rail).toMatch(/^M100 50 Q/);
+    for (const v of ["FF_A06", "FF_S0001"]) { const e = endShape(v, [100, 50], [1, 0], [0, -1], { half: 3.5, wall: 13, bend: true }); expect([e.fix, !!e.plate]).toEqual([[109, 50], true]); }
+    const sonder = endShape("FF_S07", [100, 50], [1, 0], [0, -1], { half: 3.5, wall: 13, bend: true });
+    expect([sonder.rail, sonder.fix, sonder.plate]).toEqual(["", null, null]); // the rail is neither bent nor extended
+    const xs = sonder.cap.split(" ").map((q) => Number(q.split(",")[0]));
+    expect(Math.max(...xs) - 100).toBeLessThanOrEqual(7); // a small cap
+    expect(new Set(xs.slice(1, 3)).size).toBe(2); // its face is cut at an angle
+    const none = endShape("", [100, 50], [1, 0], [0, -1], { half: 3.5, wall: 13, bend: true });
+    expect([none.rail, none.cap, none.ball, none.fix]).toEqual(["", "", null, null]);
+    expect(endShape("FF_KE04B", [100, 50], [1, 0], [0, -1], { half: 3.5, wall: 13, bend: true }).ball).toBeTruthy();
+  });
+});
+

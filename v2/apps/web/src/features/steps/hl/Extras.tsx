@@ -47,7 +47,7 @@ function Sonder({ c, cat }: { c: Config; cat: Catalog }) {
           <Commit aria-label="Bezeichnung" placeholder="Bezeichnung" value={str(s.name)} onCommit={f(i, "name")} className={INPUT} />
           <Commit aria-label="Preis netto" placeholder="Preis netto" inputMode="decimal" value={str(s.price)} onCommit={f(i, "price")} className={INPUT} />
           <Commit aria-label="Artikel-ID" placeholder="Artikel-ID" value={str(s.articleId)} onCommit={f(i, "articleId")} className={INPUT} />
-          <Commit aria-label="Menge" type="number" min={1} step={1} placeholder="1" value={String(Number(s.qty) > 0 ? s.qty : 1)} onCommit={f(i, "qty")} className={INPUT} />
+          <Commit aria-label="Menge" type="text" inputMode="numeric" autoComplete="off" placeholder="1" value={String(Number(s.qty) > 0 ? s.qty : 1)} onCommit={f(i, "qty")} className={INPUT} />
           <button type="button" className={ICON_BTN} aria-label="Sonderprodukt entfernen" onClick={() => onActive(cat, (x) => removeSonder(x, i))}><Trash2 aria-hidden /></button>
         </div>
       ))}

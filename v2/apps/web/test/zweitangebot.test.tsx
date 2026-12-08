@@ -414,7 +414,8 @@ describe("second offer — planning and addresses", () => {
     const router = renderApp("/");
     await pick("Alltagshilfe");
     const c = await screen.findByTestId("picker-choice");
-    expect(c).toHaveTextContent(`Für diesen Kunden gibt es auch schon ein Angebot Alltagshilfe: Auftrag ${NEW}.`);
+    expect(c).toHaveTextContent(`Das Angebot Alltagshilfe dieses Kunden ist unter einer eigenen Auftragsnummer gespeichert: Auftrag ${NEW}. Unter Auftrag 70001 liegt das Angebot Badumbau.`);
+    expect(within(c).getAllByRole("button")).toHaveLength(1); // only the saved offer is offered (owner 2026-12-08)
     expect(within(c).getAllByRole("button")[0]).toHaveTextContent(`Angebot Alltagshilfe öffnen (Auftrag ${NEW})`);
     await userEvent.click(within(c).getAllByRole("button")[0]!);
     await waitFor(() => expect(router.state.location.pathname).toMatch(new RegExp(`^/deal/${NEW}/ah`)));

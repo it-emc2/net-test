@@ -98,3 +98,41 @@ describe("the answers of „Antrag Pflegekasse“ after the send", () => {
     expect(identityDifferences(then, offerIdentity(offer({ kassenantrag: corrected })), { now: offer({ kassenantrag: corrected }) })).toEqual(CONTENT);
   });
 });
+
+// Owner 2026-12-08: the photos of the stairs (`hlFotos`, step „Handläufe“) go to the Bitrix deal with the
+// send and are read by no price and no document — adding one after the send is not a change of the offer.
+describe("the photos of the stairs after the send", () => {
+  const FOTOS = [{ id: "b".repeat(24), name: "treppe.jpg" }];
+  const more = [...FOTOS, { id: "c".repeat(24), name: "podest.jpg" }];
+  /** the hash as it was made before "hlFotos" joined the workflow sections (kassenantrag already left out) */
+  const hashedBefore = (o: Record<string, any>) => {
+    const sorted = (v: any): any => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+    const { mail: _m, offerNumber: _n, activeOffer: _a, postal: _p, kassenantrag: _k, ...rest } = o, { ansprechpartner: _ap, ...kd } = rest.Kundendaten;
+    return createHash("sha256").update(JSON.stringify(sorted({ ...rest, Kundendaten: kd }))).digest("hex");
+  };
+
+  it("adding, removing or changing photos only is the same offer", () => {
+    const sent = offerIdentity(offer());
+    expect(identityDifferences(sent, offerIdentity(offer({ hlFotos: FOTOS })))).toEqual([]);
+    expect(identityDifferences(offerIdentity(offer({ hlFotos: FOTOS })), offerIdentity(offer({ hlFotos: more })))).toEqual([]);
+    expect(identityDifferences(offerIdentity(offer({ hlFotos: more })), offerIdentity(offer()))).toEqual([]);
+  });
+
+  it("a position changed with them is still a change", () => {
+    expect(identityDifferences(offerIdentity(offer()), offerIdentity(offer({ hlFotos: FOTOS, hl: { quickAdd: [{ kind: "hl-config", qty: 2 }] } })))).toEqual(CONTENT);
+  });
+
+  it("a send recorded before (hash with the photos) that kept its offer: compared by today's rules", () => {
+    const o = offer({ hlFotos: FOTOS });
+    expect(hashedBefore(o)).not.toBe(offerIdentity(o).contentHash); // else the test proves nothing
+    const then = { ...offerIdentity(o), contentHash: hashedBefore(o) };
+    expect(identityDifferences(then, offerIdentity(offer({ hlFotos: more })), { sent: o, now: offer({ hlFotos: more }) })).toEqual([]);
+  });
+
+  it("a letter recorded before (no offer kept): unchanged is fine; a changed photo list cannot be told apart and still counts", () => {
+    const o = offer({ hlFotos: FOTOS });
+    const then = { ...offerIdentity(o), contentHash: hashedBefore(o) };
+    expect(identityDifferences(then, offerIdentity(o), { now: o })).toEqual([]);
+    expect(identityDifferences(then, offerIdentity(offer({ hlFotos: more })), { now: offer({ hlFotos: more }) })).toEqual(CONTENT);
+  });
+});

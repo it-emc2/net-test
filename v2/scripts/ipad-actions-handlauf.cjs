@@ -10,10 +10,10 @@ module.exports = async (page, measure, goStep) => {
   await measure("open Handläufe", () => goStep("hlk", "Handläufe"), 2500);
   await measure("area innen", () => step("area").getByRole("button", { name: /^Innenbereich/ }).click(), 1500);
   await measure("tube Alu", () => page.getByTestId("hl-tube").first().click(), 1500);
-  await measure("tube 3 m", () => commit(page.getByTestId("hl-ledger").getByRole("spinbutton").first(), "3"), 1500);
+  await measure("tube 3 m", () => commit(page.getByTestId("hl-ledger").getByRole("textbox", { name: /^Menge / }).first(), "3"), 1500);
   await measure("finish Chrom matt", async () => { await openStep("beschlaege"); await step("beschlaege").getByRole("group", { name: "Oberfläche" }).getByRole("button", { name: "Chrom matt", exact: true }).click(); }, 1500);
   await measure("fitting", () => page.getByTestId("hl-fitting").first().click(), 1500);
-  await measure("fitting ×4", () => commit(page.getByTestId("hl-ledger").getByRole("spinbutton").nth(1), "4"), 1500);
+  await measure("fitting ×4", () => commit(page.getByTestId("hl-ledger").getByRole("textbox", { name: /^Menge / }).nth(1), "4"), 1500);
   await measure("Sonderprodukt", async () => { await openStep("rohr"); await step("rohr").getByRole("group", { name: "Material" }).getByRole("button", { name: /^Sonderprodukt/ }).click(); await page.getByRole("button", { name: "Sonderprodukt hinzufügen" }).click(); await commit(page.getByTestId("hl-sonder").getByLabel("Bezeichnung", { exact: true }), "Sonderhalter"); await commit(page.getByTestId("hl-sonder").getByLabel("Preis netto"), "12,5"); }, 1500);
   await measure("second configuration", () => page.getByRole("button", { name: "Weitere Konfiguration" }).click(), 1500);
   await measure("area außen", () => step("area").getByRole("button", { name: /^Außenbereich/ }).click(), 1500);
