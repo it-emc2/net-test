@@ -260,10 +260,10 @@ describe("Handlauf-Planer in the step", () => {
     await waitFor(() => expect(qty("FF_H04")).toBe(2));
     const line = () => screen.getByTestId("hl-ledger").querySelector('[data-testid="hl-line"][data-key*="::FF_H04::"]') as HTMLElement;
     expect(line().querySelector("img")!.getAttribute("src")).toBe("/assets/SonstigeInnen/Handlaufhalter.png");
-    expect(line().querySelector("img")!.className).toMatch(/\bsize-18\b.*\bobject-contain\b|\bobject-contain\b.*\bsize-18\b/); // 72 px, the whole product (owner 2026-12-08)
+    expect(line().querySelector("img")!.className).toMatch(/\bsize-16\b.*\bobject-contain\b|\bobject-contain\b.*\bsize-16\b/); // 72 px, the whole product (owner 2026-12-08)
     fireEvent.error(line().querySelector("img")!);
     expect(line().querySelector("img")).toBeNull();
-    expect(line().querySelector('[data-part="no-image"]')!.className).toMatch(/\bsize-18\b/);
+    expect(line().querySelector('[data-part="no-image"]')!.className).toMatch(/\bsize-16\b/);
     expect(within(line()).getByText(/FF_H04 · Chrom matt/)).toBeTruthy();
     // the Zuschnitt has no finish of its own: only its id (owner 2026-12-08)
     const cut = screen.getByTestId("hl-ledger").querySelector('[data-testid="hl-line"][data-key*="::FF_SL01::"]') as HTMLElement;

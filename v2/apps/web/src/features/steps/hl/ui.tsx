@@ -72,18 +72,18 @@ export function DecimalField({ label, value, onCommit, className }: { label: str
   return <Commit aria-label={label} type="text" inputMode="decimal" autoComplete="off" value={value} onCommit={onCommit} className={cn(INPUT, "h-10 px-1 text-center tabular-nums", className)} />;
 }
 
-/** a product picture; a missing file shows a calm package icon instead of an empty box */
-export function ProductImage({ src, className }: { src: string | undefined; className?: string }) {
+/** a product picture in a size of the picture standard; a missing file shows a calm package icon instead of an empty box */
+export function ProductImage({ src, size = "mini", className }: { src: string | undefined; size?: "mini" | "row"; className?: string }) {
   const [broken, setBroken] = useState(false);
-  if (!src || broken) return <span aria-hidden data-part="no-image" className={cn("grid shrink-0 place-items-center rounded bg-muted text-muted-foreground [&_svg]:size-5", className)}><Package /></span>;
-  return <img src={src} alt="" loading="lazy" className={cn("shrink-0 object-contain", className)} onError={() => setBroken(true)} />;
+  if (!src || broken) return <span aria-hidden data-part="no-image" className={cn(IMG[size], "grid shrink-0 place-items-center rounded bg-muted text-muted-foreground", size === "row" ? "[&_svg]:size-8" : "[&_svg]:size-5", className)}><Package /></span>;
+  return <img src={src} alt="" loading="lazy" className={cn(size === "row" ? IMG.row : IMG.mini, "shrink-0 object-contain", className)} onError={() => setBroken(true)} />;
 }
 
 /** a product to pick: picture, name, id · price */
 export function Pick({ selected, img, name, meta, onClick, testid }: { selected: boolean; img: string; name: string; meta: string; onClick: () => void; testid: string }) {
   return (
     <button type="button" aria-pressed={selected} data-testid={testid} onClick={onClick} className={cn("flex min-h-14 min-w-0 cursor-pointer items-center gap-3 rounded-lg border-2 border-control bg-card p-1.5 text-left", selected && "border-primary bg-accent-weak")}>
-      <ProductImage src={img} className={IMG.mini} />
+      <ProductImage src={img} />
       <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]"><span className="font-semibold" data-part="name">{name}</span><span className="text-[0.85rem] text-muted-foreground" data-part="meta">{meta}</span></span>
     </button>
   );
