@@ -13,6 +13,7 @@
 //    sections and side — lengths are not synced between them (kept simple on purpose)
 import type { Plan, PointKind } from "./model.js";
 import { SECTION_LETTERS } from "./model.js";
+import { dir, endShape, type EndShape } from "./end-geometry.js";
 
 export type Pt = [number, number];
 export interface Seg { x1: number; y1: number; x2: number; y2: number }
@@ -63,7 +64,7 @@ function pointLabels(pts: SidePoint[]): void {
   }
 }
 
-export interface SideGeo { viewBox: string; sections: { fill: string; edge: string; rail: Seg; label: Label; points: SidePoint[] }[]; joints: (Marker & { title: string; label: Label | null })[]; ends: Pt[] }
+export interface SideGeo { viewBox: string; sections: { fill: string; edge: string; rail: Seg; label: Label; points: SidePoint[] }[]; joints: (Marker & { title: string; label: Label | null })[]; ends: EndShape[] }
 export function sideGeo(p: Plan): SideGeo {
   const K = 0.55, H = 58;
   let tot = 0, y = 0, miny = 0, maxy = 0;
@@ -92,10 +93,17 @@ export function sideGeo(p: Plan): SideGeo {
       const title = j.part === "flex" ? "Gelenk" : "Bogen 90°";
       out.joints.push({ x: ex, y: ey - H, kind: j.part, title, label: { x: ex, y: ey - H - 13, text: title } });
     }
-    if (i === 0) out.ends.push([cx, cy - H]);
-    if (i === p.sections.length - 1) out.ends.push([ex, ey - H]);
     cx = ex; cy = ey;
   });
+  // the end pieces, drawn the same way at both ends (the wall is behind the rail: no bend)
+  const first = out.sections[0]!.rail, last = out.sections.at(-1)!.rail;
+  const down = (d: Pt): Pt => (d[0] >= 0 ? [-d[1], d[0]] : [d[1], -d[0]]); // the normal pointing down
+  const dA = dir([first.x2, first.y2], [first.x1, first.y1]), dB = dir([last.x1, last.y1], [last.x2, last.y2]);
+  out.ends = [
+    endShape(p.start, [first.x1, first.y1], dA, down(dA), { half: 4, wall: 0, bend: false }),
+    endShape(p.end, [last.x2, last.y2], dB, down(dB), { half: 4, wall: 0, bend: false }),
+  ];
+  for (const e of out.ends) { xs.push(...e.extent.map((q) => q[0])); ys.push(...e.extent.map((q) => q[1])); }
   pointLabels(out.sections.flatMap((s) => s.points));
   for (const q of out.sections.flatMap((s) => s.points)) if (q.label) { xs.push(...span(q.label, PT)); ys.push(q.label.y + 3); }
   // joint labels only where they touch no section label and no other joint label

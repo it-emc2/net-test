@@ -127,7 +127,7 @@ async function react(browser, steps) {
     await go("hlk");
     const stepBox = (k) => page.getByTestId(`hl-step-${k}`);
     const STEP_OF = { area: "area", tab: "rohr", tube: "rohr", sonderAdd: "rohr", sonder: "rohr", finish: "beschlaege", fit: "beschlaege", fitAny: "beschlaege" };
-    const line = (id) => page.getByTestId("hl-ledger").locator(id.startsWith("sonder:") ? `tr[data-kind="sonder"][data-key="${id.slice(7)}"]` : `tr[data-key*="::${id}::"]`);
+    const line = (id) => page.getByTestId("hl-ledger").locator(id.startsWith("sonder:") ? `[data-testid="hl-line"][data-kind="sonder"][data-key="${id.slice(7)}"]` : `[data-testid="hl-line"][data-key*="::${id}::"]`);
     const commit = async (loc, v) => { await loc.fill(String(v)); await loc.blur(); };
     for (const [kind, a, b, c] of rest) {
       if (kind === "notask") { await go("hlArbeiten"); await page.getByRole("checkbox", { name: "Liefern und Montieren der nachfolgend aufgeführten Handläufe" }).click(); continue; }
@@ -140,7 +140,7 @@ async function react(browser, steps) {
       else if (kind === "finish") { if (a !== "__keep__") await stepBox("beschlaege").getByRole("group", { name: "Oberfläche" }).getByRole("button", { name: a, exact: true }).click(); }
       else if (kind === "fit") await page.getByTestId("hl-fitting").filter({ hasText: `${a} ·` }).first().click();
       else if (kind === "fitAny") await page.locator('[data-testid="hl-fitting"][aria-pressed="false"]').first().click();
-      else if (kind === "qty") await commit(line(a).getByRole("spinbutton"), b);
+      else if (kind === "qty") await commit(line(a).getByRole("textbox", { name: /^Menge / }), b);
       else if (kind === "sonderAdd") await page.getByRole("button", { name: "Sonderprodukt hinzufügen" }).click();
       else if (kind === "sonder") await commit(page.getByTestId("hl-sonder").getByLabel({ name: "Bezeichnung", price: "Preis netto", articleId: "Artikel-ID", qty: "Menge" }[b], { exact: true }).nth(a), c);
       else if (kind === "add") await page.getByRole("button", { name: "Weitere Konfiguration" }).click();

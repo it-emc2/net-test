@@ -1,7 +1,8 @@
 // Handlauf-Planer · SVG pieces both drawings share: the metal gradients and shadow (fixed colours
-// of the approved mock), the rail and a point as a focusable, tappable target.
+// of the approved mock), the rail, an end piece and a point as a focusable, tappable target.
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { KIND_NAME, pointName, type PointKind } from "./model.js";
+import type { EndShape } from "./end-geometry.js";
 import type { Seg } from "./geometry.js";
 
 export const METAL = { dark: "#59646e", rail: "#c3ccd4", stem: "#65727e", bracket: "#1D9E75", post: "#185FA5", joint: "#534AB7", free: "#8a929b", end: "#3c454d", edge: "#6d7680", wall: "#7d868f", tread: "#5f6973", body: "#aab3bc" } as const;
@@ -31,6 +32,29 @@ export function Rail({ s, w }: { s: Seg; w: number }) {
       <line {...s} stroke={METAL.dark} strokeWidth={w + 2} />
       <line {...s} stroke={METAL.rail} strokeWidth={w} />
       <line x1={s.x1} y1={s.y1 - 1.5} x2={s.x2} y2={s.y2 - 1.5} stroke="#ffffff" strokeOpacity=".85" strokeWidth="1.6" />
+    </g>
+  );
+}
+
+/** opacity of a section's rail while another section is selected */
+export const DIMMED = 0.5;
+/** a section's rail: full strength unless another section is selected */
+export const railOpacity = (i: number, selected: number | null) => (selected == null || selected === i ? 1 : DIMMED);
+
+/** an end piece (end-geometry.ts): the rail on to the wall, the plate, the fixing rosette, a cap or a ball */
+export function EndPiece({ e, w, ids, which }: { e: EndShape; w: number; ids: Ids; which: "start" | "end" }) {
+  return (
+    <g data-end={which} data-kind={e.kind}>
+      {e.plate ? <line {...e.plate} stroke={METAL.wall} strokeOpacity=".8" strokeWidth="4" strokeLinecap="round" /> : null}
+      {e.rail ? (
+        <g fill="none" strokeLinecap="round">
+          <path d={e.rail} stroke={METAL.dark} strokeWidth={w + 2} />
+          <path d={e.rail} stroke={METAL.rail} strokeWidth={w} />
+        </g>
+      ) : null}
+      {e.fix ? <circle cx={e.fix[0]} cy={e.fix[1]} r="4" fill={`url(#${ids.ros})`} stroke={METAL.end} strokeWidth="1.5" /> : null}
+      {e.cap ? <polygon points={e.cap} fill={METAL.end} /> : null}
+      {e.ball ? <circle cx={e.ball.c[0]} cy={e.ball.c[1]} r={e.ball.r} fill={`url(#${ids.ros})`} stroke={METAL.end} strokeWidth="1.5" /> : null}
     </g>
   );
 }

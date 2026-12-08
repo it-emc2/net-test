@@ -1,6 +1,6 @@
 // Handlauf, step "Handläufe" (hlk): the Flexofit configurator with the Handlauf-Planer. One column:
-// configurations as tabs, Bereich / Handlauf / Anfang / Ende, the tube (and finish or bracket / post
-// types), the drawing (sections, side and top view, the tapped point), the position list, folded
+// configurations as tabs, Bereich cards and hand side, the tube (and finish or bracket / post
+// types), the drawing (sections, Anfang / Ende, side and top view, the tapped point), the position cards, folded
 // „Weitere Beschläge“ / „Sonderprodukte“, the retired page's entries and notes & sketch.
 // Rules: rules.ts (what is stored — unchanged), plan/ (the drawing and the parts it derives),
 // catalog: catalog.ts, state: state.ts.

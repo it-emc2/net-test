@@ -1,18 +1,23 @@
 // Handlauf-Planer · the top view geometry („Draufsicht“, ported from the approved mock's topView):
 // the run turns left / right at the joints, the rail on the hand side, the wall where there are
-// brackets, treads and an arrow up the stairs. Pure. Rules for labels and ghosts: geometry.ts header.
+// brackets, treads and an arrow up the stairs, the end pieces (end-geometry.ts). Pure. Rules for
+// labels and ghosts: geometry.ts header.
 import { SECTION_LETTERS, type Plan } from "./model.js";
+import { dir, endShape, type EndShape } from "./end-geometry.js";
 import { add, boxOf, de, distSeg, hits, hugBox, mul, span, VIEW_W, type Box, type Label, type Pt, type Seg, type TopPoint } from "./geometry.js";
 
 export interface Ghost { name: string; plan: Plan }
 export interface TopGeo {
   viewBox: string; body: string;
   sections: { treads: Seg[]; arrow: { line: Seg; dot: Pt; head: string } | null; label: Label; wall: Seg | null; rail: Seg; points: TopPoint[]; joint: Pt | null }[];
-  ends: Pt[];
+  /** the end pieces at Anfang and Ende */
+  ends: [EndShape, EndShape];
   ghosts: { name: string; rails: Seg[]; label: Label }[];
 }
 
 const W = 0.9;
+/** distance from the rail to the wall line, half the drawn rail (top view units) */
+const WALL = 13, HALF = 3.5;
 /** the run of one plan in metres: corners, headings, rail points */
 function run(p: Plan) {
   const n = p.sections.length, sg = p.side === "l" ? 1 : -1, Pm: Pt[] = [[0, 0]], hs: Pt[] = [];
@@ -56,6 +61,16 @@ export function topGeo(p: Plan, ghosts: readonly Ghost[] = []): TopGeo {
   });
   const foreign = (i: number) => [...rails.filter((_, k) => k !== i), ...ghostOut.flatMap((g) => g.rails)];
   const taken: Box[] = [];
+  // the end pieces first: point labels keep clear of them
+  const onOf = (i: number) => mul(nr(i), sg), last = rails[n - 1]!;
+  const ends: [EndShape, EndShape] = [
+    endShape(p.start, [rails[0]!.x1, rails[0]!.y1], dir([rails[0]!.x2, rails[0]!.y2], [rails[0]!.x1, rails[0]!.y1]), onOf(0), { half: HALF, wall: WALL, bend: true }),
+    endShape(p.end, [last.x2, last.y2], dir([last.x1, last.y1], [last.x2, last.y2]), onOf(n - 1), { half: HALF, wall: WALL, bend: true }),
+  ];
+  for (const e of ends) {
+    xs.push(...e.extent.map((q) => q[0])); ys.push(...e.extent.map((q) => q[1]));
+    taken.push([Math.min(...e.extent.map((q) => q[0])), Math.max(...e.extent.map((q) => q[0])), Math.min(...e.extent.map((q) => q[1])), Math.max(...e.extent.map((q) => q[1]))]);
+  }
   const sections = p.sections.map((s, i) => {
     const hh = hs[i]!, nv = nr(i), t0 = turned(i) ? W / 2 : 0, t1 = s.len - (turned(i + 1) ? W / 2 : 0), mid = X(add(Pm[i]!, mul(hh, s.len / 2)));
     const treads: Seg[] = [];
@@ -95,5 +110,5 @@ export function topGeo(p: Plan, ghosts: readonly Ghost[] = []): TopGeo {
     xs.push(...span(g.label, 6)); ys.push(g.label.y - 11, g.label.y + 3);
     for (const r of g.rails) { xs.push(r.x1, r.x2); ys.push(r.y1, r.y2); }
   }
-  return { viewBox: hugBox(xs, ys), body, sections, ends: [X(R[0]!), X(R[n]!)], ghosts: ghostOut.map(({ name, rails: r, label }) => ({ name, rails: r, label })) };
+  return { viewBox: hugBox(xs, ys), body, sections, ends, ghosts: ghostOut.map(({ name, rails: r, label }) => ({ name, rails: r, label })) };
 }

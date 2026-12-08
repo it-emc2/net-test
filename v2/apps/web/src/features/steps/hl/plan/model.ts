@@ -1,6 +1,7 @@
 // Handlauf-Planer · the drawing of one configuration: the rail as sections (length, slope, points
 // along it), the joints between them, the end pieces and the bracket / post types. Stored as
 // `plan` in the configuration's state entry (rules.ts stateOf / workOf). Pure.
+import { parseDecimal } from "../decimal.js";
 import { ADDED_SECTION, FIRST_SECTION, INSIDE, LIMITS, OUTSIDE, defaultPointCount, defaultPointKind } from "./assumptions.js";
 
 export type Slope = "auf" | "ab" | "eben";
@@ -71,11 +72,20 @@ export function planForArea(p: Plan, area: Area): Plan {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const editSection = (p: Plan, i: number, fn: (s: Section) => Section): Plan => ({ ...p, sections: p.sections.map((s, k) => (k === i ? fn(s) : s)) });
 
-/** a typed length; outside the limits → unchanged. A new length gives the default number of points */
+/** a typed length (comma or point); not a number or outside the limits → unchanged. A new length gives the default number of points */
 export function setLen(p: Plan, i: number, raw: string, area: Area): Plan {
-  const v = round1(Number(String(raw).replace(",", ".")));
+  const typed = parseDecimal(raw);
+  if (typed == null) return p;
+  const v = round1(typed);
   if (!(v >= LIMITS.len.min && v <= LIMITS.len.max)) return p;
   return editSection(p, i, (s) => (s.len === v ? s : section(v, s.slope, area, s.points)));
+}
+/** the length stepper: one step (LIMITS.len.step) shorter or longer, kept inside the limits */
+export function stepLen(p: Plan, i: number, dir: 1 | -1, area: Area): Plan {
+  const s = p.sections[i];
+  if (!s) return p;
+  const v = Math.min(LIMITS.len.max, Math.max(LIMITS.len.min, round1(s.len + dir * LIMITS.len.step)));
+  return v === s.len ? p : setLen(p, i, String(v), area);
 }
 export const setSlope = (p: Plan, i: number, slope: Slope): Plan => editSection(p, i, (s) => ({ ...s, slope }));
 export function stepPoints(p: Plan, i: number, dir: 1 | -1, area: Area): Plan {

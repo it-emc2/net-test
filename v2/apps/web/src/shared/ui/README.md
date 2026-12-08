@@ -12,15 +12,15 @@ difference is invisible until a real iPad opens the page.
 
 | Control | What Safari on the iPad does | Seen in |
 |---|---|---|
-| `<select>` | own shape, own arrows, own text size; height and border only partly ours | `features/steps/hl/ui.tsx` (`Select`) |
-| `<input type="number">` | no arrows; comma and point handled by the keyboard language, value can come back empty | `hl/plan/Sections.tsx` (length) |
+| `<select>` | own shape, own arrows, own text size; height and border only partly ours | `features/steps/hl/ui.tsx` (was `Select`; now `SelectBox`, rule 3) |
+| `<input type="number">` | no arrows; comma and point handled by the keyboard language, value can come back empty | `hl/plan/Sections.tsx` (length; now `DecimalField` + `hl/decimal.ts`) |
 | `<input type="date/month/time">` | own width, does not shrink | fixed globally in `styles.css` |
 | any field with text under 16 px | text is drawn smaller than on the PC and the page may zoom on focus | `hl/ui.tsx` (`0.95rem`) |
 | `<input type="checkbox/radio">` | own box | — (we hide them: `TickRow`, `ChipGroup`) |
 
 ## Rules
 
-1. **Take the field from this folder** (`Input`, `Stepper`, `ChipGroup`, `TickRow`, `ChoiceTiles`).
+1. **Take the field from this folder** (`Input`, `Stepper` — `size="compact"` for 40 px rows —, `ChipGroup`, `TickRow`, `ChoiceTiles`).
    No raw `<input>` or `<select>` with its own class string inside a feature. A step that needs a
    smaller size adds a size to the shared component, not a second component.
 2. **A choice of up to about five values is chips or a segmented control**, never a `<select>`.
@@ -36,7 +36,7 @@ difference is invisible until a real iPad opens the page.
 
 Found 2026-12-08, to be brought in line when the file is touched:
 
-- native `<select>`: `features/steps/hl/ui.tsx`, `features/steps/versand/Anpassungen.tsx`,
+- native `<select>`: `features/steps/versand/Anpassungen.tsx`,
   `features/steps/wandverkleidung/Wandverkleidung.tsx`, `shared/ui/index.tsx`,
   `features/admin/AdminLayout.tsx`, `features/admin/parts.tsx` (admin is used on a PC)
-- `type="number"`: 34 places in `features/` (`grep -rn 'type="number"' src`)
+- `type="number"`: 32 places in `features/` (none left in `steps/hl/`) (`grep -rn 'type="number"' src`)

@@ -136,11 +136,12 @@ describe("Handlauf-Planer in the step", () => {
     await open();
     await inside(user);
     await waitFor(() => expect(qty("FF_H04")).toBe(4));
-    const line = () => screen.getByTestId("hl-ledger").querySelector('tr[data-key*="::FF_H04::"]') as HTMLElement;
-    const input = within(line()).getByRole("spinbutton");
+    const line = () => screen.getByTestId("hl-ledger").querySelector('[data-testid="hl-line"][data-key*="::FF_H04::"]') as HTMLElement;
+    const input = within(line()).getByRole("textbox", { name: /^Menge / });
+    expect(input.getAttribute("type")).toBe("text");
     fireEvent.change(input, { target: { value: "6" } }); fireEvent.blur(input);
     await waitFor(() => expect(qty("FF_H04")).toBe(6));
-    await user.click(within(screen.getByTestId("hl-sections")).getByRole("button", { name: "Abschnitt A: ein Punkt mehr" }));
+    await user.click(within(screen.getByTestId("hl-sections")).getByRole("button", { name: "Abschnitt A: Punkte mehr" }));
     expect(qty("FF_H04")).toBe(6); // the override stays
     await user.click(within(line()).getByRole("button", { name: /zurück auf 5 aus der Zeichnung/ }));
     await waitFor(() => expect(qty("FF_H04")).toBe(5));
@@ -178,5 +179,100 @@ describe("Handlauf-Planer in the step", () => {
     await user.click(screen.getByRole("button", { name: "Duplizieren" }));
     await waitFor(() => expect(screen.getAllByTestId("hl-config-tab")).toHaveLength(3));
     expect(within(screen.getByTestId("hl-top-view")).queryAllByTestId("hl-ghost")).toHaveLength(0);
+  });
+
+  it("Bereich as two cards; end pieces as chips inside and a styled list outside; no native number field or bare select in the step", async () => {
+    const user = userEvent.setup();
+    await open();
+    const head = screen.getByTestId("hl-head");
+    const innen = within(head).getByRole("button", { name: "Innen" });
+    expect(innen.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(innen.getAttribute("aria-describedby")!)!.textContent).toMatch(/Stahlrohr/);
+    await inside(user);
+    expect(innen.getAttribute("aria-pressed")).toBe("true");
+    const ends = screen.getByTestId("hl-ends");
+    expect(within(within(ends).getByRole("group", { name: "Anfang" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Wandabschlussbogen", "Sonderabschluss", "ohne"]);
+    await user.click(within(within(ends).getByRole("group", { name: "Ende" })).getByRole("button", { name: "Sonderabschluss" }));
+    await waitFor(() => expect(qty("FF_S04")).toBe(1));
+    expect(screen.getByTestId("hl-top-view").querySelector('[data-end="end"]')!.getAttribute("data-kind")).toBe("special");
+    expect(screen.getByTestId("hl-top-view").querySelector('[data-end="start"]')!.getAttribute("data-kind")).toBe("wall-bend");
+    expect(screen.getByTestId("hl-konfigurator").querySelectorAll('input[type="number"]')).toHaveLength(0);
+    await user.click(within(head).getByRole("button", { name: "Außen" }));
+    const select = within(screen.getByTestId("hl-ends")).getByRole("combobox", { name: "Ende" });
+    expect(select.className).toMatch(/appearance-none/);
+    expect(select.className).toMatch(/text-base/);
+    for (const s of screen.getByTestId("hl-konfigurator").querySelectorAll("select")) expect(s.className).toMatch(/appearance-none/);
+  });
+
+  it("a tapped section card is outlined and its rail is full strength in both drawings, the others dimmed (nothing stored)", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await user.click(screen.getByRole("button", { name: "Abschnitt" }));
+    await waitFor(() => expect(screen.getAllByTestId("hl-section")).toHaveLength(2));
+    const stored = JSON.stringify(offer().hl);
+    const rails = (v: string) => [...screen.getByTestId(v).querySelectorAll("[data-rail]")].map((g) => g.getAttribute("opacity"));
+    expect(rails("hl-side-view")).toEqual(["1", "1"]);
+    await user.click(screen.getByRole("button", { name: "Abschnitt B auswählen" }));
+    expect(screen.getAllByTestId("hl-section").map((s) => s.getAttribute("data-selected"))).toEqual(["false", "true"]);
+    for (const v of ["hl-side-view", "hl-top-view"]) expect(rails(v)).toEqual(["0.5", "1"]);
+    expect(JSON.stringify(offer().hl)).toBe(stored);
+    // the joint between the cards: part and turn as chips
+    const joint = screen.getByTestId("hl-joint");
+    expect(within(joint).getByText("Verbindung A zu B")).toBeTruthy();
+    await user.click(within(joint).getByRole("button", { name: "links" }));
+    await waitFor(() => expect(offer().hl.hlConfigurator.state[0].plan.joints[0].turn).toBe("l"));
+  });
+
+  it("the length is a stepper that can be typed with a comma", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    const card = screen.getAllByTestId("hl-section")[0]!;
+    await user.click(within(card).getByRole("button", { name: "Länge Abschnitt A länger" }));
+    await waitFor(() => expect(offer().hl.hlConfigurator.state[0].plan.sections[0].len).toBe(3.1));
+    const field = within(screen.getAllByTestId("hl-section")[0]!).getByRole("textbox", { name: "Länge Abschnitt A in Metern" });
+    expect([field.getAttribute("type"), field.getAttribute("inputmode")]).toEqual(["text", "decimal"]);
+    fireEvent.change(field, { target: { value: "2,4" } }); fireEvent.blur(field);
+    await waitFor(() => expect(offer().hl.hlConfigurator.state[0].plan.sections[0].len).toBe(2.4));
+  });
+
+  it("the point bar offers „löschen“ (stored as an empty point, as before)", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await user.click(within(screen.getByTestId("hl-top-view")).getByRole("button", { name: "Punkt A1: Wandhalter" }));
+    const bar = screen.getByTestId("hl-point-bar");
+    expect(within(within(bar).getByRole("group", { name: "Art des Punkts" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Wandhalter", "löschen"]);
+    expect(within(bar).queryByRole("button", { name: "frei" })).toBeNull();
+    await user.click(within(bar).getByRole("button", { name: "löschen" }));
+    await waitFor(() => expect(qty("FF_H04")).toBe(3));
+    expect(offer().hl.hlConfigurator.state[0].plan.sections[0].points).toEqual(["x", "w", "w", "w"]);
+  });
+
+  it("the position list: one card per line with picture (or a calm placeholder), stepper and total", async () => {
+    const user = userEvent.setup();
+    await open();
+    await inside(user);
+    await waitFor(() => expect(qty("FF_H04")).toBe(4));
+    const line = () => screen.getByTestId("hl-ledger").querySelector('[data-testid="hl-line"][data-key*="::FF_H04::"]') as HTMLElement;
+    expect(line().querySelector("img")!.getAttribute("src")).toBe("/assets/SonstigeInnen/Handlaufhalter.png");
+    fireEvent.error(line().querySelector("img")!);
+    expect(line().querySelector("img")).toBeNull();
+    expect(line().querySelector('[data-part="no-image"]')).toBeTruthy();
+    expect(within(line()).getByText(/FF_H04 · Chrom matt/)).toBeTruthy();
+    await user.click(within(line()).getByRole("button", { name: /^Menge .* mehr$/ }));
+    await waitFor(() => expect(qty("FF_H04")).toBe(5));
+    expect(line().getAttribute("data-plan")).toBe("override");
+    expect(within(line()).getByRole("button", { name: /zurück auf 4 aus der Zeichnung/ })).toBeTruthy();
+  });
+
+  it("notes: the sketch comes before the note text", async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(screen.getByText("Notizen & Projekt-Skizze anzeigen"));
+    const notes = screen.getByTestId("hl-notes"), text = within(notes).getByRole("textbox", { name: /^Notizen/ });
+    const sketch = notes.querySelector("canvas")!;
+    expect(sketch.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
