@@ -13,6 +13,8 @@ export const STAGES = {
   BESICHTIGUNG: { stageId: "C72:UC_MXCAGT", categoryId: 72 },
   SIGNING_KASSE: { stageId: "C38:UC_ON3GS1", categoryId: 38 },
   SIGNING_SZ: { stageId: "C38:UC_5DII17", categoryId: 38 },
+  /** „[VI] ANG angen. warten auf Unterlagen“: signed offer, Vollmacht/Abtretung still to come (owner 2026-12-09) */
+  SIGNING_KASSE_WAIT_DOCS: { stageId: "C38:UC_G2XH1W", categoryId: 38 },
   AH_SIGNING: { stageId: "C52:UC_7NLTX7", categoryId: 52 },
 } as const;
 
@@ -271,6 +273,11 @@ export function dealWrites(bx: BitrixClient, opts: { offerLinkBase: string }) {
     return bx.post("crm.timeline.comment.add", { fields });
   }
 
+  /** pins a timeline entry on a deal (Bitrix allows three pinned entries) */
+  async function pinTimelineComment(a: { dealId: unknown; commentId: unknown }) {
+    return bx.post("crm.timeline.item.pin", { id: Number(a.commentId), ownerTypeId: DEAL_ENTITY_TYPE_ID, ownerId: Number(a.dealId) });
+  }
+
   async function getDealContactId(dealId: unknown) {
     const d = await bx.get("crm.deal.get", { id: Number(dealId) });
     const id = Number(d?.result?.CONTACT_ID);
@@ -443,6 +450,6 @@ export function dealWrites(bx: BitrixClient, opts: { offerLinkBase: string }) {
     if (!String(message ?? "").trim()) throw new Error("message is required");
     return bx.post("task.commentitem.add", { TASKID: id, FIELDS: { POST_MESSAGE: String(message).trim() } });
   };
-  return { updateDealStage, updateDealAfterSigning, addTimelineComment, getDealContactId, ensurePartnerContact, changeMainContact, setDealOfferLink, addTask, addTaskComment, createDeal, findDealByOrigin, addTimelineComments };
+  return { updateDealStage, updateDealAfterSigning, addTimelineComment, pinTimelineComment, getDealContactId, ensurePartnerContact, changeMainContact, setDealOfferLink, addTask, addTaskComment, createDeal, findDealByOrigin, addTimelineComments };
 }
 export type DealWrites = ReturnType<typeof dealWrites>;
