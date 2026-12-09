@@ -130,7 +130,9 @@ const EnvSchema = z.object({
   COMPANY_AH_LNG: z.string().optional(),
   GEO_PHOTON_URL: z.string().url().default("https://photon.komoot.io"),
   GEO_NOMINATIM_URL: z.string().url().default("https://nominatim.openstreetmap.org"),
-  GEO_ORS_URL: z.string().url().default("https://api.openrouteservice.org"),
+  // openrouteservice moved to api.heigit.org (the old host answers 410 since 2026-12-09)
+  GEO_ORS_URL: z.string().url().default("https://api.heigit.org/openrouteservice"),
+  GEO_ORS_GEOCODE_URL: z.string().url().default("https://api.heigit.org/pelias/v1"),
   ROUTE_OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
   /** Shared key for /api/offers/external/* (bau-formular). v2: required — unset means the routes are closed (legacy: open). */
   EXTERNAL_API_KEY: z.string().optional().transform((v) => v || undefined),
