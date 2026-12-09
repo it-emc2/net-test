@@ -7,6 +7,7 @@
 // the switch while it is on (RefPhotos.tsx, photos.ts). The wall no longer offers its leftovers for the
 // floor and no longer changes the floor (owner 2026-12-02, fussboden/wand.ts). „Ihre Auswahl“ at the end
 // (SelectionCard.tsx, selection-rules.ts).
+// Badolux: „Anzahl Paneele manuell“ under the calculator, as today (ManualCount.tsx, manual-count.ts).
 import { CornerUpRight, Minus, Plus, Scissors, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { DecorChips, DecorPalette, PlateCards, RowPlates, StepLegend } from "../../../shared/ui/winwall.js";
@@ -15,6 +16,7 @@ import { SwatchFace, SwatchGrid, swatchTile } from "../../../shared/ui/swatch.js
 import { ChoiceTiles } from "../../../shared/ui/choice-tiles.js";
 import { KIND_TILES } from "./KindSketch.js";
 import { WcPlateNote } from "./WcPlateNote.js";
+import { ManualCount } from "./ManualCount.js";
 import { RefPhotos } from "./RefPhotos.js";
 import { SelectionCard } from "./SelectionCard.js";
 import { OwnStockOf } from "../fussboden/OwnStock.js";
@@ -217,6 +219,7 @@ function Calculator({ kit }: { kit: CalcKit }) {
       </div>
       {warn ? <p className="m-0 rounded-lg border-2 border-destructive p-3" role="status" data-testid="kc-warn">{warn}</p> : null}
       {cuts ? <p className="m-0 rounded-lg border-2 border-border p-3" data-testid="kc-cuts"><b>{cuts.title}</b> <span>{cuts.text}</span></p> : null}
+      {kit.line === "bx" ? <ManualCount wv={wv} calculated={plan.gesamt} onChange={(wvKQty) => write({ wvKQty })} /> : null}
     </fieldset>
   );
 }
