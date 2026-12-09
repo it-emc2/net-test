@@ -5,9 +5,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../shared/ui/button.js";
 import { DocumentView } from "./DocumentView.js";
-import { SignApiError, documentHtml, loadRequest, requestNewLink, type SubmitAnswer } from "./api.js";
+import { SignApiError, documentHtml, loadRequest, requestNewLink, skipKasseDocs, type SubmitAnswer } from "./api.js";
 import type { Clipboard } from "./SignatureField.js";
-import { TEXT, nextOpen, progressText, tokenFromPath, type SignDoc } from "./rules.js";
+import { TEXT, isKasseDoc, nextOpen, progressText, tokenFromPath, type SignDoc } from "./rules.js";
 import "./sign.css";
 
 type Screen =
@@ -23,6 +23,8 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [docs, setDocs] = useState<SignDoc[]>([]);
   const [offerNumber, setOfferNumber] = useState<string | null>(null);
+  const [kasse, setKasse] = useState(false);
+  const [skipState, setSkipState] = useState<"idle" | "busy" | string>("idle");
   const [at, setAt] = useState({ index: 0, max: 0 });
   /** the shown document: its HTML, null while it loads, false when it could not be loaded */
   const [html, setHtml] = useState<string | null | false>(null);
@@ -37,6 +39,7 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
       const list = (data.documents || []).slice();
       setDocs(list);
       setOfferNumber(data.offerNumber || null);
+      setKasse(data.customerType === "KASSE");
       const first = nextOpen(list, 0);
       if (data.completed || first >= list.length) return setScreen({ kind: "app", done: true });
       setAt({ index: first, max: first });
@@ -71,6 +74,18 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
     if (next >= list.length) { setScreen({ kind: "app", done: true }); toTop(); return; }
     setAt({ index: next, max: Math.max(at.max, next) });
   };
+  const skip = async () => {
+    if (skipState === "busy" || !window.confirm(TEXT.skipKasseConfirm)) return;
+    setSkipState("busy");
+    try {
+      const answer = await skipKasseDocs(token);
+      const st = new Map((answer.documents ?? []).map((x) => [x.key, x.status]));
+      setDocs(docs.map((d) => ({ ...d, status: st.get(d.key) ?? d.status })));
+      setSkipState("idle");
+      if (answer.completed) { setScreen({ kind: "app", done: true }); toTop(); }
+    } catch (e) { setSkipState((e as Error).message || TEXT.skipKasseFailed); }
+  };
+  const skipped = docs.some((d) => d.status === "skipped");
   const go = (i: number) => {
     if (i < 0 || i > at.max || i >= docs.length || i === at.index) return;
     setAt({ index: i, max: at.max });
@@ -107,9 +122,16 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
               )}
             </div>
           ) : null}
+          {!screen.done && current && internal && kasse && isKasseDoc(current.key) ? (
+            <div id="skipKasse" className="mt-4 border border-[#b26a00] bg-[#fff4e0] px-3.5 py-3 text-[#6b3e00]">
+              <p className="mb-2">{TEXT.skipKasseHint}</p>
+              <Button variant="outline" id="skipKasseBtn" disabled={skipState === "busy"} onClick={() => void skip()}>{TEXT.skipKasse}</Button>
+              {skipState !== "idle" && skipState !== "busy" ? <p role="alert" className="mt-2 text-[#7f1d1d]">{skipState}</p> : null}
+            </div>
+          ) : null}
           {screen.done ? (
             <div id="doneCard" role="status" className="border border-[#2e7d32] bg-[#e6f6e6] px-3.5 py-3 text-[#1b5e20]">
-              <strong>{TEXT.done[0]}</strong> {TEXT.done[1]}
+              <strong>{(skipped ? TEXT.doneSkipped : TEXT.done)[0]}</strong> {(skipped ? TEXT.doneSkipped : TEXT.done)[1]}
             </div>
           ) : null}
         </Sheet>

@@ -24,7 +24,7 @@ import { tokenFromHeaders, verifyToken } from "../../platform/auth.js";
 import { DEFAULT_APP_DIR, injectHead } from "../web/index.js";
 import {
   DEFAULT_EXPIRY_DAYS, REQUIRED_FIELDS_BY_KEY, baseDocKey, buildGreetingLine, deriveBitrixTarget, deriveCustomerType,
-  docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isPartnerKey, payloadWithPaymentChoice, recomputeStatus, resolveFields,
+  docKeysFor, docLabel, extractPrefill, hasPaymentChoice, isAhOffer, isExpired, isKasseDocKey, isPartnerKey, payloadWithPaymentChoice, recomputeStatus, resolveFields,
 } from "./fields.js";
 import { insuredFieldProblems, normalisedEdits } from "./insured.js";
 import { stepNeedsRun, type PartnerProgress, type StepKey, type StepRun } from "./completion-retry.js";
@@ -39,7 +39,7 @@ import { ahZoneReadingOf, offerIdentity } from "../sends/index.js";
 import type { EnsureSentOffer } from "../sends/index.js";
 
 export interface SigningDeps {
-  deals: Pick<DealWrites, "addTimelineComment" | "updateDealAfterSigning" | "ensurePartnerContact" | "getDealContactId" | "addTask">;
+  deals: Pick<DealWrites, "addTimelineComment" | "updateDealAfterSigning" | "ensurePartnerContact" | "getDealContactId" | "addTask"> & Partial<Pick<DealWrites, "pinTimelineComment">>;
   renderer: SigningRenderer;
   /** signing transport (legacy: SMTP_PORT || 587, SMTP_SECURE, SMTP_PASS optional) */
   mailer: Mailer;
@@ -421,7 +421,9 @@ export function signingService(d: SigningDeps) {
     const result: Record<string, unknown> = { ok: true, email: "skipped", bitrix: "skipped", partnerFiling: "skipped", dealMove: "skipped", ...before };
     const cartP = want("bitrix") ? signedCart(sr) : null; // alongside the PDFs; never rejects
     const needPdfs = !prior || (["stored", "email", "bitrix", "partnerFiling"] as const).some(want);
-    const pdfs = needPdfs ? await signedPdfs(sr, sr.documents, { fresh: !prior || !Object.keys(prior.steps).length }) : [];
+    const signedDocs = sr.documents.filter((x: any) => x.status === "signed"); // skipped Vollmacht/Abtretung have no PDF
+    const skippedKasse = sr.documents.some((x: any) => x.status === "skipped"); // a rep left out Vollmacht/Abtretung
+    const pdfs = needPdfs ? await signedPdfs(sr, signedDocs, { fresh: !prior || !Object.keys(prior.steps).length }) : [];
     // first of all: keep what was signed — every later step may fail without losing it
     if (want("stored")) {
       try { await storeSigned(sr, pdfs); result.stored = true; }
@@ -435,6 +437,7 @@ export function signingService(d: SigningDeps) {
           buildGreetingLine(sr.prefill), "",
           "Ihre Unterlagen haben uns erreicht - vielen Dank!",
           "Anbei erhalten Sie jeweils eine Kopie im Anhang.", "",
+          ...(skippedKasse ? ["Bitte senden Sie uns die Vollmacht und die Abtretungserklärung noch unterschrieben zu – erst dann können wir den Antrag bei Ihrer Pflegekasse stellen.", ""] : []),
           "Nach erfolgreicher Überprüfung der Unterlagen melden wir uns " + "bzgl. des nächsten Schrittes umgehend bei Ihnen zurück.", "",
           "Für Rückfragen stehen wir Ihnen jederzeit gerne zur Verfügung!",
         ].join("\n");
@@ -474,13 +477,14 @@ export function signingService(d: SigningDeps) {
       const cart = await cartP!;
       result.hassmannCart = cart.status;
       const extra = dec?.lines ?? [];
-      const filed: any = await postTimeline(sr, `✅ Alle Dokumente unterschrieben` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + `\nSignierte PDFs sind angehängt.` +
+      const head = skippedKasse ? `✅ Angebot unterschrieben – Vollmacht und Abtretung übersprungen` : `✅ Alle Dokumente unterschrieben`;
+      const filed: any = await postTimeline(sr, head + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + `\nSignierte PDFs sind angehängt.` +
         (cart.note ? `\n${cart.note}` : "") + (extra.length ? `\n${extra.join("\n")}` : ""), withCart(toAttachments(pdfs), cart));
       result.bitrix = filed?.skipped ? "skipped" : filed?.ok === false ? "failed" : "ok";
       await step("bitrix", result.bitrix);
     }
     if (want("partnerFiling")) {
-      if (sr.documents.some((x: any) => isPartnerKey(x.key))) {
+      if (signedDocs.some((x: any) => isPartnerKey(x.key))) {
         try { await filePerPersonDocs(sr, pdfs, run.partner); result.partnerFiling = "ok"; }
         catch (err) { d.log.warn({ err: msg(err) }, "signing: per-contact filing failed"); result.partnerFiling = "failed"; }
       }
@@ -492,7 +496,7 @@ export function signingService(d: SigningDeps) {
     }
     if (want("afterCompletion")) {
       let status = "skipped";
-      if (d.afterCompletion) {
+      if (d.afterCompletion && !skippedKasse) { // no Kassenantrag without Vollmacht/Abtretung
         try { await d.afterCompletion(sr); status = "ok"; }
         catch (err) { d.log.error({ err: msg(err) }, "signing: after-completion step (Kassenantrag) failed"); status = "failed"; }
       }
@@ -536,6 +540,8 @@ export function signingService(d: SigningDeps) {
         await d.deals.updateDealAfterSigning({
           dealId: sr.bitrixEntityId, customerType: sr.customerType, selfPayAmount,
           ...(isAhOffer(sr) && { categoryId: STAGES.AH_SIGNING.categoryId, stageId: STAGES.AH_SIGNING.stageId }),
+          // Vollmacht/Abtretung left out: not „Antrag an Kasse stellen“ but „ANG angen. warten auf Unterlagen“
+          ...(!isAhOffer(sr) && (sr.documents || []).some((x: any) => x.status === "skipped") && { categoryId: STAGES.SIGNING_KASSE_WAIT_DOCS.categoryId, stageId: STAGES.SIGNING_KASSE_WAIT_DOCS.stageId }),
           ...(signedOffer && { signedOffer }),
         });
         result.dealMove = "ok";
@@ -852,7 +858,7 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
   // run again — with the signature that is already stored.
   async function answerAlreadySigned(req: FastifyRequest, reply: FastifyReply, sr: any, key: string, sig: string) {
     const cur = (sr.documents || []).find((x: any) => x.key === key);
-    const allSigned = sr.documents.length > 0 && sr.documents.every((x: any) => x.status === "signed");
+    const allSigned = sr.documents.length > 0 && sr.documents.every((x: any) => x.status === "signed" || x.status === "skipped");
     if (cur?.status === "signed" && allSigned && bg) {
       // background: the claim decides; the sweep retries failures — never a second run, never a 500
       if ((await bg.startIfUnclaimed(sr)) || cur.signatureImage === sig) return { ok: true, status: sr.status, documents: docsView(sr), completed: true, duplicate: true };
@@ -976,6 +982,43 @@ export async function registerSigning(app: FastifyInstance, d: SigningDeps) {
       reportError(req, { area: ERROR_AREAS.signingCompletion, code: ERROR_CODES.SIGNING_SUBMIT_FAILED, severity: "error", message: `submit failed: ${msg(err)}`.slice(0, 300) });
       return err500(req, reply, "POST signing document", err);
     }
+  });
+
+  // A rep (logged in — this route is not public) finishes a Kassenkunde's signing without Vollmacht
+  // and Abtretung when their data (e.g. the Versichertennummer) is missing (owner 2026-12-09): those
+  // documents become "skipped", a pinned note says they must follow signed, and the completion sends
+  // only the signed offer and moves the deal to „ANG angen. warten auf Unterlagen“ (no Kassenantrag).
+  app.post("/api/signing/:token/skip-kasse-docs", async (req, reply) => {
+    try {
+      let sr = await loadByToken(req, reply);
+      if (!sr) return reply;
+      if (sr.customerType !== "KASSE" || isAhOffer(sr)) return fail(req, reply, 400, "BAD_REQUEST", "Nur für Kassenkunden möglich");
+      const keys = (sr.documents || []).filter((x: any) => isKasseDocKey(x.key) && x.status === "pending").map((x: any) => x.key);
+      if (!keys.length) return fail(req, reply, 409, "NOTHING_TO_SKIP", "Vollmacht und Abtretung sind bereits erledigt");
+      const updated: any = await SigningRequest.findOneAndUpdate(
+        { _id: sr._id, status: { $nin: ["completed", "expired"] } },
+        { $set: { "documents.$[d].status": "skipped" } },
+        { new: true, arrayFilters: [{ "d.key": { $in: keys }, "d.status": "pending" }] },
+      );
+      if (!updated) return fail(req, reply, 409, "ALREADY_COMPLETED", "Der Vorgang ist bereits abgeschlossen");
+      sr = updated;
+      const note = `⚠️ Vollmacht und Abtretung übersprungen` + (sr.offerNumber ? ` (${sr.offerNumber})` : "") + (req.user?.email ? ` von ${req.user.email}` : "") +
+        `\nDie Daten dafür (z. B. Versichertennummer) lagen beim Unterschreiben nicht vor. Der Kunde muss Vollmacht und Abtretungserklärung noch unterschrieben an uns senden – erst danach Antrag an die Kasse stellen.`;
+      const posted: any = await svc.postTimeline(sr, note);
+      const commentId = Number(posted?.result);
+      if (commentId > 0 && sr.bitrixEntityType === "deal" && d.deals.pinTimelineComment) {
+        await d.deals.pinTimelineComment({ dealId: sr.bitrixEntityId, commentId }).catch((e: unknown) => req.log.warn({ err: msg(e) }, "signing: pinning the skip note failed"));
+      }
+      recomputeStatus(sr);
+      await SigningRequest.updateOne({ _id: sr._id, status: { $ne: "expired" } }, { $set: { status: sr.status, completedAt: sr.completedAt ?? null } });
+      const completed = sr.status === "completed";
+      if (completed && bg) bg.afterAnswer(sr, null, await bg.claim(sr));
+      else if (completed) {
+        const c = await runCompletion(sr);
+        if (c.ran && !c.ok) return completionFailed(req, reply, c.error);
+      }
+      return { ok: true, status: sr.status, documents: docsView(sr), completed };
+    } catch (err) { return err500(req, reply, "POST skip-kasse-docs", err); }
   });
 
   // ---------- the customer page ----------

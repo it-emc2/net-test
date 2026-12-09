@@ -5,7 +5,7 @@ import { Schema, model } from "./define.js";
 // Same fields, defaults and options (minimize:false keeps empty objects like legacy).
 const SignedDocumentSchema = new Schema({
   key: { type: String, required: true, trim: true },
-  status: { type: String, enum: ["pending", "signed"], default: "pending" },
+  status: { type: String, enum: ["pending", "signed", "skipped"], default: "pending" }, // skipped: Vollmacht/Abtretung left out by a rep (Kassenkunde without the data)
   editedFields: { type: Schema.Types.Mixed, default: {} },
   extraFields: { type: Schema.Types.Mixed, default: {} },
   signatureImage: { type: String, default: "" },

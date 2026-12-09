@@ -28,6 +28,8 @@ export const REQUIRED_FIELDS_BY_KEY: Record<string, [string, string][]> = {
 
 export const isPartnerKey = (key: unknown) => /_p2$/.test(String(key || ""));
 export const baseDocKey = (key: unknown) => String(key || "").replace(/_p2$/, "");
+/** the documents a rep may leave out for a Kassenkunde whose data is missing (owner 2026-12-09) */
+export const isKasseDocKey = (key: unknown) => ["vollmacht", "abtretung"].includes(baseDocKey(key));
 
 export interface SrLike {
   prefill?: any; payloadSnapshot?: any; documents?: any[]; offerType?: string; offerNumber?: string;
@@ -147,8 +149,9 @@ export function recomputeStatus(sr: SrLike) {
   if (sr.status === "expired") return sr.status;
   const docs = sr.documents || [];
   const signed = docs.filter((d) => d.status === "signed").length;
+  const done = docs.filter((d) => d.status === "signed" || d.status === "skipped").length; // skipped: Vollmacht/Abtretung left out by a rep
   if (signed === 0) sr.status = sr.openedAt ? "opened" : "sent";
-  else if (signed < docs.length) sr.status = "partially_signed";
+  else if (done < docs.length) sr.status = "partially_signed";
   else { sr.status = "completed"; if (!sr.completedAt) sr.completedAt = new Date(); }
   return sr.status;
 }
