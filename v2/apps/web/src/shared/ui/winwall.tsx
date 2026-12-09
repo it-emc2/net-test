@@ -104,7 +104,9 @@ export function RowPlates({ formats, picked, qty, img, label, stepLabel, onPick,
 
 export interface DecorTile { code: string; name: string; small: string; checked: boolean; swatch: boolean; label: string;
   /** the picture's address when it is not a winwall decor — VIGOUR colours, Badolux decors */
-  img?: string | undefined }
+  img?: string | undefined;
+  /** shown under the name, e.g. our own stock of a VIGOUR colour */
+  extra?: ReactNode }
 /** The decor palette: a tile per decor (its swatch, else its number), name and number below. */
 export function DecorPalette({ tiles, onPick, label }: { tiles: readonly DecorTile[]; onPick: (code: string) => void; label: string }) {
   return (
@@ -113,6 +115,7 @@ export function DecorPalette({ tiles, onPick, label }: { tiles: readonly DecorTi
         <button key={d.code} type="button" role="radio" aria-checked={d.checked} data-code={d.code} onClick={() => onPick(d.code)} className={swatchTile(d.checked)}>
           <SwatchFace on={d.checked} img={d.img ?? (d.swatch ? `/assets/winwall/${d.code}.jpg` : undefined)} label={d.label} />
           <span data-part="name">{d.name}</span>{d.small ? <small data-part="small" className="font-normal text-muted-foreground">{d.small}</small> : null}
+          {d.extra}
         </button>
       ))}
     </SwatchGrid>

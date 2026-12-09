@@ -18,6 +18,7 @@ import {
 } from "./rules.js";
 import * as w from "./wand.js";
 import { useWallSettings } from "./settings.js";
+import { OwnStock } from "./OwnStock.js";
 import { DecorChips, DecorPalette, PLATE_PX, PlateCards, PlateOnBaseline, StepLegend, plateCard } from "../../../shared/ui/winwall.js";
 import { SwatchFace, SwatchGrid, swatchTile } from "../../../shared/ui/swatch.js";
 import { scalePlates } from "../../../shared/ui/plate-scale.js";
@@ -314,7 +315,7 @@ function Wall() {
                 <input type="radio" name="wc-color" className="sr-only" checked={w.colorOf(dw) === c.value} onChange={() => write({ wallCladdingColor: c.value })} />
                 <SwatchFace on={w.colorOf(dw) === c.value} img={c.img} />
                 <span data-part="caption">{c.caption}</span>
-                <Internal>{(settings.own[w.articlesFor(c.value)[997]] || 0) > 0 || (settings.own[w.articlesFor(c.value)[1497]] || 0) > 0 ? <span data-part="own" className="text-[0.8rem] font-normal text-muted-foreground">Lager: {[[997, settings.own[w.articlesFor(c.value)[997]]], [1497, settings.own[w.articlesFor(c.value)[1497]]]].filter(([, n]) => (n || 0) > 0).map(([z, n]) => `${z}: ${n}`).join(" / ")}</span> : null}</Internal>
+                <OwnStock text={w.ownStockText(settings.own, c.value)} />
               </label>
             ))}
           </SwatchGrid>

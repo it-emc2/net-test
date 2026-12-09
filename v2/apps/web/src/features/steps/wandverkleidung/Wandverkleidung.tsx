@@ -17,6 +17,7 @@ import { KIND_TILES } from "./KindSketch.js";
 import { WcPlateNote } from "./WcPlateNote.js";
 import { RefPhotos } from "./RefPhotos.js";
 import { SelectionCard } from "./SelectionCard.js";
+import { OwnStockOf } from "../fussboden/OwnStock.js";
 import * as sv from "./simple.js";
 import * as pv from "./panels.js";
 import { Button, Card, CardTitle, Input, Switch, TextAreaField, cn, IMG } from "../../../shared/ui/index.js";
@@ -304,6 +305,7 @@ function VigourRows() {
                   {VG_COLORS.map((c) => (
                     <button key={c.value} type="button" data-value={c.value} aria-pressed={r.color === c.value} onClick={() => change(i, { color: c.value })} className={swatchTile(r.color === c.value)}>
                       <SwatchFace on={r.color === c.value} img={c.img} />{c.caption}
+                      <OwnStockOf color={c.value} />
                     </button>
                   ))}
                 </SwatchGrid>
@@ -503,13 +505,15 @@ interface PanelKit {
   write: (rows: pv.PRow[]) => void;
   /** the hint when the stored rows can only be edited as rows */
   rowsOnly: Record<"dup" | "order", string>;
+  /** shown under a tile's name (VIGOUR: our own stock, internal) */
+  tileExtra?: (key: string) => ReactNode;
 }
 const VG_PANELS: PanelKit = {
   id: "vgs", word: "Farbe", plural: "Farben", addText: "+ weitere Farbe", toSimple: "Zur neuen Ansicht wechseln (Paneele + Farbe)",
   formats: vg.FORMATS, rows: (wv) => vg.rowsOf(wv).map((r) => ({ key: r.color, size: String(r.size), qty: r.qty })),
   first: (wv) => String(wv.wvColor ?? "") || null, fallback: (wv) => String(wv.wvColor || "Marmor weiß"),
   palette: VG_COLORS.map((c) => c.value), name: vg.colorLabel, tileName: (k) => VG_COLORS.find((c) => c.value === k)?.caption ?? vg.colorLabel(k), img: vg.colorImage,
-  same: (a, b) => a === b,
+  same: (a, b) => a === b, tileExtra: (k) => <OwnStockOf color={k} />,
   write: (rows) => write(vg.fromRows(wvNow(), rows.map((r) => ({ size: Number(r.size) as 997 | 1497, qty: r.qty, color: r.key })))),
   rowsOnly: {
     dup: "Zwei Zeilen haben dieselbe Farbe und Breite. Diese Paneele lassen sich nur hier in Zeilen bearbeiten – nach dem Zusammenlegen geht die neue Ansicht wieder.",
@@ -574,7 +578,7 @@ function PanelSimple({ kit, extra }: { kit: PanelKit; extra?: (st: pv.PView, g: 
   const areas = Object.fromEntries(kit.formats.map((f) => [f.code, (f.widthCm * f.heightCm) / 1e4]));
   const tiles = [...kit.palette, ...(kit.palette.some((k) => kit.same(g.key, k)) ? [] : [g.key])].map((k) => {
     const img = kit.img(k);
-    return { code: k, name: kit.tileName(k), small: "", checked: kit.same(g.key, k), swatch: false, label: img ? "" : kit.tileName(k), img: img || undefined };
+    return { code: k, name: kit.tileName(k), small: "", checked: kit.same(g.key, k), swatch: false, label: img ? "" : kit.tileName(k), img: img || undefined, extra: kit.tileExtra?.(k) };
   });
   return (
     <div className="grid gap-4" data-testid={kit.id}>
