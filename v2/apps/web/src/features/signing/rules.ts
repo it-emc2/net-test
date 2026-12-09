@@ -26,6 +26,12 @@ export const TEXT = {
   backToOc: "← Zurück zum Konfigurator",
   prev: "← Zurück",
   next: "Weiter →",
+  /** owner 2026-12-09: staff only, Kassenkunde, on the Vollmacht/Abtretung pages */
+  skipKasseHint: "Daten für Vollmacht / Abtretung fehlen?",
+  skipKasse: "Ohne Vollmacht und Abtretung abschließen",
+  skipKasseConfirm: "Ohne Vollmacht und Abtretung abschließen?\n\n• Nur das unterschriebene Angebot geht an Kunde und Büro\n• Kein Antrag an die Kasse\n• Deal: „ANG angen. warten auf Unterlagen“\n• Vollmacht und Abtretung reicht der Kunde unterschrieben nach",
+  skipKasseFailed: "Abschließen ohne Vollmacht und Abtretung fehlgeschlagen.",
+  doneSkipped: ["Angebot unterschrieben.", "Vollmacht und Abtretung wurden übersprungen und müssen unterschrieben nachgereicht werden. Sie erhalten in Kürze eine Kopie des Angebots per E-Mail."],
   done: ["Vielen Dank!", "Alle Dokumente wurden unterschrieben und an uns übermittelt. Sie erhalten in Kürze eine Kopie per E-Mail."],
   expiredHeading: "Dieser Link ist abgelaufen",
   expiredIntro: "Kein Problem – fordern Sie mit einem Klick einen neuen Link an. Wir senden ihn Ihnen per E-Mail zu.",
@@ -71,7 +77,7 @@ export const TEXT = {
 } as const;
 
 export interface SignDoc { key: string; label?: string | undefined; status: string }
-export interface SignRequest { offerNumber?: string | null; completed?: boolean; status?: string; documents: SignDoc[] }
+export interface SignRequest { offerNumber?: string | null; customerType?: string; completed?: boolean; status?: string; documents: SignDoc[] }
 
 /** the token of the page's address (today: everything after "/sign/", trailing slashes dropped) */
 export function tokenFromPath(pathname: string): string {
@@ -80,9 +86,12 @@ export function tokenFromPath(pathname: string): string {
 }
 
 /** the first document from `from` on that is not signed (docs.length when there is none) */
+/** the Vollmacht/Abtretung documents (also of person 2) a rep may leave out for a Kassenkunde */
+export const isKasseDoc = (key: string) => /^(vollmacht|abtretung)(_p2)?$/.test(key);
+
 export function nextOpen(docs: readonly SignDoc[], from: number): number {
   let i = from;
-  while (i < docs.length && docs[i]!.status === "signed") i++;
+  while (i < docs.length && (docs[i]!.status === "signed" || docs[i]!.status === "skipped")) i++;
   return i;
 }
 

@@ -47,3 +47,9 @@ export async function requestNewLink(token: string): Promise<unknown> {
   const res = await fetch(`${base(token)}/request-new-link`, { method: "POST" }).catch(offline);
   return json(res, TEXT.requestFailed);
 }
+
+/** staff only (the route needs a session): finish without Vollmacht/Abtretung (Kassenkunde, data missing) */
+export async function skipKasseDocs(token: string): Promise<SubmitAnswer> {
+  const res = await fetch(`${base(token)}/skip-kasse-docs`, { method: "POST" }).catch(offline);
+  return json(res, TEXT.skipKasseFailed);
+}

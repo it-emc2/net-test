@@ -303,3 +303,38 @@ describe("signing page — new on purpose (U-068) and accessibility", () => {
     await waitFor(() => expect(text($("#docContainer [role=alert]"))).toBe(TEXT.docFailed));
   });
 });
+
+// owner 2026-12-09: a rep may finish a Kassenkunde's signing without Vollmacht/Abtretung
+describe("skip Vollmacht/Abtretung (staff, Kassenkunde)", () => {
+  const T = "skiptoken";
+  function stub(customerType: string) {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = String(url); calls.push(`${init.method ?? "GET"} ${path}`);
+      if (path.endsWith("/html")) return new Response("<p>Vollmacht</p>", { status: 200, headers: { "content-type": "text/html" } });
+      if (path.endsWith("/skip-kasse-docs")) return Response.json({ ok: true, completed: true, documents: [{ key: "angebot", status: "signed" }, { key: "vollmacht", status: "skipped" }, { key: "abtretung", status: "skipped" }] });
+      return Response.json({ customerType, documents: [{ key: "angebot", status: "signed" }, { key: "vollmacht", status: "pending" }, { key: "abtretung", status: "pending" }] });
+    }));
+    return calls;
+  }
+  it("shows the button to a rep on the Vollmacht of a Kassenkunde; confirm → skipped, done text", async () => {
+    const calls = stub("KASSE");
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    render(<SignPage pathname={`/sign/${T}`} internal />);
+    await waitFor(() => expect($("#skipKasseBtn")).not.toBeNull());
+    await act(async () => { fireEvent.click($("#skipKasseBtn")!); });
+    await waitFor(() => expect(text($("#doneCard"))).toBe(`${TEXT.doneSkipped[0]} ${TEXT.doneSkipped[1]}`));
+    expect(calls).toContain(`POST /api/signing/${T}/skip-kasse-docs`);
+  });
+  it("no button for a customer alone or for a Selbstzahler", async () => {
+    stub("KASSE");
+    render(<SignPage pathname={`/sign/${T}`} internal={false} />);
+    await waitFor(() => expect(text($("#docContainer"))).toContain("Vollmacht"));
+    expect($("#skipKasse")).toBeNull();
+    cleanup();
+    stub("SZ");
+    render(<SignPage pathname={`/sign/${T}`} internal />);
+    await waitFor(() => expect(text($("#docContainer"))).toContain("Vollmacht"));
+    expect($("#skipKasse")).toBeNull();
+  });
+});
