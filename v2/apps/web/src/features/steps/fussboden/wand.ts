@@ -62,6 +62,15 @@ export const areaOf = (dw: Fields): number => num(dw.wallCladdingArea);
 export const colorOf = (dw: Fields): string => String(dw.wallCladdingColor || "Marmor weiß");
 export const articlesFor = (color: string): { 997: string; 1497: string } => WV_ARTICLES()[WV_ARTICLE_KEY(color)] ?? WV_ARTICLES()["marmor weiß"]!;
 export const articlesOf = (dw: Fields): { 997: string; 1497: string } => articlesFor(colorOf(dw));
+/** our own stock of a VIGOUR colour on its tile (today's `.wv-tile-own-badge`, internal):
+ *  „Lager: 997: 3 / 1497: 1“, only the widths in stock; none or not a VIGOUR article: "".
+ *  `own`: WV_OWN_LAGER of the business settings (article → pieces). Used by Fußboden and Wandverkleidung. */
+export function ownStockText(own: Record<string, number>, color: string): string {
+  const art = WV_ARTICLES()[WV_ARTICLE_KEY(color)];
+  if (!art) return "";
+  const parts = ([997, 1497] as const).filter((z) => (Number(own[art[z]]) || 0) > 0).map((z) => `${z}: ${own[art[z]]}`);
+  return parts.length ? `Lager: ${parts.join(" / ")}` : "";
+}
 const isTile = (code: string) => WW_DECORS.some((d) => d.value === code);
 /** the winwall decor of the floor: a tile, or "Anderes Dekor" with a typed number (the engine's reading) */
 export function decorOf(dw: Fields): { code: string | null; name: string | null; label: string } {

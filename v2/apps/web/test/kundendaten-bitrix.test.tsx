@@ -12,6 +12,8 @@ import { dealFill, hitLines, isFreshForDeal, landlordChanges, restoreChanges, sa
 import recorded from "./fixtures/kundendaten-bitrix.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
 
+/** the requests of a test; the activity-log entry of a newly started offer (U-168) is not what these tests are about */
+const callsOf = (srv: { calls: { key: string }[] }) => srv.calls.filter((c) => c.key !== "POST /api/bitrix/log-action");
 const KEY = "t-0123456789abcdef01234567";
 type Scenario = Record<string, any>;
 const S = recorded.scenarios as unknown as Scenario[];
@@ -74,7 +76,7 @@ describe("a NEW offer of a Bitrix deal is filled as today's „Bitrix Deal laden
     expect(sorted(changed(plain, now))).toEqual(sorted(s.opened.stored));
     // today: the deal is asked twice (dialog, then the landlord fields) — 2 to 4 Bitrix calls each; here once, one Bitrix request
     expect(srv.count("GET /api/deals/4711/customer")).toBe(1);
-    expect(srv.calls.filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]);
+    expect(callsOf(srv).filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]);
   });
 
   it("deal without contact (today: the offer cannot be opened that way): it opens, the deal number and landlord answers are stored, a note says it", async () => {
@@ -114,7 +116,7 @@ describe("a NEW offer of a Bitrix deal is filled as today's „Bitrix Deal laden
     renderApp(`/deal/${KEY}/bu/Kundendaten`);
     await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
     await new Promise((r) => setTimeout(r, 50));
-    expect(srv.calls.filter((c) => /customer|bitrix/.test(c.key))).toEqual([]);
+    expect(callsOf(srv).filter((c) => /customer|bitrix/.test(c.key))).toEqual([]);
   });
 });
 
@@ -138,7 +140,7 @@ describe("„Kontakt aus Bitrix laden“ fills as today", () => {
     else await waitFor(() => expect(within(screen.getByTestId("kd-contact-error")).getByText(toast)).toBeTruthy()); // U-038: said in the step, not as a toast
     await waitFor(() => expect(sorted(changed(base, offer()))).toEqual(sorted(s.stored)));
     // today the contact is asked twice (two handlers on the button); here once
-    const asked = srv.calls.filter((c) => /\/api\/(bitrix|deals)\//.test(c.key) && !c.key.endsWith("/draft")).map((c) => c.key);
+    const asked = callsOf(srv).filter((c) => /\/api\/(bitrix|deals)\//.test(c.key) && !c.key.endsWith("/draft")).map((c) => c.key);
     const today = (s.requests as string[]).filter((r, i, a) => a.indexOf(r) === i).map((r) => r.replace("GET /api/bitrix/deal/4711", "GET /api/deals/4711/customer"));
     expect(asked).toEqual(today);
   });
@@ -152,7 +154,7 @@ describe("„Kontakt aus Bitrix laden“ fills as today", () => {
     await userEvent.click(screen.getByRole("button", { name: "Kontakt aus Bitrix laden" }));
     await waitFor(() => expect(offer().Kundendaten.firstName).toBe("Erika")); // as today: the button overwrites
     expect(srv.count("GET /api/deals/4711/customer?fresh=1")).toBe(1);
-    expect(srv.calls.filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]); // no contact route, no deal lookup of the contact
+    expect(callsOf(srv).filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]); // no contact route, no deal lookup of the contact
   });
 });
 
@@ -171,7 +173,7 @@ describe("„Kunde suchen“ (local list, no Bitrix) as today", () => {
     await userEvent.type(box, sc.q); // a user typing, key by key
     if (sc.clear) { await new Promise((r) => setTimeout(r, 400)); await userEvent.clear(box); }
     await new Promise((r) => setTimeout(r, 400));
-    const searches = srv.calls.filter((c) => c.key.includes("/api/customers/search")).map((c) => c.key);
+    const searches = callsOf(srv).filter((c) => c.key.includes("/api/customers/search")).map((c) => c.key);
     expect(searches).toEqual(s.listRequests); // one request after the last key, none after clearing
     const results = screen.queryByTestId("kd-search-results");
     const lines = results ? [...results.querySelectorAll("li")].map((li) => ({ main: li.querySelector('[data-part="main"]')?.textContent ?? "", meta: li.querySelector('[data-part="meta"]')?.textContent ?? "" })) : null;
@@ -188,7 +190,7 @@ describe("„Kunde suchen“ (local list, no Bitrix) as today", () => {
     await waitFor(() => expect(sorted(changed(base, offer()))).toEqual(sorted(s.stored)));
     expect((box as HTMLInputElement).value).toBe("");
     expect(screen.queryByTestId("kd-search-results")).toBeNull();
-    expect(srv.calls.filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]);
+    expect(callsOf(srv).filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]);
   });
 
   it("an older answer never wins: the previous search is aborted when a new one starts", async () => {
