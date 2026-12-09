@@ -164,7 +164,7 @@ describe("Duschabtrennung — pictures, drawing, audit trail, older picks", () =
   it("every answer is written to the audit trail, as today; a failing log never stops the wizard", async () => {
     const { server } = await open();
     await play([["on"], ["pick", 1, "Nischenlösung"], ["pick", 1, "Pendeltür 1-teilig"]]);
-    const logs = server.calls.filter((c) => c.key === "POST /api/bitrix/log-action").map((c) => c.body);
+    const logs = server.calls.filter((c) => c.key === "POST /api/bitrix/log-action").map((c) => c.body).filter((b) => (b as { event?: string }).event !== "configurator_opened"); // the start of the offer is logged too (U-168)
     expect(logs).toEqual([
       { event: "duschabtrennung_leaf_selected", dealId: "", offerType: "BU", message: "1_EBS_Einbausituationen=010_Nischenloesung (Nischenlösung)" },
       { event: "duschabtrennung_leaf_selected", dealId: "", offerType: "BU", message: "4_AufbauDuschabtrennung=053_Pendeltuere_1tlg._Nische (Pendeltür 1-teilig)" },
