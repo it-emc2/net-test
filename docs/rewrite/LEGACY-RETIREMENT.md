@@ -18,7 +18,7 @@ Status words: **built** (in React) · **partly** · **not built** · **dropped**
 | Section | Rows | Status breakdown |
 |---|---|---|
 | A1 React → old UI links | 11 | 9 closed (U-137, U-139, U-153, U-154) · 2 open (A1-03, A1-11) |
-| A2 Functions only in the old UI | 33 | 18 built · 14 dropped (ADR 041, U-154…U-156, owner 2026-12-09) · 1 unclear (A2-33) |
+| A2 Functions only in the old UI | 33 | 18 built · 14 dropped (ADR 041, U-154…U-156, owner 2026-12-09) · 1 without effect in the old UI (A2-33) · 0 unclear |
 | A3 Deliberately dropped or dead | 19 | 13 dropped (cited) · 6 dead in today's UI |
 | A4 Built in React (grouped) | 37 | 37 built (A4-31…A4-37 added 2026-12-08) |
 | B1 Server routes (131 legacy routes) | 131 | 96 native · 23 via ported copy · 7 retired (410) · 5 missing (dropped, recordings) · 0 call old code at runtime |
@@ -111,7 +111,7 @@ Every one must be removed or replaced before the old UI goes.
 | A2-30 | Keramico „Anzahl Paneele manuell“ (`wvKQty`) | IX:5121-5124 | value honoured in pricing, no field | unclear **Closed 2026-12-09: field rebuilt in the classic calculator view by owner decision (`W/features/steps/wandverkleidung/ManualCount.tsx`, `manual-count.ts`), U-171. Note: the old UI hides this field since 2026-11-04 (`src/public/style.css` „keine manuelle Menge mehr“); with Dekor rows the rows hold the quantity.** | Confirm | S | Old offers keep manual count, cannot change |
 | A2-31 | Old „Bitrix Integration“ block („Angebots-PDF an Bitrix senden“ with Auftrag ID) | IX:8946-8959; SP:27595-27947 | covered by send / „Nur in Bitrix ablegen“ / „Ablage wiederholen“ (`W/features/steps/versand/Senden.tsx`, `Verlauf.tsx`) | unclear (probably covered) **Closed 2026-12-07 by decision: dropped, covered by send / „Nur in Bitrix ablegen“ / „Ablage wiederholen“, U-156.** | Confirm | S | Manual filing path gone |
 | A2-32 | Activity events written by the old mail flow (`move_dialog_*`, `offer_sent`) | `src/public/EmailManager.js:404` | not compared | unclear **Closed 2026-12-09: all six event names (`offer_sent`, `offer_bitrix_only`, `move_dialog_shown`, `move_dialog_dismissed`, `move_succeeded`, `move_failed`) are written in v2 (React or server); names counted, fields not compared.** | Compare event list | S | Reports miss events |
-| A2-33 | Customer-facing short material labels in the offer DOCX body | `src/public/ExportManager.js:154` (`__buildCustomerOfferDocxBody`) | not compared | unclear | Compare a BU offer DOCX from both UIs | S | Different wording on documents |
+| A2-33 | Customer-facing short material labels in the offer DOCX body | `src/public/ExportManager.js:154` (`__buildCustomerOfferDocxBody`) | not compared | unclear **Closed 2026-12-10: compared locally. 38 recorded BU offers through the old router (`tests/golden/docs-harness.mjs`), once plain and once with the body of `__buildCustomerOfferDocxBody`: 38 of 38 documents identical. The server prices the body itself and never reads the shortened copy; `__sanitizeCustomerPayloadFields` is never called. The old download never printed short labels, so nothing is missing in v2 (v2 equals the old documents: `documents-golden.test.ts`).** | Compare a BU offer DOCX from both UIs | S | Different wording on documents |
 
 ### A3. Deliberately dropped, or dead already in today's UI
 
