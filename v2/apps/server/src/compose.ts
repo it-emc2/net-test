@@ -31,7 +31,8 @@ import { registerPost } from "./modules/post/index.js";
 import { registerRouting, registerTodaysCustomers } from "./modules/planning/index.js";
 import { registerMagic } from "./modules/catalog/index.js";
 import { registerSigning } from "./modules/signing/index.js";
-import { registerKassenantrag, type KassenantragService } from "./modules/kassenantrag/index.js";
+import { DRIVE_FOLDER_KASSENANTRAG, driveUploads } from "./integrations/bitrix-drive.js";
+import { registerKassenantrag,type KassenantragService } from "./modules/kassenantrag/index.js";
 import { registerCatalog, registerCatalogBulk, registerProductsRead, registerVigorPrices } from "./modules/catalog/index.js";
 import { ahTotalsOfPayload, registerDocuments } from "./modules/documents/index.js";
 import { registerRetired } from "./modules/web/index.js";
@@ -157,6 +158,8 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   const signingRendererInUse = deps.signingRenderer ?? ownSigningRenderer;
   const kassenantrag: KassenantragService | null = cfg.KASSENANTRAG ? await registerKassenantrag(app, {
     bx: bitrix, deals, renderData: (p) => signingRendererInUse.renderData(p), pdf: pdfEngine,
+    // the Mappe PDFs also go to the office task (U-172): uploaded to the webhook user's Drive
+    drive: driveUploads(bitrix, DRIVE_FOLDER_KASSENANTRAG),
     responsibleId: cfg.KASSENANTRAG_TASK_RESPONSIBLE, companyName: cfg.COMPANY_NAME, externalApiKey: cfg.EXTERNAL_API_KEY, log: app.log,
   }) : null;
   const signingSvc = await registerSigning(app, {

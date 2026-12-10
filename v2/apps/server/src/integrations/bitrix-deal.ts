@@ -4,6 +4,7 @@
 // records the outgoing calls of legacy and v2 against the same stub and requires them identical.
 import { ahDocHoursFor, ahDocServices, ahDocTravel, ahDocumentInput, ahOfferTotals, type AhZoneReading } from "@oc/pricing";
 import { buildQS, type BitrixBatchResult, type BitrixClient } from "./bitrix.js";
+import { driveAttachmentIds } from "./bitrix-drive.js";
 
 export const DEAL_ENTITY_TYPE_ID = 2;
 export const STAGES = {
@@ -443,12 +444,15 @@ export function dealWrites(bx: BitrixClient, opts: { offerLinkBase: string }) {
 
   /** a Bitrix task (main PR #321: "Neuen Link anfordern" on an expired signing link) */
   const addTask = (fields: Record<string, unknown>) => bx.post("tasks.task.add", { fields });
-  /** a comment on an existing Bitrix task (Kassenantrag: „Antrag neu erstellen“ points the office task to the new Mappe) */
-  const addTaskComment = (taskId: unknown, message: string) => {
+  /** a comment on an existing Bitrix task (Kassenantrag: „Antrag neu erstellen“ points the office task to the new Mappe);
+   *  `driveFileIds`: Drive files attached to the comment (UF_FORUM_MESSAGE_DOC, ids with the prefix „n“) */
+  const addTaskComment = (taskId: unknown, message: string, driveFileIds: string[] = []) => {
     const id = Number(taskId);
     if (!Number.isFinite(id) || id <= 0) throw new Error("taskId must be a positive number");
     if (!String(message ?? "").trim()) throw new Error("message is required");
-    return bx.post("task.commentitem.add", { TASKID: id, FIELDS: { POST_MESSAGE: String(message).trim() } });
+    const fields: Record<string, unknown> = { POST_MESSAGE: String(message).trim() };
+    if (driveFileIds.length) fields.UF_FORUM_MESSAGE_DOC = driveAttachmentIds(driveFileIds);
+    return bx.post("task.commentitem.add", { TASKID: id, FIELDS: fields });
   };
   return { updateDealStage, updateDealAfterSigning, addTimelineComment, pinTimelineComment, getDealContactId, ensurePartnerContact, changeMainContact, setDealOfferLink, addTask, addTaskComment, createDeal, findDealByOrigin, addTimelineComments };
 }

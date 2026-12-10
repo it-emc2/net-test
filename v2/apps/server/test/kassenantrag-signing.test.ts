@@ -31,7 +31,14 @@ const bx = new BitrixStub({
   "crm.deal.get": (p, app) => (/^97\d\d$/.test(p.get("id") ?? "") ? { result: { ID: p.get("id"), STAGE_ID: "C38:NEW", OPPORTUNITY: "1", CURRENCY_ID: "EUR", UF_CRM_1789651509769: "https://plan.example/m/1" } } : BITRIX_HANDLERS["crm.deal.get"]!(p, app)),
   "crm.deal.update": () => ({ result: true }),
   "tasks.task.add": () => ({ result: { task: { id: 4242 } } }),
+  // U-172: the Mappe also goes to the webhook user's Drive for the task
+  profile: () => ({ result: { ID: "1" } }),
+  "disk.storage.getlist": () => ({ result: [{ ID: "11", ENTITY_TYPE: "user", ENTITY_ID: "1" }] }),
+  "disk.storage.getchildren": () => ({ result: [{ ID: "21", NAME: "Konfigurator – Antragsmappen", TYPE: "folder" }] }),
+  "disk.folder.uploadfile": () => ({ result: { ID: 31 } }),
 });
+/** the calls without the Drive upload (its own test: kassenantrag-task-attachment.test.ts) */
+const withoutDrive = (calls: RecordedCall[]) => calls.filter((c) => c.method !== "profile" && !c.method.startsWith("disk."));
 const smtp = new SmtpSink();
 
 beforeAll(async () => {
@@ -107,7 +114,9 @@ const record = (dealId: string) => db().collection("kassenantraege").findOne({ _
 describe("trigger (a): signature complete", () => {
   it("Badumbau + Kassenkunde + Abtretung, no card: today's completion unchanged, then deal read → Antragsmappe → task", async () => {
     const DEAL = "9701";
-    const { calls, last, keys } = await signAll(await handOver(DEAL, "KA-1", KASSE));
+    const { calls: all, last, keys } = await signAll(await handOver(DEAL, "KA-1", KASSE));
+    expect(all.map((c) => c.method)).toContain("disk.folder.uploadfile");
+    const calls = withoutDrive(all);
     expect(keys).toContain("abtretung");
     expect(last.status).toBe(200);
     expect(last.body).toMatchObject({ completed: true });
@@ -123,7 +132,8 @@ describe("trigger (a): signature complete", () => {
     expect([tp.get("fields[AUDITORS][0]"), tp.get("fields[AUDITORS][1]")]).toEqual(["6", "2586"]);
     expect(tp.get("fields[DEADLINE]")).toMatch(/^\d{4}-\d{2}-\d{2}T17:00:00\+0[12]:00$/);
     expect(tp.get("fields[DESCRIPTION]")).toContain("Bestandsplan (magicplan): https://plan.example/m/1");
-    expect(await record(DEAL)).toMatchObject({ trigger: "signing", offerNumber: "KA-1", status: "filed", taskId: "4242" });
+    expect(tp.get("fields[UF_TASK_WEBDAV_FILES][0]")).toBe("n31");
+    expect(await record(DEAL)).toMatchObject({ trigger: "signing", offerNumber: "KA-1", status: "filed", taskId: "4242", taskFiles: ["31"] });
   });
 
   it("with a card: its answers are used (fewer gaps)", async () => {
@@ -174,7 +184,7 @@ describe("test run 2026-12-02: birth date / KVNR / Pflegegrad seit typed on the 
   it("typed only on the signed Vollmacht / Abtretung: the Antragsmappe and the task have them, normalised", async () => {
     const DEAL = "9707";
     const kasse = { ...KASSE, Kundendaten: { ...KASSE.Kundendaten, kk_geburtsdatum: "", kk_versichertennr: "", salutation: "Herr" } };
-    const { calls } = await signAll(await handOver(DEAL, "KA-7", kasse), { ...FILL, geburtsdatum: "12122000", kk_versichertennr: "a 123 456 789", kk_pflegegradSeit: "2024-06" });
+    const { calls } = await signAll(await handOver(DEAL, "KA-7", kasse),{ ...FILL, geburtsdatum: "12122000", kk_versichertennr: "a 123 456 789", kk_pflegegradSeit: "2024-06" });
     const rec: any = await record(DEAL);
     expect(rec.status).toBe("filed");
     expect(rec.gaps).not.toContain("Geburtsdatum");
