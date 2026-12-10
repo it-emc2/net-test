@@ -7,14 +7,17 @@
 // corrected after the offer was sent or signed (sends/identity.ts).
 // Two insured persons (owner 2026-12-04): one letter (one PDF) per person with a Pflegegrad, both in
 // the same filing — one timeline comment with both PDFs, one task, one record.
+// U-172 (office request 2026-12-10): the PDFs are also uploaded to the Bitrix Drive and attached to
+// the task (and to the rebuild's task comment); any Drive failure → the task / comment as before.
 import { insuredPersons, type InsuredPerson } from "@oc/domain";
 import { Offer, SigningRequest, User } from "../../platform/models.js";
 import { draftOfNumber } from "../deal-drafts/index.js";
 import type { DealWrites } from "../../integrations/bitrix-deal.js";
+import { driveAttachmentIds, type DriveUploads } from "../../integrations/bitrix-drive.js";
 import type { PdfEngine } from "../../integrations/gotenberg.js";
 import { kassenantragFacts, type KassenantragFacts } from "./facts.js";
 import { MAPPE_MARGINS, mappeHtml, type EvidencePhoto } from "./letter.js";
-import { combinedGaps, gapsSentence, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, type MappeLetter } from "./office.js";
+import { combinedGaps, gapsSentence, nextBusinessDeadline, taskDescription, taskTitle, timelineComment, whereMappe, type MappeLetter } from "./office.js";
 import { KassenantragFile, KassenantragRecord } from "./store.js";
 
 export const KASSE_STAGE_ID = "C38:UC_ON3GS1";
@@ -26,6 +29,8 @@ export const TASK_AUDITORS = [6, 2586];
 export interface KassenantragDeps {
   bx: { get(method: string, params?: Record<string, unknown>): Promise<any> };
   deals: Pick<DealWrites, "addTimelineComment" | "addTask" | "addTaskComment">;
+  /** the Drive folder the Mappe PDFs are uploaded to, so the office task carries them (U-172); absent → no upload, text-only as before */
+  drive?: Pick<DriveUploads, "uploadFiles"> | undefined;
   /** the offer's print data (documents: getOfferRenderData) — for the work lines as the offer prints them */
   renderData: (payload: any) => Promise<{ data: any }>;
   pdf: Pick<PdfEngine, "htmlToPdf">;
@@ -86,10 +91,10 @@ export const photosNote = (at: { version: number; at: Date } | null) =>
   !at ? "Die Fotos vom Bad sind nicht mehr im Konfigurator und fehlen in dieser Fassung."
     : at.version <= 1 ? `Die Fotos vom Bad liegen der ersten Antragsmappe vom ${dayDe(at.at)} bei.`
       : `Die Fotos vom Bad liegen der Antragsmappe vom ${dayDe(at.at)} (Version ${at.version}) bei.`;
-/** the comment on the office task: where the new version is */
-export function rebuildTaskComment(a: { version: number; previousAt: Date; now: Date; gaps: string[]; photosMissing: number; photosIn: { version: number; at: Date } | null }): string {
+/** the comment on the office task: where the new version is (`filesAttached`: its PDF(s) are attached to the comment) */
+export function rebuildTaskComment(a: { version: number; previousAt: Date; now: Date; gaps: string[]; photosMissing: number; photosIn: { version: number; at: Date } | null; filesAttached?: boolean }): string {
   return [
-    `Antragsmappe neu erstellt (Version ${a.version}) am ${dayDe(a.now)}: Die neue Fassung liegt als PDF in der Zeitleiste des Auftrags und ersetzt die Mappe vom ${dayDe(a.previousAt)}.`,
+    `Antragsmappe neu erstellt (Version ${a.version}) am ${dayDe(a.now)}: Die neue Fassung liegt ${whereMappe(!!a.filesAttached, "diesem Kommentar")} und ersetzt die Mappe vom ${dayDe(a.previousAt)}.`,
     `Stand: ${gapsSentence(a.gaps)}`,
     ...(a.photosMissing ? [photosNote(a.photosIn)] : []),
     "Der Antrag wurde NICHT an die Kasse gesendet.",
@@ -227,6 +232,38 @@ export function kassenantragService(d: KassenantragDeps) {
     return { letters, files, gaps: combinedGaps(all), photoIds, photosFound: photos.length };
   }
 
+  /**
+   * The Mappe PDF(s) into the Drive, for the task / task comment (office request 2026-12-10, U-172).
+   * Never fatal: any failure → a warning and no files; the task is made as before, text only.
+   */
+  async function uploadMappen(files: { filename: string; base64: string }[], dealId: string): Promise<{ ids: string[]; error: string | null }> {
+    if (!d.drive) return { ids: [], error: null };
+    try {
+      return { ids: await d.drive.uploadFiles(files), error: null };
+    } catch (err) {
+      const error = msg(err);
+      d.log.warn({ err: error, dealId }, "kassenantrag: Drive upload of the Antragsmappe failed — task without attachment");
+      return { ids: [], error };
+    }
+  }
+
+  /**
+   * A Bitrix write with the uploaded files, falling back to the same write without them when Bitrix
+   * refuses it (e.g. the files are not accessible): the Drive never costs the task or the comment.
+   * Only a clear refusal is retried — after a timeout the first write may exist, a second would double it.
+   */
+  async function withFilesOrPlain<T>(ids: string[], dealId: string, write: (ids: string[]) => Promise<T>): Promise<{ result: T; ids: string[]; error: string | null }> {
+    if (!ids.length) return { result: await write([]), ids, error: null };
+    try {
+      return { result: await write(ids), ids, error: null };
+    } catch (err) {
+      if ((err as { kind?: string })?.kind !== "refused") throw err;
+      const error = msg(err);
+      d.log.warn({ err: error, dealId }, "kassenantrag: Bitrix refused the attached Antragsmappe — written without attachment");
+      return { result: await write([]), ids: [], error };
+    }
+  }
+
   async function fileKassenantrag(r: FileRequest): Promise<FileResult> {
     try {
       await KassenantragRecord.create({ _id: r.dealId, dealId: r.dealId, offerNumber: r.offerNumber, trigger: r.trigger, status: "running", createdAt: now(), by: r.by });
@@ -261,16 +298,21 @@ export function kassenantragService(d: KassenantragDeps) {
       out.commentError = msg(err);
       d.log.warn({ err: out.commentError, dealId: r.dealId }, "kassenantrag: timeline comment failed");
     }
+    // the timeline comment above keeps its PDF (the photo rule below depends on it); the task gets a copy
+    const up = await uploadMappen(m.files, r.dealId);
+    const taskFiles = { taskFiles: [] as string[], taskFilesError: up.error };
     try {
-      const t = await d.deals.addTask({
+      const t = await withFilesOrPlain(up.ids, r.dealId, (ids) => d.deals.addTask({
         TITLE: taskTitle(m.letters.map((l) => l.f)),
-        DESCRIPTION: taskDescription(m.letters, { trigger: r.trigger, magicplanLink, companyName: d.companyName }),
+        DESCRIPTION: taskDescription(m.letters, { trigger: r.trigger, magicplanLink, companyName: d.companyName, filesAttached: ids.length > 0 }),
         RESPONSIBLE_ID: d.responsibleId ?? TASK_RESPONSIBLE_DEFAULT,
         AUDITORS: TASK_AUDITORS,
         UF_CRM_TASK: [`D_${r.dealId}`],
         DEADLINE: nextBusinessDeadline(now()),
-      });
-      const id = t?.result?.task?.id;
+        ...(ids.length ? { UF_TASK_WEBDAV_FILES: driveAttachmentIds(ids) } : {}),
+      }));
+      Object.assign(taskFiles, { taskFiles: t.ids, taskFilesError: t.error ?? up.error });
+      const id = t.result?.result?.task?.id;
       out.taskId = id != null ? String(id) : null;
     } catch (err) {
       out.taskError = msg(err);
@@ -288,7 +330,7 @@ export function kassenantragService(d: KassenantragDeps) {
       }
     }
     const status = out.commentError || out.taskError ? "partial" : "filed";
-    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: m.gaps, ...out, photosDeleted, finishedAt: now(), ...(photosDeleted ? { photosVersion: 1, photosFiledAt: now() } : {}) } })
+    await KassenantragRecord.updateOne({ _id: r.dealId }, { $set: { status, gaps: m.gaps, ...out, ...taskFiles, photosDeleted, finishedAt: now(), ...(photosDeleted ? { photosVersion: 1, photosFiledAt: now() } : {}) } })
       .catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update failed"));
     return { ok: true, already: false, status, gaps: m.gaps, taskId: out.taskId, commentId: out.commentId };
   }
@@ -367,9 +409,14 @@ export function kassenantragService(d: KassenantragDeps) {
         catch (err) { d.log.warn({ err: msg(err), dealId: r.dealId }, "kassenantrag: photos could not be deleted after the rebuild"); }
       }
       let taskComment: RebuildResult["taskComment"] = "no-task", taskCommentError: string | null = null;
+      let taskFiles: string[] = [], taskFilesError: string | null = null;
       if (claimed.taskId) {
+        const up = await uploadMappen(m.files, r.dealId);
+        taskFilesError = up.error;
         try {
-          await d.deals.addTaskComment(claimed.taskId, rebuildTaskComment({ version, previousAt, now: started, gaps: m.gaps, photosMissing, photosIn }));
+          const c = await withFilesOrPlain(up.ids, r.dealId, (ids) => d.deals.addTaskComment(claimed.taskId,
+            rebuildTaskComment({ version, previousAt, now: started, gaps: m.gaps, photosMissing, photosIn, filesAttached: ids.length > 0 }), ids));
+          taskFiles = c.ids; taskFilesError = c.error ?? up.error;
           taskComment = "added";
         } catch (err) {
           taskComment = "failed"; taskCommentError = msg(err);
@@ -378,7 +425,7 @@ export function kassenantragService(d: KassenantragDeps) {
       }
       await KassenantragRecord.updateOne({ _id: r.dealId }, {
         $set: { version, rebuiltAt: started, rebuildingSince: null, gaps: m.gaps, ...(photosDeleted ? { photosVersion: version, photosFiledAt: started } : {}) },
-        $push: { rebuilds: { version, at: started, by: r.by, offerNumber, commentId, taskComment, taskCommentError, photosMissing, photosDeleted, gaps: m.gaps } },
+        $push: { rebuilds: { version, at: started, by: r.by, offerNumber, commentId, taskComment, taskCommentError, taskFiles, taskFilesError, photosMissing, photosDeleted, gaps: m.gaps } },
       }).catch((err) => d.log.error({ err: msg(err), dealId: r.dealId }, "kassenantrag: record update after the rebuild failed"));
       return { ok: true, version, previousAt, commentId, gaps: m.gaps, taskComment, photosMissing, photosIn: photosMissing ? photosIn : null };
     } finally {

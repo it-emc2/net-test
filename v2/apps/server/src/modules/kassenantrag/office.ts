@@ -75,14 +75,20 @@ function letterBlock({ f, att }: MappeLetter, ctx: { companyName: string }, head
   ];
 }
 
-export function taskDescription(letters: MappeLetter[], a: { companyName: string; trigger: "signing" | "stage"; magicplanLink: string }): string {
+/** where the Mappe is: in the timeline only, or attached to the task / comment as well (office request 2026-12-10, U-172) */
+export const whereMappe = (filesAttached: boolean, here: "dieser Aufgabe" | "diesem Kommentar") =>
+  filesAttached ? `${here} als PDF bei und zusätzlich in der Zeitleiste des Auftrags` : "als PDF in der Zeitleiste des Auftrags";
+
+/** `filesAttached`: the Mappe PDF(s) were uploaded to the Drive and attached to the task (absent = no) */
+export function taskDescription(letters: MappeLetter[], a: { companyName: string; trigger: "signing" | "stage"; magicplanLink: string; filesAttached?: boolean }): string {
   const first = letters[0]!.f;
   const two = letters.length > 1;
   const doc = (f: KassenantragFacts) => (f.kasse.mode === "form" ? "Situationsbeschreibung" : "Anschreiben");
+  const where = whereMappe(!!a.filesAttached, "dieser Aufgabe");
   return [
     two
-      ? `Unterlagen für ${letters.length} Anträge auf Zuschuss (§ 40 Abs. 4 SGB XI), je versicherter Person einer. Die Antragsmappen (je ${letters.map(({ f }) => doc(f)).join(" bzw. ")} + Nachweisblatt) liegen als PDF in der Zeitleiste des Auftrags.`
-      : `Unterlagen für den Antrag auf Zuschuss (§ 40 Abs. 4 SGB XI). Die Antragsmappe (${doc(first)} + Nachweisblatt) liegt als PDF in der Zeitleiste des Auftrags.`,
+      ? `Unterlagen für ${letters.length} Anträge auf Zuschuss (§ 40 Abs. 4 SGB XI), je versicherter Person einer. Die Antragsmappen (je ${letters.map(({ f }) => doc(f)).join(" bzw. ")} + Nachweisblatt) liegen ${where}.`
+      : `Unterlagen für den Antrag auf Zuschuss (§ 40 Abs. 4 SGB XI). Die Antragsmappe (${doc(first)} + Nachweisblatt) liegt ${where}.`,
     two ? "Die Anträge wurden NICHT an die Kassen gesendet – bitte prüfen, ergänzen und versenden." : "Der Antrag wurde NICHT an die Kasse gesendet – bitte prüfen, ergänzen und versenden.",
     "",
     `Stand: ${gapsSentence(combinedGaps(letters.map((l) => l.f)))}`,

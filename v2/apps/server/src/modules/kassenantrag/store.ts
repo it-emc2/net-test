@@ -30,6 +30,9 @@ export const KassenantragRecord = model("KassenantragRecord", new Schema({
   commentId: { type: String, default: null },
   commentError: { type: String, default: null },
   taskError: { type: String, default: null },
+  /** U-172: the Drive file ids attached to the task ([] = text only); why the upload / attachment failed */
+  taskFiles: { type: [String], default: [] },
+  taskFilesError: { type: String, default: null },
   createdAt: { type: Date, default: Date.now },
   /** photos removed from kassenantrag_files after the Mappe was stored in the deal */
   photosDeleted: { type: Number, default: 0 },
@@ -46,7 +49,7 @@ export const KassenantragRecord = model("KassenantragRecord", new Schema({
   /** the Mappe that holds the photos (they leave the app's database once a Mappe with them is in the deal) */
   photosVersion: { type: Number, default: null },
   photosFiledAt: { type: Date, default: null },
-  /** one entry per rebuild: { version, at, by, offerNumber, commentId, taskCommentError, taskComment, photosMissing, photosDeleted, gaps } */
+  /** one entry per rebuild: { version, at, by, offerNumber, commentId, taskCommentError, taskComment, taskFiles, taskFilesError, photosMissing, photosDeleted, gaps } */
   rebuilds: { type: [Schema.Types.Mixed], default: [] },
 }, { collection: "kassenantraege", versionKey: false }));
 
