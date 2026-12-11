@@ -4,6 +4,8 @@
 //  - ONE request: a Bitrix `batch` with deal, contact, the contact's first requisite and that
 //    requisite's address; later commands use earlier answers ($result[key][FIELD], syntax from
 //    apidocs.bitrix24.com/settings/how-to-call-rest-api/batch.html). halt=0: every command runs.
+//    U-176: while the server keeps no copy of Bitrix's source list, it is a fifth command of the
+//    same batch (lead-source.ts); the answer carries the deal's „Quelle“ (else the contact's).
 //  - per deal: requests arriving together share one Bitrix request; the answer is kept 60 s
 //    (DEAL_CUSTOMER_TTL_MS) — ?fresh=1 asks Bitrix again. Failures are not kept.
 //  - batch refused, malformed, or a needed command failed → the single calls of today's route
@@ -16,15 +18,18 @@ import { DEAL_CUSTOMER_TTL_MS, DEAL_NUMBER_RE, ERROR_AREAS, ERROR_CODES, custome
 import { BitrixError, type BitrixClient } from "../../integrations/bitrix.js";
 import { reportError } from "../../platform/error-events.js";
 import { dealWithContact, hasAnyAddress, pflegeFromDeal, vermieterFromDeal } from "./read.js";
+import { SOURCE_LIST_CMD, leadSourceOf, namesFrom, sourceNameCache, type SourceNameCache } from "./lead-source.js";
 
 const AREA = ERROR_AREAS.kundendatenBitrixLoad;
-/** the commands of the batch, as sent (the deal id is digits only, checked before) */
-export function dealCustomerBatch(dealId: string): Record<string, string> {
+/** the commands of the batch, as sent (the deal id is digits only, checked before); `withNames`:
+ *  Bitrix's source list rides along (U-176) while the server keeps no copy of it */
+export function dealCustomerBatch(dealId: string, withNames = false): Record<string, string> {
   return {
     deal: `crm.deal.get?id=${dealId}`,
     contact: "crm.contact.get?id=$result[deal][CONTACT_ID]",
     requisite: "crm.requisite.list?filter[ENTITY_TYPE_ID]=3&filter[ENTITY_ID]=$result[deal][CONTACT_ID]&select[0]=ID&order[ID]=ASC",
     address: "crm.address.list?filter[ENTITY_TYPE_ID]=8&filter[ENTITY_ID]=$result[requisite][0][ID]&select[0]=*",
+    ...(withNames ? { sources: SOURCE_LIST_CMD } : {}),
   };
 }
 
@@ -96,19 +101,26 @@ const upstreamOf = (err: unknown, method: string) => {
   return { method, httpStatus: b?.status ?? null, errorCode: b?.bitrixCode ?? null, attempts: b?.attempts ?? (err as any)?.attempts ?? 1 };
 };
 
-export interface DealCustomerOptions { ttlMs?: number; now?: () => number; maxEntries?: number }
+/** sourceNames: the server's copy of Bitrix's source list (shared with the Hauptmenü); an own one when not given */
+export interface DealCustomerOptions { ttlMs?: number; now?: () => number; maxEntries?: number; sourceNames?: SourceNameCache }
 
 export function dealCustomerLoader(bx: BitrixClient, opts: DealCustomerOptions = {}) {
   const ttl = opts.ttlMs ?? DEAL_CUSTOMER_TTL_MS, now = opts.now ?? Date.now, max = opts.maxEntries ?? 500;
   const cache = new Map<string, { at: number; value: DealCustomerResponse }>();
   const inflight = new Map<string, Promise<DealCustomerResponse>>();
+  const sourceNames = opts.sourceNames ?? sourceNameCache({ now });
 
   async function load(req: FastifyRequest, dealId: string): Promise<DealCustomerResponse> {
     const started = now();
     let batchProblem: BatchUnusable | null = null;
     let found: { deal: any | null; contact: any | null };
+    // U-176: the source names, kept or from this batch; never a request of their own (a failed or
+    // refused list, or the single calls after a refused batch, only mean the raw id is shown)
+    let names = sourceNames.get();
     try {
-      found = fromBatch(await bx.batch(dealCustomerBatch(dealId)));
+      const res = await bx.batch(dealCustomerBatch(dealId, !names));
+      names = namesFrom(sourceNames, res.result);
+      found = fromBatch(res);
     } catch (err) {
       if (err instanceof BatchUnusable) batchProblem = err;
       else if (err instanceof BitrixError && (err.kind === "refused" || err.kind === "malformed")) {
@@ -142,6 +154,7 @@ export function dealCustomerLoader(bx: BitrixClient, opts: DealCustomerOptions =
       customer: found.contact ? customerOfContact(found.contact) : null,
       vermieter: vermieterFromDeal(found.deal),
       pflege: pflegeFromDeal(found.deal, found.contact), // the same for batch and single calls: both give the whole deal and contact
+      leadSource: leadSourceOf(found.deal, found.contact, names),
       source, loadedAt: new Date(now()).toISOString(),
     };
   }

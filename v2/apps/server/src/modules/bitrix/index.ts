@@ -3,3 +3,4 @@ export { registerBitrixRead } from "./read.js";
 export { registerBitrixWrite } from "./write.js";
 export { registerDealCustomer } from "./customer.js";
 export { registerMainContact } from "./main-contact.js";
+export { registerLeadSources, sourceNameCache } from "./lead-source.js";

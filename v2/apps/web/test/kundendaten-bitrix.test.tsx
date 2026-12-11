@@ -276,3 +276,69 @@ describe("Kundendaten: „Kunde suchen oder aus Bitrix laden“ is a fold-out bl
     await waitFor(() => expect(sources().open).toBe(true));
   });
 });
+
+// U-176: „Quelle“ beside „Anrede“, read only, from the deal's customer answer (no request of its own)
+describe("Kundendaten: the Bitrix „Quelle“ beside „Anrede“ (U-176)", () => {
+  const withSource = (leadSource: DealCustomerResponse["leadSource"]): Reply => {
+    const r = dealAnswer(SCEN["deal: contact with address, landlord approval needed"].deal);
+    return { body: { ...(r.body as DealCustomerResponse), leadSource } };
+  };
+  const box = () => screen.getByTestId("kd-lead-source");
+  const value = () => screen.getByTestId("kd-lead-source-value");
+
+  it("the deal's source: label „Quelle“, the name in a read-only box in the Anrede row; one request; not stored in the offer", async () => {
+    const srv = fakeServer({ ...BASE, "GET /api/deals/4711/customer": withSource({ id: "WEB", label: "Website", from: "deal" }) });
+    renderApp("/deal/4711/bu/Kundendaten");
+    await waitFor(() => expect(value()).toHaveTextContent("Website"));
+    expect(within(box()).getByText("Quelle")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Quelle" })).toHaveAttribute("title", "Website");
+    expect(within(box()).queryByRole("textbox")).toBeNull(); // nothing to type
+    // the same row as the Anrede chips, the second of two columns (like Vorname / Nachname below)
+    const row = screen.getByTestId("kd-salutation-row");
+    expect(row.className).toMatch(/\bgrid\b.*\bitems-start\b.*\bsm:grid-cols-2\b/);
+    expect([...row.children].map((c) => c.tagName)).toEqual(["FIELDSET", "DIV"]);
+    expect(within(row.children[0] as HTMLElement).getByText("Anrede")).toBeTruthy();
+    expect(row.children[1]).toBe(box());
+    // the same sizes as the chips: 48 px high with the 2 px border, label as the legend (font-semibold, 6 px gap)
+    const chip = within(row.children[0] as HTMLElement).getByLabelText("Frau").closest("label")!;
+    const field = value().parentElement!;
+    for (const c of ["min-h-12", "border-2", "rounded-lg"]) { expect(chip.className).toContain(c); expect(field.className).toContain(c); }
+    expect(value().className).toContain("truncate");
+    expect(box().className).toMatch(/\bgap-1\.5\b/);
+    expect(within(box()).getByText("Quelle").className).toBe("font-semibold");
+    await waitFor(() => expect(offer().auftragId).toBe("4711"));
+    expect(JSON.stringify(offer())).not.toContain("Website");
+    expect(srv.count("GET /api/deals/4711/customer")).toBe(1);
+    expect(callsOf(srv).filter((c) => c.key.includes("/api/bitrix/"))).toEqual([]);
+  });
+
+  it("the contact's source and a raw id are shown as the server labels them; a long name is cut, the whole text in the tooltip", async () => {
+    const long = "Empfehlung durch einen Bestandskunden aus der Nachbarschaft mit einem sehr langen Namen";
+    fakeServer({ ...BASE, "GET /api/deals/4711/customer": withSource({ id: "UC_7", label: long, from: "contact" }) });
+    renderApp("/deal/4711/bu/Kundendaten");
+    await waitFor(() => expect(value()).toHaveTextContent(long));
+    expect(screen.getByRole("group", { name: "Quelle" })).toHaveAttribute("title", long);
+  });
+
+  it.each([
+    ["no source in Bitrix", { kind: "answer", leadSource: null }],
+    ["an older answer without the field", { kind: "answer", leadSource: undefined }],
+    ["Bitrix failed", { kind: "fail" }],
+  ] as const)("%s → „—“ in the same box", async (_n, c) => {
+    const reply = c.kind === "fail" ? dealAnswer(SCEN["deal: Bitrix fails"].deal) : withSource(c.leadSource as never);
+    fakeServer({ ...BASE, "GET /api/deals/4711/customer": reply });
+    renderApp("/deal/4711/bu/Kundendaten");
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(value()).toHaveTextContent(/^—$/);
+    expect(screen.getByRole("group", { name: "Quelle" })).not.toHaveAttribute("title");
+  });
+
+  it("a temporary offer (no deal number): „—“, nothing asked", async () => {
+    const srv = fakeServer(BASE);
+    renderApp(`/deal/${KEY}/bu/Kundendaten`);
+    await screen.findByRole("heading", { name: "Kontaktdaten des Kunden" });
+    expect(value()).toHaveTextContent(/^—$/);
+    expect(callsOf(srv).filter((c) => /customer|bitrix/.test(c.key))).toEqual([]);
+  });
+});
