@@ -1,9 +1,9 @@
 // Handlauf, step "Handläufe": the small compact controls the step's parts share. Rules for fields
-// (shared/ui/README.md): no native look on the iPad — chips instead of a short <select>, a styled
-// <select> for long lists, text fields for numbers, 16 px text. Compact controls are 40 px high.
-import { ChevronDown, Package } from "lucide-react";
+// (shared/ui/README.md): no native look on the iPad — chips for a few answers, our own list
+// (shared ListSelect) for long ones, text fields for numbers, 16 px text. Compact controls are 40 px high.
+import { Package } from "lucide-react";
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { CHIP_OFF, CHIP_ON, IMG, cn } from "../../../shared/ui/index.js";
+import { CHIP_OFF, CHIP_ON, IMG, ListSelect, cn } from "../../../shared/ui/index.js";
 
 export const BOX = "rounded-lg border-2 border-border bg-card";
 export const HINT = "m-0 text-[0.9rem] text-muted-foreground";
@@ -46,18 +46,9 @@ export function Chips<T extends string>({ label, value, options, onChange }: { l
   );
 }
 
-/** a long list to choose from: a <select> with nothing left for Safari to draw (no native arrow,
- *  own chevron, explicit height, border, padding and 16 px text) */
+/** a long list to choose from: our own list that opens in place (U-174; shared ListSelect, 40 px) */
 export function SelectBox({ label, value, options, onChange, className }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void; className?: string }) {
-  return (
-    <span className={cn("relative inline-flex min-w-0", className)}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border-2 border-control bg-card py-0 pl-3 pr-9 text-base text-foreground [-webkit-appearance:none]">
-        {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-    </span>
-  );
+  return <ListSelect label={label} value={value} options={options.map(([v, t]) => ({ value: v, label: t }))} onChange={onChange} size="compact" className={cn("w-full", className)} />;
 }
 
 /** a text that is taken over when the field is left or Enter is pressed (today: the "change" event) */

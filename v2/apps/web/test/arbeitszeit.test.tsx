@@ -7,6 +7,7 @@ import { useOfferStore } from "../src/features/offer/index.js";
 import { addMinutes, derived, leaveDuration, typeDuration, zoneOf } from "../src/features/steps/arbeitszeit/rules.js";
 import reference from "./fixtures/arbeitszeit.json" with { type: "json" };
 import { BASE, fakeServer, renderApp } from "./helpers.js";
+import { choiceControl, choose, chosenValue } from "./controls.js";
 
 const KEY = "t-0123456789abcdef01234567";
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
@@ -40,7 +41,7 @@ async function play(steps: string[][]) {
   for (const [kind, target, value = ""] of steps as [string, string, string?][]) {
     if (kind === "set") useOfferStore.getState().patch("Kundendaten" as never, { [target]: value } as never);
     else if (kind === "click") await user.click(screen.getByRole("button", { name: buttonName(target) }));
-    else if (kind === "select") await user.selectOptions(input(FIELD[target]!), value);
+    else if (kind === "select") choose(choiceControl(FIELD[target]!), value); // U-174: chips instead of <select>
     else {
       const row = /nth-child\((\d+)\)/.exec(target)?.[1];
       const el = kind === "css" ? input(`${target.includes("duration") ? "Dauer" : "Aufgabe"} ${row}`) : input(FIELD[target]!);
@@ -53,7 +54,13 @@ async function play(steps: string[][]) {
 const squeeze = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, "");
 // the React page writes the umlauts and signs today's page spells out
 const asOnPage = (s: string) => s.replace("Rueckfahrt x", "Rückfahrt ×").replace("- Uebernachten", "− Übernachten");
-const valueOf = (label: string) => (screen.queryByLabelText(label, { exact: true }) as HTMLInputElement | null)?.value ?? null;
+// U-174: a list of a few answers is chips (a group); a number field shows the decimal comma it stores as a point
+const valueOf = (label: string) => {
+  const el = screen.queryByLabelText(label, { exact: true }) as HTMLInputElement | null;
+  if (el) return el.inputMode === "decimal" ? el.value.replace(",", ".") : el.value;
+  const group = screen.queryByRole("group", { name: label });
+  return group ? chosenValue(group) : null;
+};
 
 describe("Arbeitszeit stores and shows what today's UI does, every offer type", () => {
   it.each(reference.scenarios.map((s) => [`${s.type}: ${s.name}`, s] as const))("%s", async (_name, scenario) => {

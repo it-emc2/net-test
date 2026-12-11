@@ -10,8 +10,14 @@ import { Input, Label } from "./input.js";
 import { DropZone } from "./drop-zone.js";
 import { Lightbox } from "./lightbox.js";
 import { Collapsible, TabsList, TabsPanel } from "./tabs.js";
+import { ChipGroup } from "./controls.js";
+import { ListSelect } from "./list-select.js";
 
 export { CHIP, CHIP_OFF, CHIP_ON, ChipGroup, Stepper, TickRow } from "./controls.js";
+export { ConfirmDialog } from "./confirm-dialog.js";
+export { Calendar, DateField, MonthField } from "./date-field.js";
+export { ListSelect, type ListOption } from "./list-select.js";
+export { NumberField, NumberInput } from "./number-input.js";
 export { Alert, Button, Card, CardTitle, Collapsible, DropZone, Input, Label, Lightbox, TabsList, TabsPanel, buttonVariants };
 // toasts live in ./toaster.js and are imported from there directly: the toast library is loaded
 // with the first screen that needs it, not with the start script
@@ -114,14 +120,22 @@ export function Check({ id, checked, onChange, disabled, children }: { id: strin
 
 const CONTROL = "w-full rounded-lg border-2 border-input bg-card px-3.5 text-foreground placeholder:text-muted-foreground";
 
-/** Label + list to choose from. */
-export function SelectField({ label, id, value, onChange, options }: { label: string; id: string; value: string; onChange: (value: string) => void; options: readonly { value: string; label: string }[] }) {
+/** Label + one answer of several, never the native <select> (U-174: Safari on the iPad draws it as
+ *  its own wheel): up to six short answers as chips, longer lists as our own list that opens in place
+ *  (list-select.tsx). An option with the value "" ("Bitte wählen") is the empty state, not a chip.
+ *  The admin pages (used at a desk) keep their native lists in features/admin. */
+export function SelectField({ label, id, value, onChange, options, display = "auto" }: {
+  label: string; id: string; value: string; onChange: (value: string) => void; options: readonly { value: string; label: string }[];
+  /** "auto": chips for up to six answers of at most 24 characters, else the list */
+  display?: "auto" | "chips" | "list";
+}) {
+  const answers = options.filter((o) => o.value !== "");
+  const chips = display === "chips" || (display === "auto" && answers.length <= 6 && answers.every((o) => o.label.length <= 24));
+  if (chips) return <ChipGroup id={id} legend={label} name={id} options={answers} value={value} onChange={onChange} />;
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "min-h-12 cursor-pointer")}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      <ListSelect id={id} value={value} options={options} onChange={onChange} className="w-full" />
     </div>
   );
 }

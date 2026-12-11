@@ -27,12 +27,12 @@ export function TickRow({ id, checked, onChange, children, suffix, compact, clas
 }
 
 /** One answer of a few, as chips (radio buttons). `children` go at the end of the row (e.g. a "Weitere" chip). */
-export function ChipGroup({ legend, name, options, value, onChange, children, className }: {
-  legend: string; name: string; options: readonly { value: string; label: string }[]; value: string;
+export function ChipGroup({ id, legend, name, options, value, onChange, children, className }: {
+  id?: string | undefined; legend: string; name: string; options: readonly { value: string; label: string }[]; value: string;
   onChange: (value: string) => void; children?: ReactNode; className?: string;
 }) {
   return (
-    <fieldset className={cn("m-0 grid min-w-0 gap-2 border-0 p-0", className)}>
+    <fieldset id={id} className={cn("m-0 grid min-w-0 gap-2 border-0 p-0", className)}>
       <legend className="mb-2 p-0 font-semibold">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (

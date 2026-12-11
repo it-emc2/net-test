@@ -141,6 +141,21 @@
   :where(input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"]) { -webkit-appearance: none; appearance: none; }
   :where(input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"])::-webkit-date-and-time-value { min-height: 1.5em; text-align: start; }
   :where(.grid:has(> input, > select, > textarea, > * > input, > * > select, > * > textarea)) { grid-template-columns: minmax(0, 1fr); }
+
+  /* iPad (U-174, owner 2026-12-11). The user may still zoom the page (no user-scalable=no) and
+     select text in fields; only the system's own reactions that get in the way at work are off:
+     - Safari zooms into a focused field whose text is under 16 px: fields never go below 16 px
+     - a double tap on a button or tile zooms the page: taps are plain taps (`manipulation`)
+     - a long press on a button or tile opens the callout / selects its text
+     - pulling past the top reloads the page (and loses what is being typed); the page bounces
+     - the PC's spinner arrows of a number field (the iPad has none) */
+  :where(input, textarea, select) { font-size: max(1em, 16px); }
+  :where(button, a, label, summary, [role="button"], [role="option"], [role="combobox"]) { touch-action: manipulation; }
+  :where(button, [role="button"], [role="option"], [role="combobox"], label:has(> input[type="radio"], > input[type="checkbox"])) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  :where(input:not([type="radio"], [type="checkbox"]), textarea) { -webkit-user-select: text; user-select: text; }
+  html, body { overscroll-behavior-y: none; }
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 }
 
 /* Product photo plate (IMG in shared/ui, every role but the decor swatch): the photo itself is never recoloured.

@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../../../shared/api/index.js";
-import { Button, Card, CardTitle, Input, Switch, cn, IMG } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Input, Switch, cn, IMG, NumberInput } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferStore } from "../../offer/index.js";
 import { showerChanges } from "../arbeiten/rules.js";
@@ -58,7 +58,7 @@ function LegField({ leg, index, name, placeholder, stored, onType, onFocus }: { 
   return (
     <label data-testid="vh-leg" data-leg={leg} className={cn(ROW, "justify-between")}>
       <span className="flex items-center gap-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ background: TONES[index] }}>{index + 1}</span><span data-part="name">{name}</span></span>
-      <span className="flex items-center gap-2"><span className="w-24"><Input type="number" inputMode="decimal" min={1} max={2000} step={1} placeholder={placeholder} value={text} onFocus={() => onFocus(leg)} onBlur={() => onFocus(null)} onChange={(e) => { setText(e.target.value); onType(e.target.value); }} /></span>cm</span>
+      <span className="flex items-center gap-2"><span className="w-24"><NumberInput decimals placeholder={placeholder} value={text} onFocus={() => onFocus(leg)} onBlur={() => onFocus(null)} onValue={(v) => { setText(v); onType(v); }} /></span>cm</span>
     </label>
   );
 }

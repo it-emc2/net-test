@@ -9,6 +9,7 @@ import { useOfferStore } from "../src/features/offer/index.js";
 import { contactDefault, contactOf, documents, sendStatus, twoPersons } from "../src/features/steps/versand/rules.js";
 import reference from "./fixtures/versand-rahmen.json" with { type: "json" };
 import { BASE, fakeServer, renderApp } from "./helpers.js";
+import { choiceControl, choiceOptions, choose, chosenValue } from "./controls.js";
 
 process.env.TZ = "Europe/Berlin"; // the recordings show the time of sending as the office sees it
 
@@ -37,14 +38,14 @@ async function open(s: Scenario, payload = offerOf(s)) {
     [`GET /api/deals/${KEY}/draft`]: { body: { dealId: KEY, offerType: s.type, payload, revision: 3, updatedAt: "2026-11-12T10:00:00Z" } } });
   renderApp(`/deal/${KEY}/${s.type}/Zusammenfassung`);
   await screen.findByRole("heading", { name: s.view.heading, level: 2 }).catch(() => screen.findByRole("heading", { name: s.view.heading }));
-  await waitFor(() => expect((screen.getByLabelText("Ansprechpartner") as HTMLSelectElement).options.length).toBe(USERS.length));
+  await waitFor(() => expect(choiceOptions(choiceControl("Ansprechpartner"))).toHaveLength(USERS.length)); // U-174: our own list / chips
 }
 function shown(): Omit<View, "heading"> {
-  const ap = screen.getByLabelText("Ansprechpartner") as HTMLSelectElement;
+  const ap = choiceControl("Ansprechpartner");
   const two = screen.queryByTestId("zf-two"), status = screen.queryByTestId("zf-status"), docs = screen.queryByTestId("zf-docs");
   const label = (el: Element) => flat(el.closest("div")!.querySelector("label")?.textContent);
   return {
-    contact: { label: "Ansprechpartner", options: Array.from(ap.options).map((o) => ({ value: o.value, label: flat(o.textContent) })), value: ap.value },
+    contact: { label: "Ansprechpartner", options: choiceOptions(ap), value: chosenValue(ap) },
     two: two ? (() => { const n = two.querySelector("textarea")!, g = two.querySelector("input")!; return { title: flat(two.querySelector("h3")?.textContent), text: flat(two.querySelector("p")?.textContent), nameLabel: label(n), name: n.value, greetingLabel: label(g), greeting: g.value }; })() : null,
     status: status ? `${status.dataset.sent === "true" ? "✅ " : ""}${flat(status.textContent)}` : null,
     docs: docs ? { title: flat(docs.querySelector("h3")?.textContent), text: flat(docs.querySelector("p")?.textContent), items: within(docs).getAllByRole("checkbox").map((b) => ({ id: b.id.replace("zf-doc-", ""), label: flat(b.closest("label")?.textContent), checked: (b as HTMLInputElement).checked })) } : null,
@@ -60,7 +61,7 @@ describe("the frame of Angebotsversand shows what today's UI does", () => {
     const user = userEvent.setup(), before = structuredClone(offer());
     for (const a of s.acts) {
       const [kind, x, f, v] = a.act;
-      if (kind === "ap") await user.selectOptions(screen.getByLabelText("Ansprechpartner"), x!);
+      if (kind === "ap") choose(choiceControl("Ansprechpartner"), x!); // U-174: our own list / chips
       else if (kind === "doc") await user.click(screen.getByRole("checkbox", { name: s.view.docs!.items.find((d) => d.id === x)!.label }));
       else if (kind === "name") fireEvent.change(screen.getByLabelText("Anschrift / Namen (oben im Angebot)"), { target: { value: x } });
       else if (kind === "greet") fireEvent.change(screen.getByLabelText("Begrüßung (Anrede im Anschreiben)"), { target: { value: x } });

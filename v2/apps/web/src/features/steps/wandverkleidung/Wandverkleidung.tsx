@@ -22,7 +22,7 @@ import { SelectionCard } from "./SelectionCard.js";
 import { OwnStockOf } from "../fussboden/OwnStock.js";
 import * as sv from "./simple.js";
 import * as pv from "./panels.js";
-import { Button, Card, CardTitle, Input, Switch, TextAreaField, cn, IMG } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Input, ListSelect, Switch, TextAreaField, cn, IMG, NumberInput } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferStore } from "../../offer/index.js";
 import { SketchPad, hasSketch, type Sketch } from "../../../shared/ui/sketch-pad.js";
@@ -41,6 +41,7 @@ import {
 } from "./rules.js";
 
 const WV = "wandverkleidung";
+const FORMAT_OPTIONS = FORMATS.map(([value, label]) => ({ value, label }));
 type Fields = Record<string, unknown>;
 const offerNow = () => (useOfferStore.getState().offer ?? {}) as Record<string, any>;
 const wvNow = (): Fields => offerNow().wandverkleidung ?? {};
@@ -196,7 +197,7 @@ function Calculator({ kit }: { kit: CalcKit }) {
               <Button variant="outline" aria-label={`Dekor für ${WALLS[key].name} wählen`} aria-expanded={open === key} onClick={() => toggle(key)}>
                 {caption ? <img src={kit.tiles.find((t) => t.value === wd[key])?.img} alt="" className={cn(IMG.mini, "rounded object-cover")} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : null}<span data-part="decor">{caption || "Dekor wählen"}</span>
               </Button>
-              <span className="flex items-center gap-2"><span className="w-24"><Input type="number" min={0} max={2000} step={1} inputMode="decimal" placeholder="Breite" aria-label={`Breite ${WALLS[key].name} in cm`} value={width} onChange={(e) => apply({ [WALLS[key].field]: e.target.value })} /></span>cm</span>
+              <span className="flex items-center gap-2"><span className="w-24"><NumberInput decimals placeholder="Breite" aria-label={`Breite ${WALLS[key].name} in cm`} value={width} onValue={(v) => apply({ [WALLS[key].field]: v })} /></span>cm</span>
             </div>
             {open === key ? (
               <div className="grid gap-2" data-testid="kc-tiles">
@@ -215,7 +216,7 @@ function Calculator({ kit }: { kit: CalcKit }) {
       })}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-input bg-card p-3">
         <label htmlFor="kc-height">Höhe der Verkleidung</label>
-        <span className="flex items-center gap-2"><span className="w-24"><Input id="kc-height" type="number" min={0} max={1000} step={1} inputMode="decimal" placeholder="255" value={String(wv.wvKHoehe ?? "")} onChange={(e) => apply({ wvKHoehe: e.target.value })} /></span>cm</span>
+        <span className="flex items-center gap-2"><span className="w-24"><NumberInput id="kc-height" decimals placeholder="255" value={String(wv.wvKHoehe ?? "")} onValue={(v) => apply({ wvKHoehe: v })} /></span>cm</span>
       </div>
       {warn ? <p className="m-0 rounded-lg border-2 border-destructive p-3" role="status" data-testid="kc-warn">{warn}</p> : null}
       {cuts ? <p className="m-0 rounded-lg border-2 border-border p-3" data-testid="kc-cuts"><b>{cuts.title}</b> <span>{cuts.text}</span></p> : null}
@@ -254,9 +255,7 @@ function Rows() {
                 {r.code ? <img src={`/assets/winwall/${r.code}.jpg`} alt="" className={cn(IMG.row, "shrink-0 rounded object-cover")} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : <span className={cn(IMG.row, "shrink-0")} />}
                 <span className="grid min-w-0"><b data-part="title">{rowTitle(r)}</b><small data-part="note" className={bad(r, i) ? "font-semibold text-destructive" : "text-muted-foreground"}>{rowNote(bad(r, i), open)}</small></span>
               </button>
-              <select aria-label={`Format Zeile ${i + 1}`} value={r.fmt} onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, fmt: e.target.value } : x)), ui.idx, ui.folded)} className="min-h-12 cursor-pointer rounded-lg border-2 border-input bg-card px-2 text-foreground">
-                {FORMATS.map(([c, t]) => <option key={c} value={c}>{t}</option>)}
-              </select>
+              <ListSelect label={`Format Zeile ${i + 1}`} value={r.fmt} options={FORMAT_OPTIONS} onChange={(v) => set(rows.map((x, j) => (j === i ? { ...x, fmt: v } : x)), ui.idx, ui.folded)} className="w-40" />
               <span className="flex items-center gap-1">
                 <Button variant="outline" size="icon" aria-label={`Zeile ${i + 1}: weniger`} onClick={() => set(rows.map((x, j) => (j === i ? { ...x, qty: Math.max(1, x.qty - 1) } : x)), ui.idx, ui.folded)}><Minus aria-hidden /></Button>
                 <output data-part="qty" className="w-8 text-center font-semibold">{r.qty}</output>

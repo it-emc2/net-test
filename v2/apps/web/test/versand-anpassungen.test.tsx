@@ -8,6 +8,7 @@ import { useOfferStore } from "../src/features/offer/index.js";
 import { badge, grossHint, rowsOf, stored } from "../src/features/steps/versand/overrides.js";
 import reference from "./fixtures/versand-anpassungen.json" with { type: "json" };
 import { BASE, fakeServer, openMore, renderApp } from "./helpers.js";
+import { choiceControl, choose, chosenValue } from "./controls.js";
 
 const KEY = "t-0123456789abcdef01234567";
 type Obj = Record<string, any>;
@@ -39,10 +40,15 @@ function groupView(name: string): GroupView | null {
     title: flat(g.querySelector("h4")?.textContent), add: `+ ${flat(g.querySelector(":scope > div:last-child button")?.textContent)}`,
     rows: within(g).queryAllByTestId("oo-row").map((r) => ({
       remove: r.querySelector<HTMLElement>('button[title]')!.title,
-      lines: Array.from(r.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea")).map((c) => {
+      // U-174: the position is chosen with chips (a fieldset of radios) instead of a <select> — read as the select was
+      lines: Array.from(r.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLFieldSetElement>("input:not([type=radio]), textarea, fieldset[id]")).map((c) => {
         const gross = flat(r.querySelector('[data-part="gross"]')?.textContent);
-        return { label: flat(r.querySelector(`label[for="${c.id}"]`)?.textContent), value: c.value, placeholder: (c as HTMLInputElement).placeholder || "",
-          ...(c instanceof HTMLSelectElement ? { options: Array.from(c.options).map((o) => ({ value: o.value, label: flat(o.textContent) })) } : {}), ...(c.id.startsWith("oo-amount") && gross ? { gross } : {}) };
+        if (c instanceof HTMLFieldSetElement) {
+          return { label: flat(c.querySelector("legend")?.textContent), value: chosenValue(c), placeholder: "",
+            options: Array.from(c.querySelectorAll<HTMLInputElement>("input[type=radio]")).map((o) => ({ value: o.value, label: flat(o.closest("label")?.textContent) })) };
+        }
+        return { label: flat(r.querySelector(`label[for="${c.id}"]`)?.textContent), value: c.id.startsWith("oo-amount") ? c.value.replace(",", ".") : c.value, placeholder: (c as HTMLInputElement).placeholder || "",
+          ...(c.id.startsWith("oo-amount") && gross ? { gross } : {}) };
       }),
     })),
   };
@@ -70,8 +76,8 @@ describe("\"Angebot anpassen\" shows and stores what today's UI does", () => {
       if (kind === "add") await user.click(group(x === "hint" ? "notes" : (x as string))!.querySelector<HTMLElement>(":scope > div:last-child button")!);
       else if (kind === "from") fireEvent.change(rowOf("text", x as number).querySelectorAll("input")[0]!, { target: { value: y } });
       else if (kind === "to") fireEvent.change(rowOf("text", x as number).querySelectorAll("input")[1]!, { target: { value: y } });
-      else if (kind === "amount") fireEvent.change(rowOf("price", x as number).querySelector("input")!, { target: { value: y } });
-      else if (kind === "target") await user.selectOptions(rowOf("price", x as number).querySelector("select")!, y as string);
+      else if (kind === "amount") fireEvent.change(rowOf("price", x as number).querySelector("input:not([type=radio])")!, { target: { value: y } });
+      else if (kind === "target") choose(rowOf("price", x as number).querySelector<HTMLElement>("fieldset[id]")!, y as string);
       else if (kind === "hint") fireEvent.change(rowOf("notes", x as number).querySelector("textarea")!, { target: { value: y } });
       else if (kind === "del") await user.click(rowOf(x === "hint" ? "notes" : (x as string), y as number).querySelector<HTMLElement>("button[title]")!);
       else fireEvent.change(screen.getByTestId("zf-internal-note").querySelector("textarea")!, { target: { value: x } });

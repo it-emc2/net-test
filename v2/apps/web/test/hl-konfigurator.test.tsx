@@ -201,10 +201,11 @@ describe("Handlauf-Planer in the step", () => {
     expect(screen.getByTestId("hl-top-view").querySelector('[data-end="start"]')!.getAttribute("data-kind")).toBe("wall-bend");
     expect(screen.getByTestId("hl-konfigurator").querySelectorAll('input[type="number"]')).toHaveLength(0);
     await user.click(within(head).getByRole("button", { name: "Außen" }));
+    // U-174: our own list (a button that opens the list in place), no native <select>
     const select = within(screen.getByTestId("hl-ends")).getByRole("combobox", { name: "Ende" });
-    expect(select.className).toMatch(/appearance-none/);
+    expect(select.tagName).toBe("BUTTON");
     expect(select.className).toMatch(/text-base/);
-    for (const s of screen.getByTestId("hl-konfigurator").querySelectorAll("select")) expect(s.className).toMatch(/appearance-none/);
+    expect(screen.getByTestId("hl-konfigurator").querySelectorAll("select")).toHaveLength(0);
   });
 
   it("a tapped section card is outlined and its rail is full strength in both drawings, the others dimmed (nothing stored)", async () => {

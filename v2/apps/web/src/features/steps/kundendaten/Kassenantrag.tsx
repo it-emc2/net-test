@@ -349,7 +349,7 @@ function PersonFields({ person }: { person: InsuredPerson }) {
       <legend className="mb-2 p-0 font-semibold">{TEXT.person}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <InsuredText key={f.kvnr} section={KD} name={f.kvnr} label={TEXT.insuranceNumber} placeholder="z. B. A123456789" autoComplete="off" />
-        <InsuredText key={f.birth} section={KD} name={f.birth} label={TEXT.birthDate} type="date" />
+        <InsuredText key={f.birth} section={KD} name={f.birth} label={TEXT.birthDate} kind="birth" />
       </div>
     </fieldset>
   );

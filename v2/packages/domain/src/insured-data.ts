@@ -46,17 +46,30 @@ const validDay = (y: number, m: number, d: number) => {
 };
 const ageOn = (y: number, m: number, d: number, t: { y: number; m: number; d: number }) => t.y - y - (t.m < m || (t.m === m && t.d < d) ? 1 : 0);
 
-/** the calendar date a typed birth date stands for, or null when it cannot be read (impossible dates included) */
-export function parseBirthDate(v: unknown, now: Date = new Date()): { y: number; m: number; d: number } | null {
+/** the parts of a typed date before any century is chosen: `2000-12-12` (also with a time),
+ *  `12.12.2000`, `1.2.40`, `12/12/2000`, `12-12-2000`, `12122000`, `121200`. `twoDigit` marks a
+ *  two-digit year (`y` is then 0…99). Not checked against the calendar. Shared by every date rule
+ *  (birth date here, the app's own date field in apps/web shared/ui/date-rules.ts). */
+export function parseDateParts(v: unknown): { y: number; m: number; d: number; twoDigit: boolean } | null {
   const s = str(v);
   if (!s) return null;
-  let y: number, m: number, d: number, twoDigit = false;
   let r: RegExpExecArray | null;
-  if ((r = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/.exec(s))) { y = +r[1]!; m = +r[2]!; d = +r[3]!; }
-  else if ((r = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/.exec(s.replace(/\s+/g, "")))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; twoDigit = r[3]!.length === 2; }
-  else if ((r = /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(s))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; twoDigit = r[3]!.length === 2; }
-  else return null;
-  if (twoDigit) {
+  if ((r = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/.exec(s))) return { y: +r[1]!, m: +r[2]!, d: +r[3]!, twoDigit: false };
+  if ((r = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/.exec(s.replace(/\s+/g, "")))) return { d: +r[1]!, m: +r[2]!, y: +r[3]!, twoDigit: r[3]!.length === 2 };
+  if ((r = /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(s))) return { d: +r[1]!, m: +r[2]!, y: +r[3]!, twoDigit: r[3]!.length === 2 };
+  return null;
+}
+
+/** a real calendar day (no 31.02., no month 13) */
+export const isCalendarDay = validDay;
+
+/** the calendar date a typed birth date stands for, or null when it cannot be read (impossible dates included) */
+export function parseBirthDate(v: unknown, now: Date = new Date()): { y: number; m: number; d: number } | null {
+  const p = parseDateParts(v);
+  if (!p) return null;
+  let { y } = p;
+  const { m, d } = p;
+  if (p.twoDigit) {
     const t = todayYmd(now);
     y = 1900 + y;
     if (ageOn(y, m, d, t) > MAX_AGE_YEARS) y += 100;

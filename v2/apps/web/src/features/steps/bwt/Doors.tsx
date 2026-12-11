@@ -7,7 +7,7 @@
 // the rules are slice 1's (rules.ts).
 import { Maximize2 } from "lucide-react";
 import { useState } from "react";
-import { Card, CardTitle, IMG, Input, Lightbox, Stepper, cn } from "../../../shared/ui/index.js";
+import { Card, CardTitle, IMG, Input, Lightbox, Stepper, cn, NumberInput } from "../../../shared/ui/index.js";
 import { TickBadge, swatchTile } from "../../../shared/ui/swatch.js";
 import { COLORS, DIMS, DOORS, dimField, doorOn, toggleDoor, type Door } from "./rules.js";
 import { set, str, write, type Fields } from "./store.js";
@@ -68,7 +68,7 @@ function Panel({ d, b }: { d: Door; b: Fields }) {
               return (
                 <label key={suffix} className="grid gap-1 text-[0.95rem]">{suffix === "DepthTop" ? "Tiefe oben" : suffix === "DepthBottom" ? "Tiefe unten" : name}
                   <span className="relative block">
-                    <Input type="number" aria-label={`${name} ${d.value}`} inputMode="decimal" step={0.5} className={cn(FIELD, "pr-12")} value={str(b[field])} onChange={(e) => set(field, e.target.value)} />
+                    <NumberInput decimals aria-label={`${name} ${d.value}`} className={cn(FIELD, "pr-12")} value={str(b[field])} onValue={(v) => set(field, v)} />
                     <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">cm</span>
                   </span>
                 </label>
