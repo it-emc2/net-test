@@ -9,7 +9,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 
-const QUERY_KEY = /^(api[-_]?key|key|token|access[-_]?token|auth|authorization)$/i;
+/** the key's name — what the read log records as "who", never the key itself */
+export const KEY_NAME = "ACCOUNTING_API_KEY";
+const QUERY_KEY =/^(api[-_]?key|key|token|access[-_]?token|auth|authorization)$/i;
 const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
 
 /** the key the request presents in a header; "" when none; null when two different keys are given */
