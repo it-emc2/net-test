@@ -89,7 +89,7 @@ export function useOpenOutcome() {
 }
 
 /** Stored drafts/offers that open on a tap (U-057: copied into the deal's draft, asked when it differs). */
-export function StoredRows({ rows }: { rows: readonly HomeSearchRow[] }) {
+function StoredRows({ rows }: { rows: readonly HomeSearchRow[] }) {
   const [busy, setBusy] = useState("");
   const { handle, dialog, message } = useOpenOutcome();
   const open = async (r: HomeSearchRow) => { setBusy(r.id + r.offerNumber); handle(await openRow(r)); setBusy(""); };

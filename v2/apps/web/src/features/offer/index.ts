@@ -8,7 +8,8 @@ export { BUILT_STEPS, OFFER_TITLES, STEPS, askBeforeLeaving, checkStep, firstSte
 export { CreateVariantButton, openVariantPanel } from "./VariantSwitch.js";
 export { variantQuery } from "./model/variants.js";
 export { useVariants, variantsKey } from "./model/useVariants.js";
-export { TEXT as VARIANT_TEXT, nextVariantName, sendVariantOf, statusText as variantStatusText, variantError, variantOfSend, variantSearch } from "./model/variants.js";
-export { SecondOfferButton, SecondOfferHost, openSecondOffer, relatedKey, useRelated, type SecondOfferSource } from "./SecondOffer.js";
-export { TEXT as SECOND_OFFER_TEXT, customerName, relatedOfType, typeTitle } from "./model/second-offer.js";
+export { TEXT as VARIANT_TEXT, sendVariantOf, variantOfSend, variantOfType, variantSearch } from "./model/variants.js";
+export { SecondOfferButton, SecondOfferHost, openSecondOffer, relatedKey, useRelated, type SecondOfferSource, type SecondOfferStart } from "./SecondOffer.js";
+export { SWITCH_TEXT, keepSwitchPending, readSwitchPending, switchOutcomeOf, switchedPath } from "./model/type-switch.js";
+export { newCreationId, customerName, relatedOfType, typeTitle } from "./model/second-offer.js";
 export { AH_CONFIG_DEFAULT, ahConfigOf, ahTotalsOf, getAhConfig, useAhConfig, useAhPrice, type AhConfig } from "./model/ah-price.js";
