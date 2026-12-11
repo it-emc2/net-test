@@ -34,7 +34,7 @@ Principle: v2 uses the **same database, same collections, same fields** (ADR 002
 | Winterdienst / Hausmeister-Service | stay in the React app as built (U-066, U-067). **To finish later:** real prices, own texts instead of the Alltagshilfe wording, own document templates; only then offer them under „Weiteres Angebot“ |
 | Signatures from the old app | recognise them through the deal number (U-069) |
 | „Versionen“ | restoring an older, already sent offer number is blocked; the text says how to open the sent offer (U-074). The device history stays out |
-| Opening a deal | lists the deal's variants and the old app's documents; "new" creates a new variant (U-073). Only documents from the old app count as stored documents |
+| Opening a deal | opens the offer directly: the variant of the picked type (opened last), another type as a new variant of the deal or — once something was sent — as a new deal after one confirmation (U-173, replaces the overview of U-073) |
 | Admin | own admin role / own account locked on the server too (U-070); no "delete user", deactivate only; session recordings and the pricing playground stay out |
 | Signing page | full company name from a setting; a customer-friendly text when the final step fails (U-071) |
 | Alltagshilfe offer document | the **fixed** task list stays — it does not follow the selected services (business decision) |

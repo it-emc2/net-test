@@ -1,11 +1,13 @@
 // „Weiteres Angebot für diesen Kunden“ (ADR 027 B, step 2; UX-CHANGES U-046): the button (header
-// panel, Versand page, deal overview), the dialog (type → how → confirmation → creation / result), and the list
+// panel, Versand page), the dialog (type → how → confirmation → creation / result), and the list
 // „Weitere Angebote dieses Kunden“. The dialog is one native <dialog> opened through
 // `openSecondOffer`; it is mounted by the offer header (VariantSwitch) and by the Hauptmenü
 // (planning), never both at once. Rules and texts: model/second-offer.ts.
 // ADR 030: after the type the dialog asks HOW — „Auf diesem Deal (Angebotsart wechseln)“ (a new
 // variant of the same deal, model/type-switch.ts) or „Als neuer Deal (weiteres Angebot)“ (the
 // confirmation and creation below, unchanged).
+// U-173: the Hauptmenü opens it straight at the confirmation of a new deal when its decision is
+// „new deal“ (home/open-rules.ts) — the one confirmation, then the creation below, unchanged.
 import type { DealRelation } from "@oc/api-contract";
 import type { NewOfferType, SecondOfferType } from "@oc/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,10 +39,12 @@ export interface SecondOfferSource {
   /** the relations known when the dialog opens (the draft's `related`) */
   related?: readonly DealRelation[];
 }
-interface DialogState { source: SecondOfferSource | null; target: SecondOfferType | null; set: (source: SecondOfferSource | null, target?: SecondOfferType | null) => void }
-const useDialog = create<DialogState>((set) => ({ source: null, target: null, set: (source, target = null) => set({ source, target }) }));
-/** opens the dialog; `target` given (planning): straight to the choice of the way */
-export const openSecondOffer = (source: SecondOfferSource, target?: SecondOfferType) => useDialog.getState().set(source, target ?? null);
+/** U-173: the Hauptmenü has decided the way already — straight to the confirmation of a new deal, with `lead` above it */
+export interface SecondOfferStart { way: "new-deal"; lead: string }
+interface DialogState { source: SecondOfferSource | null; target: SecondOfferType | null; start: SecondOfferStart | null; set: (source: SecondOfferSource | null, target?: SecondOfferType | null, start?: SecondOfferStart | null) => void }
+const useDialog = create<DialogState>((set) => ({ source: null, target: null, start: null, set: (source, target = null, start = null) => set({ source, target, start }) }));
+/** opens the dialog; `target` given (planning): straight to the choice of the way; `start` (Hauptmenü, U-173): straight to the confirmation of a new deal */
+export const openSecondOffer = (source: SecondOfferSource, target?: SecondOfferType, start?: SecondOfferStart) => useDialog.getState().set(source, target ?? null, target && start ? start : null);
 
 /** the open offer as the source */
 export function sourceOfOpenOffer(): SecondOfferSource | null {
@@ -135,12 +139,13 @@ type Step = "type" | "how" | "confirm" | "result" | "switch-result";
 export function SecondOfferHost({ onCreateVariant }: { onCreateVariant?: () => void }) {
   const source = useDialog((d) => d.source);
   const target = useDialog((d) => d.target);
+  const start = useDialog((d) => d.start);
   useEffect(() => () => useDialog.getState().set(null), []); // the host leaves (another page): the dialog does not come back
   if (!source) return null;
-  return <SecondOfferDialog key={`${source.dealId}|${target ?? ""}`} source={source} target={target} onCreateVariant={onCreateVariant} />;
+  return <SecondOfferDialog key={`${source.dealId}|${target ?? ""}|${start?.way ?? ""}`} source={source} target={target} start={start} onCreateVariant={onCreateVariant} />;
 }
 
-function SecondOfferDialog({ source, target, onCreateVariant }: { source: SecondOfferSource; target: SecondOfferType | null; onCreateVariant?: (() => void) | undefined }) {
+function SecondOfferDialog({ source, target, start, onCreateVariant }: { source: SecondOfferSource; target: SecondOfferType | null; start: SecondOfferStart | null; onCreateVariant?: (() => void) | undefined }) {
   const ref = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -151,7 +156,7 @@ function SecondOfferDialog({ source, target, onCreateVariant }: { source: Second
   // „Angebotsart wechseln“ (ADR 030): its own creation id per opened dialog, or the open one of this device
   const switchId = useRef(switchPending?.creationId ?? newCreationId());
   const running = useRef(false);
-  const [step, setStep] = useState<Step>(pending ? "result" : switchPending ? "switch-result" : target ? "how" : "type");
+  const [step, setStep] = useState<Step>(pending ? "result" : switchPending ? "switch-result" : target && start ? "confirm" : target ? "how" : "type");
   const [type, setType] = useState<SecondOfferType | null>(pending?.offerType ?? switchPending?.offerType ?? target);
   const [outcome, setOutcome] = useState<Outcome | null>(pending?.outcome ?? null);
   const [switchOutcome, setSwitchOutcome] = useState<SwitchOutcome | null>(switchPending ? { kind: "no-answer", message: switchPending.message } : null);
@@ -302,6 +307,7 @@ function SecondOfferDialog({ source, target, onCreateVariant }: { source: Second
 
         {step === "confirm" && type ? (
           <>
+            {start ? <p className="m-0 font-semibold" data-testid="second-offer-lead">{start.lead}</p> : null}
             <ul className="m-0 grid gap-2 pl-5" data-testid="second-offer-summary">
               <li>{TEXT.confirmDeal(source.customer)}</li>
               <li><strong>{TEXT.confirmType(typeTitle(type))}</strong></li>
