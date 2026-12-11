@@ -93,7 +93,7 @@ describe("offer picker from an appointment", () => {
     await pick("Alltagshilfe");
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/deal\/70001\/ah/));
     expect(router.state.location.search).toBe(`?variante=${NEWV}`);
-    expect(keys(srv, SWITCH).map((c) => (c as { body: unknown }).body)).toEqual([{ offerType: "ah", creationId: expect.stringMatching(CREATION_ID_RE), variantId: "v1" }]);
+    expect(keys(srv, SWITCH).map((c) => (c as unknown as { body: unknown }).body)).toEqual([{ offerType: "ah", creationId: expect.stringMatching(CREATION_ID_RE), variantId: "v1" }]);
     expect(keys(srv, SECOND)).toHaveLength(0);
     expect(screen.queryByTestId("picker-choice")).toBeNull();
     expect(screen.queryByTestId("second-offer-dialog")).toBeNull();
@@ -121,7 +121,7 @@ describe("offer picker from an appointment", () => {
     expect(d).toHaveAttribute("data-kind", "no-answer");
     await userEvent.click(within(d).getByRole("button", { name: SWITCH_TEXT.retry }));
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/deal\/70001\/ah/));
-    const ids = keys(srv, SWITCH).map((c) => ((c as { body: unknown }).body as Obj).creationId);
+    const ids = keys(srv, SWITCH).map((c) => ((c as unknown as { body: unknown }).body as Obj).creationId);
     expect(ids).toHaveLength(2);
     expect(ids[1]).toBe(ids[0]);
   });
@@ -141,7 +141,7 @@ describe("offer picker from an appointment", () => {
     expect(keys(srv, SWITCH)).toHaveLength(0);
     await userEvent.click(within(dlg).getByRole("button", { name: TEXT.yes }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/deal/${NEW}/ah/Kundendaten`));
-    expect(keys(srv, SECOND).map((c) => (c as { body: unknown }).body)).toEqual([{ offerType: "ah", creationId: expect.stringMatching(CREATION_ID_RE), variantId: "v1" }]);
+    expect(keys(srv, SECOND).map((c) => (c as unknown as { body: unknown }).body)).toEqual([{ offerType: "ah", creationId: expect.stringMatching(CREATION_ID_RE), variantId: "v1" }]);
   });
 
   it("another type, the deal's offer was signed: the same confirmation; „Abbrechen“ creates nothing", async () => {
