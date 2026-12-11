@@ -14,6 +14,7 @@ import { registerEinbauskizze } from "./modules/einbauskizze/index.js";
 import { registerHandlaufPlan } from "./modules/handlauf-plan/index.js";
 import { registerOfferPhotos } from "./modules/offer-photos/index.js";
 import { registerSends } from "./modules/sends/index.js";
+import { registerAccounting } from "./modules/accounting/index.js";
 import { createSentAwarePricing, sentOfferRecorder } from "./modules/sends/index.js";
 import { registerOfferNumbers } from "./modules/sends/index.js";
 import { registerAdmin } from "./modules/admin/index.js";
@@ -152,6 +153,8 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   const dealCustomer = await registerDealCustomer(app, bitrix);
   await registerMainContact(app, { deals, forgetDealCustomer: (id) => dealCustomer.forget(id) });
   await registerSends(app, { deals });
+  // read-only accounting API with its own key (ADR 047); KK_PAYMENT_THRESHOLD only where no signature tells the term
+  await registerAccounting(app, { apiKey: cfg.ACCOUNTING_API_KEY, kkPaymentThreshold: () => Number(businessConfig.get("KK_PAYMENT_THRESHOLD", 2000)) });
   await registerOfferNumbers(app);
   const ensureSentOffer = sentOfferRecorder(unpinnedPricing, app.log);
   // Kassenantrag vor Ort: routes + both triggers only while KASSENANTRAG = on (off: every route 404, no trigger)
