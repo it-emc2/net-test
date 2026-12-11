@@ -104,14 +104,14 @@ Source: Flexofit's mail and „Netto-Einkaufspreisliste … Stand 01.12.2026“ 
 
 | Part | What | State |
 |---|---|---|
-| 6a Prices | 132 articles in the list, all known to the app. 54 unchanged, **78 dearer by 0,50 € to 2,50 €**: all Stahlrohr decors except 22, Handlaufhalter / Wandabschlussbogen / Flexo-Gelenk innen, all Aluminiumrohr decors except 82, E27. Unchanged: Platte, T-Bogen, 90-Grad-Bogen, Sonderabschluss, Massivholz, Plexiglas, Edelstahl except E27, Zuschnitt | The prices live in the live database (products, source „flexofit“), not in code. **Changing them is a write to the live database and changes what customers are offered: one explicit go**, then one script that sets exactly these 78 prices and prints before / after. Sent offers keep their price |
+| 6a Prices | 132 articles in the list, all known to the app. 54 unchanged, 78 different: 77 dearer by 0,50 € to 2,50 € (all Stahlrohr decors except 22; Handlaufhalter / Wandabschlussbogen / Flexo-Gelenk innen; all Aluminiumrohr decors except 82; E27–E30; KE04B; H07, W07, F07) and one far cheaper (S0001: app 95 €, list 42 €) | **77 applied to the live database 2026-12-11 with the owner's go** (only `price`, guarded on the old price, read back 77 of 77). **S0001 not changed**: the app's article is named „… mit Kugel“, possibly another article — owner decides. Sent offers keep their price |
 | 6b Not in the list any more | Four articles the app still offers: 15 (Stahlrohr Eiche gekalkt), 32 and 33 (Massivholz Ahorn, Mahagoni), E01 (Edelstahlstütze betonieren 120 cm) | Owner decides: hide them or ask Flexofit. Nothing is deleted |
 | 6c Edelstahl indoors | Flexofit: Edelstahl tube and fittings may be used indoors. Today the Edelstahl tube (69) is offered innen and außen, the Edelstahl fittings (H07, W07, F07, D07, B07, S07) and the Edelstahl material only außen | Build: offer „Edelstahl gebürstet“ as a finish indoors too. Code only |
 | 6d Aluminiumoptik | „Looks similar, not the same as Edelstahl“ | Build: one line of advice at decor 53. Internal text, not printed |
 | 6e Viertelgewendelte Treppe | Flexofit: one to two extra joints depending on the course of the stairs; they want to explain it by phone (Monday 14.12., 8–14 h) | **Waits for that call.** The planner's joint rule is an assumption (ADR, `handlauf-plan/assumptions.ts`); it is changed once the rule is known |
 | 6f Shipping | Packing and shipping 25,50 / 42 / 55 / 100 € by weight and length | To check when building: whether the app charges shipping for Handlauf and with which figures |
 
-Done when: 6c and 6d merged; 6a applied after the go and read back; 6b and 6e answered by the owner.
+Done when: 6c and 6d merged; 6a done except S0001; 6b, S0001 and 6e answered by the owner.
 
 ## 3. Questions — answered 2026-12-11: the default in bold applies to each
 
