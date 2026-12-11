@@ -29,8 +29,8 @@ const hasCategory = (ls, cat) =>
 const idOf = (l) => String(l?.productId || l?.id || "");
 // Unterbau of a Badolux tray — same articles as pricing-core BADOLUX_BASE (this file runs in the browser).
 const BADOLUX_BASE_ARTICLES = [
-  ["XPS-KF300-20", "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert"],
-  ["SOUDAL-2K-400", "SOUDAL Soudafoam 2K Schnellschaum 400 ml"],
+  ["XPS-KF300-20", "Hartschaumplatte XPS 20 mm"],
+  ["SOUDAL-2K-400", "2K-Montageschaum 400 ml"],
 ];
 const inCategory = (l, cat) =>
   !cat || String(l?.category || "").toLowerCase() === cat.toLowerCase();

@@ -19,8 +19,8 @@ const { MongoClient } = require("mongodb");
 const SOURCE = "HausWerk.shop";
 /** keep in step with BADOLUX_BASE in src/logic/pricing-core.js and v2/packages/pricing/src/core.ts */
 const ARTICLES = [
-  { productId: "XPS-KF300-20", name: "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert", price: 4.24 },
-  { productId: "SOUDAL-2K-400", name: "SOUDAL Soudafoam 2K Schnellschaum 400 ml", price: 5.18 },
+  { productId: "XPS-KF300-20", name: "Hartschaumplatte XPS 20 mm", price: 4.24 },
+  { productId: "SOUDAL-2K-400", name: "2K-Montageschaum 400 ml", price: 5.18 },
 ];
 
 const eur = (v) => (typeof v === "number" ? v.toFixed(2).replace(".", ",") : String(v));

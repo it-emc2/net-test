@@ -37,8 +37,8 @@ describe("Badolux tray: Unterbau instead of Stelzlager", () => {
   it("no PLA5282; 2 boards + 4 cans at the agreed prices, in Kleinmaterial", async () => {
     const r: any = await engine.computePrices(structuredClone(badolux.payload));
     expect(ids(r)).not.toContain("PLA5282");
-    expect(line(r, "XPS-KF300-20")).toMatchObject({ qty: 2, unitPrice: 4.24, lineTotal: 8.48, category: "Kleinmaterial", label: "- 2 Stk Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert" });
-    expect(line(r, "SOUDAL-2K-400")).toMatchObject({ qty: 4, unitPrice: 5.18, lineTotal: 20.72, category: "Kleinmaterial", label: "- 4 Stk SOUDAL Soudafoam 2K Schnellschaum 400 ml" });
+    expect(line(r, "XPS-KF300-20")).toMatchObject({ qty: 2, unitPrice: 4.24, lineTotal: 8.48, category: "Kleinmaterial", label: "- 2 Stk Hartschaumplatte XPS 20 mm" });
+    expect(line(r, "SOUDAL-2K-400")).toMatchObject({ qty: 4, unitPrice: 5.18, lineTotal: 20.72, category: "Kleinmaterial", label: "- 4 Stk 2K-Montageschaum 400 ml" });
   });
 
   it("material sum: 8 Stelzlager (8 × 2,69) out, 29,20 € base in", async () => {
@@ -109,7 +109,7 @@ describe("articles missing in the product list: never 0 € in silence", () => {
     };
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const r: any = await createPricingEngine(without as typeof ProductModel, deps).computePrices(structuredClone(badolux.payload));
-    expect(line(r, "XPS-KF300-20")).toMatchObject({ unitPrice: 4.24, lineTotal: 8.48, name: "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert" });
+    expect(line(r, "XPS-KF300-20")).toMatchObject({ unitPrice: 4.24, lineTotal: 8.48, name: "Hartschaumplatte XPS 20 mm" });
     expect(line(r, "SOUDAL-2K-400")).toMatchObject({ unitPrice: 5.18, lineTotal: 20.72 });
     expect(err.mock.calls.map((c) => String(c[0])).filter((m) => /missing in Products/.test(m))).toHaveLength(2);
     err.mockRestore();

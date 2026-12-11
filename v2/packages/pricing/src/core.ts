@@ -91,8 +91,8 @@ const SUCCESSOR_FALLBACK = new Map<string, string>([["TRAGD9060", "AGD9060"]]);
 // product would otherwise bill 0 € without a word (see the resolve step).
 export interface BadoluxBaseArticle { productId: string; qtyKey: string; qty: number; name: string; price: number }
 export const BADOLUX_BASE: BadoluxBaseArticle[] = [
-  { productId: "XPS-KF300-20", qtyKey: "BU_BADOLUX_XPS_QTY", qty: 2, name: "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert", price: 4.24 },
-  { productId: "SOUDAL-2K-400", qtyKey: "BU_BADOLUX_FOAM_QTY", qty: 4, name: "SOUDAL Soudafoam 2K Schnellschaum 400 ml", price: 5.18 },
+  { productId: "XPS-KF300-20", qtyKey: "BU_BADOLUX_XPS_QTY", qty: 2, name: "Hartschaumplatte XPS 20 mm", price: 4.24 },
+  { productId: "SOUDAL-2K-400", qtyKey: "BU_BADOLUX_FOAM_QTY", qty: 4, name: "2K-Montageschaum 400 ml", price: 5.18 },
 ];
 export const BADOLUX_BASE_TEXT = "Unterbau aus Hartschaumplatten und 2K-Schaum";
 

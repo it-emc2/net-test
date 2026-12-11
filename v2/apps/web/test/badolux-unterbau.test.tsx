@@ -34,7 +34,7 @@ describe("Angebotscheck „Zubehör zur Duschwanne vollständig“", () => {
   });
   it("Badolux tray, an article of the base missing: red, naming it", () => {
     const r = row(badolux, ["XPS-KF300-20"]);
-    expect([r.status, r.details]).toEqual(["rot", ["Unterbau fehlt im Material: SOUDAL Soudafoam 2K Schnellschaum 400 ml (SOUDAL-2K-400)."]]);
+    expect([r.status, r.details]).toEqual(["rot", ["Unterbau fehlt im Material: 2K-Montageschaum 400 ml (SOUDAL-2K-400)."]]);
   });
   it("Hassmann tray: the Stelzlager box as before", () => {
     expect(row({ ...hassmann, stelzlager: undefined }, ["PLA5282"]).details).toEqual(["Nicht gewählt: Stelzlager höhenverstellbar Set."]);
