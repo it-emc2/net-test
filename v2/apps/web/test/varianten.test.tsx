@@ -337,7 +337,7 @@ describe("variants — Versand", () => {
     expect(await screen.findByTestId("zf-not-chosen")).toHaveTextContent(TEXT.notChosen);
     expect(screen.queryByRole("region", { name: "Versandart" })).toBeNull();
     expect(screen.queryByTestId("zf-post")).toBeNull();
-    expect(screen.getByLabelText("Ansprechpartner")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ansprechpartner" })).toBeInTheDocument(); // U-174: a few answers are chips
     expect(screen.getByRole("button", { name: "Variante erstellen" })).toBeInTheDocument();
   });
 

@@ -88,7 +88,7 @@ describe("Wandverkleidung, line VIGOUR, stores and shows what today's UI does", 
     const c = v.calc;
     expect(screen.getByTestId("kc-note").textContent).toBe(c.note);
     expect(within(screen.getByRole("group", { name: "Wandsituation" })).getByRole("button", { pressed: true }).textContent).toBe(SIT[c.sit]);
-    expect(screen.getAllByTestId("kc-wall").map((w) => ({ key: w.dataset.wall, sub: part(w, "sub"), decor: part(w, "decor"), width: (w.querySelector('input[type="number"]') as HTMLInputElement).value, open: w.dataset.open === "true" }))).toEqual(c.walls);
+    expect(screen.getAllByTestId("kc-wall").map((w) => ({ key: w.dataset.wall, sub: part(w, "sub"), decor: part(w, "decor"), width: (w.querySelector('input[inputmode="decimal"]') as HTMLInputElement).value, open: w.dataset.open === "true" }))).toEqual(c.walls);
     expect(screen.getAllByTestId("kc-wall").filter((w) => w.querySelector('[data-testid="kc-tiles"]')).map((w) => w.dataset.wall)).toEqual(c.tilesUnder);
     expect([(screen.getByLabelText("Höhe der Verkleidung") as HTMLInputElement).value, screen.queryByTestId("kc-warn")?.textContent ?? "", screen.queryByTestId("kc-hlabel")?.textContent ?? ""]).toEqual([c.height, c.warn, c.heightLabel]);
     expect(squeeze(screen.queryByTestId("kc-cuts")?.textContent)).toBe(squeeze(c.cutList));

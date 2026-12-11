@@ -4,8 +4,9 @@
 //    „Weiter“ does not go on (the mechanism of the surrounding fields: Kundendaten's step check names
 //    the field and puts the focus on it; the step „Antrag Pflegekasse“ gets a check for exactly these
 //    two fields — everything else on it stays voluntary and never blocks)
-//  - the date fields are the browser's date / month pickers (stored `JJJJ-MM-TT` / `JJJJ-MM`): only
-//    checked (future, over 120 years, before 1995), never rewritten — the picker needs its own format
+//  - the date fields are our own typed date / month fields (U-174, shared/ui DateField / MonthField;
+//    stored `JJJJ-MM-TT` / `JJJJ-MM` as the browser's pickers did): only checked here (future, over
+//    120 years, before 1995), never rewritten
 //  - the Versichertennummer is a text field: a valid one is stored normalised when the field is left
 //    (`a 123 456 789` → `A123456789`)
 // Which fields are checked follows what the page shows: Kundendaten's insurance block and the second

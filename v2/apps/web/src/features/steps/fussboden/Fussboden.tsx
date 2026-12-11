@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { call } from "../../../shared/api/index.js";
-import { Button, Card, CardTitle, Choices, Field, Input, Label, Switch, cn, IMG } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Choices, Field, Input, Label, Switch, cn, IMG, NumberInput } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferStore, usePrice } from "../../offer/index.js";
 import { arbeitenChanges } from "../arbeiten/rules.js";
@@ -53,8 +53,8 @@ function Calculator({ onApply, store = "floorCalcRows" }: { onApply: (area: stri
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-2" data-testid="fb-calc-row">
           <Button variant="outline" className="px-3" aria-label={r.subtract ? "Fläche abziehen" : "Fläche addieren"} onClick={() => edit(i, { subtract: !r.subtract })}>{r.subtract ? "− Abziehen" : "+ Addieren"}</Button>
-          <div className="grid gap-1.5"><Label htmlFor={`fb-calc-l-${i}`}>Länge (m)</Label><Input id={`fb-calc-l-${i}`} aria-label={`Länge ${i + 1} in m`} type="number" min={0} step={0.01} inputMode="decimal" placeholder="z. B. 3,20" value={r.length} onChange={(e) => edit(i, { length: e.target.value })} /></div>
-          <div className="grid gap-1.5"><Label htmlFor={`fb-calc-w-${i}`}>Breite (m)</Label><Input id={`fb-calc-w-${i}`} aria-label={`Breite ${i + 1} in m`} type="number" min={0} step={0.01} inputMode="decimal" placeholder="z. B. 1,80" value={r.width} onChange={(e) => edit(i, { width: e.target.value })} /></div>
+          <div className="grid gap-1.5"><Label htmlFor={`fb-calc-l-${i}`}>Länge (m)</Label><NumberInput id={`fb-calc-l-${i}`} aria-label={`Länge ${i + 1} in m`} decimals placeholder="z. B. 3,20" value={r.length} onValue={(v) => edit(i, { length: v })} /></div>
+          <div className="grid gap-1.5"><Label htmlFor={`fb-calc-w-${i}`}>Breite (m)</Label><NumberInput id={`fb-calc-w-${i}`} aria-label={`Breite ${i + 1} in m`} decimals placeholder="z. B. 1,80" value={r.width} onValue={(v) => edit(i, { width: v })} /></div>
           <span className="pb-3 font-semibold" data-part="area">{de2(rowArea(r))} m²</span>
           <Button variant="ghost" size="icon" aria-label={`Zeile ${i + 1} entfernen`} onClick={() => set(removeCalcRow(rows, i))}><X aria-hidden /></Button>
         </div>

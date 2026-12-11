@@ -1,7 +1,7 @@
 // Winterdienst (step `wd`) — the page today's UI shows for the type, with its fields and texts
 // (rules.ts; test/wd-hms.test.tsx replays today's recordings). Hausmeister-Service (`hms`) is the
 // same page (ServicePage). The section is written whole on every change, as today's buildPayload does.
-import { Card, CardTitle, ChipGroup, Input } from "../../../shared/ui/index.js";
+import { Card, CardTitle, ChipGroup, Input, NumberInput } from "../../../shared/ui/index.js";
 import { SketchPad, type Sketch } from "../../../shared/ui/sketch-pad.js";
 import { useOfferStore } from "../../offer/index.js";
 import { ART, HEADING, NOTE_PLACEHOLDER, REGULARITY, TEXT, afterOpening, formOf, sectionOf, type Form, type ServiceType } from "./rules.js";
@@ -25,8 +25,8 @@ export function ServicePage({ type: t }: { type: ServiceType }) {
   const f = formOf(t, useOfferStore((s) => sectionIn(s.offer, t)));
   const hours = (field: "perVisit" | "perMonth", label: string, placeholder: string) => (
     <label className="grid min-w-0 gap-1.5 font-semibold">{label}
-      <Input type="number" min={0} step={0.5} inputMode="decimal" placeholder={placeholder} className="!border-control font-normal" data-field={field}
-        value={f[field]} onChange={(e) => write(t, { [field]: e.target.value })} />
+      <NumberInput decimals negative placeholder={placeholder} className="!border-control font-normal" data-field={field}
+        value={f[field]} onValue={(v) => write(t, { [field]: v })} />
     </label>
   );
   return (

@@ -29,7 +29,11 @@ export const TEXT = {
   /** owner 2026-12-09: staff only, Kassenkunde, on the Vollmacht/Abtretung pages */
   skipKasseHint: "Daten für Vollmacht / Abtretung fehlen?",
   skipKasse: "Ohne Vollmacht und Abtretung abschließen",
-  skipKasseConfirm: "Ohne Vollmacht und Abtretung abschließen?\n\n• Nur das unterschriebene Angebot geht an Kunde und Büro\n• Kein Antrag an die Kasse\n• Deal: „ANG angen. warten auf Unterlagen“\n• Vollmacht und Abtretung reicht der Kunde unterschrieben nach",
+  /** U-174: our own question dialog (was window.confirm with the same text) */
+  skipKasseConfirmTitle: "Ohne Vollmacht und Abtretung abschließen?",
+  skipKasseConfirmText: "• Nur das unterschriebene Angebot geht an Kunde und Büro\n• Kein Antrag an die Kasse\n• Deal: „ANG angen. warten auf Unterlagen“\n• Vollmacht und Abtretung reicht der Kunde unterschrieben nach",
+  skipKasseConfirmYes: "Ohne Vollmacht abschließen",
+  cancel: "Abbrechen",
   skipKasseFailed: "Abschließen ohne Vollmacht und Abtretung fehlgeschlagen.",
   doneSkipped: ["Angebot unterschrieben.", "Vollmacht und Abtretung wurden übersprungen und müssen unterschrieben nachgereicht werden. Sie erhalten in Kürze eine Kopie des Angebots per E-Mail."],
   done: ["Vielen Dank!", "Alle Dokumente wurden unterschrieben und an uns übermittelt. Sie erhalten in Kürze eine Kopie per E-Mail."],

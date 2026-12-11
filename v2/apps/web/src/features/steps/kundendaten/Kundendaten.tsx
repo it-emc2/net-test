@@ -6,9 +6,9 @@
 import { useEffect, useRef, useState } from "react";
 import { call } from "../../../shared/api/index.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
-import { Button, Card, CardTitle, Check, Choices, Field, Input, Label, SelectField, TextAreaField, cn } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Check, Choices, Field, Input, Label, SelectField, TextAreaField, cn, NumberInput } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
-import { OfferChoice, OfferText } from "../fields.js";
+import { OfferChoice, OfferDate, OfferText } from "../fields.js";
 import { InsuredText } from "./InsuredText.js";
 import { MAIN_OPTIONS, PARTNER_ENTRIES, budgetReadout, chooseHasCareLevel, followNames, parseEuro, toggleCopay, toggleMainOption, type MainOption } from "./care.js";
 import { Markup } from "../markup/Markup.js";
@@ -62,7 +62,7 @@ function Contact() {
         <OfferText section={KD} name="firstName" label="Vorname" required autoComplete="off" onCommit={toLetter("firstName")} />
         <OfferText section={KD} name="lastName" label="Nachname" required autoComplete="off" onCommit={toLetter("lastName")} />
       </div>
-      <OfferText section={KD} name="date" label="Datum" type="date" required />
+      <OfferDate section={KD} name="date" label="Datum" calendar required />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex min-w-0 items-end gap-2">
           <OfferText className="min-w-0 flex-1" section={KD} name="phone" label="Telefonnummer" type="tel" placeholder="+49 ..." autoComplete="off" />
@@ -136,7 +136,7 @@ function InsuranceFields({ type }: { type: string | null }) {
       {/* birth date and insurance number are not asked for a Badumbau (as today) */}
       {type !== "bu" ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <InsuredText section={KD} name="kk_geburtsdatum" label="Geburtsdatum" type="date" />
+          <InsuredText section={KD} name="kk_geburtsdatum" label="Geburtsdatum" kind="birth" />
           <InsuredText section={KD} name="kk_versichertennr" label="Versicherungsnummer" placeholder="z. B. A123456789" autoComplete="off" />
         </div>
       ) : null}
@@ -144,7 +144,7 @@ function InsuranceFields({ type }: { type: string | null }) {
         {picker ? <KasseNameField /> : <OfferText section={KD} name="kassenkundeName" label="Name der Krankenkasse" placeholder="z. B. AOK Nord" autoComplete="off" />}
         <OfferText section={KD} name="kk_krankenkasseAdresse" label="Adresse der Krankenkasse" placeholder="Straße, PLZ Ort" autoComplete="off" />
       </div>
-      <InsuredText section={KD} name="kk_pflegegradSeit" label="Pflegegrad seit" type="month" />
+      <InsuredText section={KD} name="kk_pflegegradSeit" label="Pflegegrad seit" kind="month" />
     </>
   );
 }
@@ -265,10 +265,10 @@ function SecondPerson() {
       </div>
       <OfferChoice section={KD} name="partnerPflegegrad" label="Pflegegrad Partner" options={["1", "2", "3", "4", "5"]} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <InsuredText section={KD} name="partnerGeburtsdatum" label="Geburtsdatum Partner" type="date" />
+        <InsuredText section={KD} name="partnerGeburtsdatum" label="Geburtsdatum Partner" kind="birth" />
         <InsuredText section={KD} name="partnerKvnr" label="KVNR Partner" autoComplete="off" />
         <OfferText section={KD} name="partnerKassenkundeName" label="Name der Krankenkasse Partner" placeholder="z. B. AOK Nord" autoComplete="off" />
-        <InsuredText section={KD} name="partnerPflegegradSeit" label="Pflegegrad seit (Partner)" type="month" />
+        <InsuredText section={KD} name="partnerPflegegradSeit" label="Pflegegrad seit (Partner)" kind="month" />
       </div>
       <OfferText section={KD} name="partnerKrankenkasseAdresse" label="Adresse der Krankenkasse (Partner)" autoComplete="off" />
     </Card>
@@ -392,7 +392,7 @@ function Wohnumfeld() {
             <div key={i} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-end gap-2">
               <div className="grid gap-1.5">
                 <Label htmlFor={`kd-we-amount-${i}`}>Betrag in €</Label>
-                <Input id={`kd-we-amount-${i}`} aria-label={`Betrag ${i + 1}`} type="number" inputMode="decimal" min={0} step={1} placeholder="0" value={r.amount} onChange={(e) => edit(i, { amount: e.target.value })} />
+                <NumberInput id={`kd-we-amount-${i}`} aria-label={`Betrag ${i + 1}`} decimals placeholder="0" value={r.amount} onValue={(v) => edit(i, { amount: v })} />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor={`kd-we-text-${i}`}>Wofür</Label>

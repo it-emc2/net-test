@@ -14,6 +14,7 @@ import { toast } from "../src/shared/ui/toaster.js";
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/wv-einfach.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, toRowEditor } from "./helpers.js";
+import { chosenValue } from "./controls.js";
 
 const KEY = "t-0123456789abcdef01234567";
 type Fields = Record<string, unknown>;
@@ -111,7 +112,7 @@ function viewNow(): Partial<View> {
     heightHint: hh ? flat(hh.textContent) : "", heightOk: hh?.dataset.ok === "true",
     palette: simple ? within(screen.getByTestId("wvs-colors")).getAllByRole("radio").map((b) => ({ code: b.dataset.code!, name: part(b, "name"), small: part(b, "small"), checked: b.getAttribute("aria-checked") === "true", swatch: !!swatchOf(b.querySelector("i")), label: part(b, "label") })) : [],
     ...(other ? { other: (within(other).getByLabelText("Anderes Dekor") as HTMLInputElement).value, otherHint: part(other, "hint"), otherKind: other.querySelector<HTMLElement>('[data-part="hint"]')!.dataset.kind ?? "" } : {}),
-    rows: rowsShown ? screen.queryAllByTestId("wv-row").map((r) => ({ title: part(r, "title"), fmt: r.querySelector("select")!.value, qty: part(r, "qty") })) : null,
+    rows: rowsShown ? screen.queryAllByTestId("wv-row").map((r) => ({ title: part(r, "title"), fmt: chosenValue(r.querySelector("[role=combobox]")!), qty: part(r, "qty") })) : null,
   };
 }
 
