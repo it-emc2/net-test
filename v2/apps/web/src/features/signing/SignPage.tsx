@@ -4,6 +4,7 @@
 // of its own token (api.ts). States and rules: rules.ts; inventory: MODULARIZATION-PLAN.md.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../shared/ui/button.js";
+import { ConfirmDialog } from "../../shared/ui/confirm-dialog.js";
 import { DocumentView } from "./DocumentView.js";
 import { SignApiError, documentHtml, loadRequest, requestNewLink, skipKasseDocs, type SubmitAnswer } from "./api.js";
 import type { Clipboard } from "./SignatureField.js";
@@ -25,6 +26,7 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
   const [offerNumber, setOfferNumber] = useState<string | null>(null);
   const [kasse, setKasse] = useState(false);
   const [skipState, setSkipState] = useState<"idle" | "busy" | string>("idle");
+  const [asking, setAsking] = useState(false);
   const [at, setAt] = useState({ index: 0, max: 0 });
   /** the shown document: its HTML, null while it loads, false when it could not be loaded */
   const [html, setHtml] = useState<string | null | false>(null);
@@ -75,7 +77,8 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
     setAt({ index: next, max: Math.max(at.max, next) });
   };
   const skip = async () => {
-    if (skipState === "busy" || !window.confirm(TEXT.skipKasseConfirm)) return;
+    setAsking(false);
+    if (skipState === "busy") return;
     setSkipState("busy");
     try {
       const answer = await skipKasseDocs(token);
@@ -125,8 +128,13 @@ export function SignPage({ pathname = window.location.pathname, internal = docum
           {!screen.done && current && internal && kasse && isKasseDoc(current.key) ? (
             <div id="skipKasse" className="mt-4 border border-[#b26a00] bg-[#fff4e0] px-3.5 py-3 text-[#6b3e00]">
               <p className="mb-2">{TEXT.skipKasseHint}</p>
-              <Button variant="outline" id="skipKasseBtn" disabled={skipState === "busy"} onClick={() => void skip()}>{TEXT.skipKasse}</Button>
+              <Button variant="outline" id="skipKasseBtn" disabled={skipState === "busy"} onClick={() => setAsking(true)}>{TEXT.skipKasse}</Button>
               {skipState !== "idle" && skipState !== "busy" ? <p role="alert" className="mt-2 text-[#7f1d1d]">{skipState}</p> : null}
+              {asking ? (
+                <ConfirmDialog title={TEXT.skipKasseConfirmTitle} confirmLabel={TEXT.skipKasseConfirmYes} cancelLabel={TEXT.cancel} testId="skipKasseConfirm" onConfirm={() => void skip()} onCancel={() => setAsking(false)}>
+                  {TEXT.skipKasseConfirmText}
+                </ConfirmDialog>
+              ) : null}
             </div>
           ) : null}
           {screen.done ? (

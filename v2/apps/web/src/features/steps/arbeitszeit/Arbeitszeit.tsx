@@ -7,7 +7,7 @@
 // and the cost overview (cost-rules.ts) are shown at the end, as today.
 import { useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Button, Card, CardTitle, Field, Input, Label, SelectField } from "../../../shared/ui/index.js";
+import { Button, Card, CardTitle, Field, Input, Label, SelectField, NumberField } from "../../../shared/ui/index.js";
 import { useOfferField, useOfferStore, useOfferType } from "../../offer/index.js";
 import { askRoute, useAutoRoute, writeArbeitszeit, type RouteHint } from "./auto-route.js";
 import { CostOverview } from "./CostOverview.js";
@@ -73,9 +73,9 @@ function Way() {
           </div>
         </div>
       ) : null}
-      <Field
-        label="Wie viele Kilometer ist der Kunde von uns entfernt?" id="az-distance" type="number" min={0} step={0.1} inputMode="decimal" placeholder="z. B. 25 oder 25,5" required
-        value={distance} onChange={(e) => write({ distanceKm: e.target.value.trim() })}
+      <NumberField
+        label="Wie viele Kilometer ist der Kunde von uns entfernt?" id="az-distance" decimals placeholder="z. B. 25 oder 25,5" required
+        value={distance} onValue={(v) => write({ distanceKm: v.trim() })}
         hint="Kilometerpauschale, Hin- und Rückfahrt wird automatisch kalkuliert. Bitte nur die einfache Strecke (Hin-Fahrt) eintragen."
       />
       <p className="m-0" aria-live="polite"><strong data-testid="az-roundtrip">{roundTripText(view)}</strong><br /><span className="text-muted-foreground" data-testid="az-traveldays">{travelDaysText(view)}</span></p>

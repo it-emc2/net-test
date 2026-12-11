@@ -5,7 +5,7 @@
 // same texts and states and send the same requests with the same bodies. Signature pictures are
 // compared as "<png>" (a drawing is never byte-equal). Deviations on purpose (U-068) are listed in
 // KNOWN and applied to the recording before comparing.
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignPage } from "../src/features/signing/index.js";
 import { FIELD_NAMES, missingFields, nextOpen, progressText, tokenFromPath, errorText, fileProblem, submitErrorText, TEXT } from "../src/features/signing/rules.js";
@@ -319,12 +319,41 @@ describe("skip Vollmacht/Abtretung (staff, Kassenkunde)", () => {
   }
   it("shows the button to a rep on the Vollmacht of a Kassenkunde; confirm → skipped, done text", async () => {
     const calls = stub("KASSE");
-    vi.stubGlobal("confirm", vi.fn(() => true));
+    const browserConfirm = vi.fn(() => true);
+    vi.stubGlobal("confirm", browserConfirm);
     render(<SignPage pathname={`/sign/${T}`} internal />);
     await waitFor(() => expect($("#skipKasseBtn")).not.toBeNull());
     await act(async () => { fireEvent.click($("#skipKasseBtn")!); });
+    // U-174: our own dialog, not the browser's
+    const dialog = screen.getByRole("alertdialog", { name: TEXT.skipKasseConfirmTitle });
+    expect(dialog).toHaveTextContent("Kein Antrag an die Kasse");
+    expect(screen.getByRole("button", { name: TEXT.cancel })).toHaveFocus();
+    expect(calls).not.toContain(`POST /api/signing/${T}/skip-kasse-docs`);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: TEXT.skipKasseConfirmYes })); });
     await waitFor(() => expect(text($("#doneCard"))).toBe(`${TEXT.doneSkipped[0]} ${TEXT.doneSkipped[1]}`));
     expect(calls).toContain(`POST /api/signing/${T}/skip-kasse-docs`);
+    expect(browserConfirm).not.toHaveBeenCalled();
+  });
+  it("the own dialog: Escape and „Abbrechen“ cancel, Tab stays inside", async () => {
+    const calls = stub("KASSE");
+    render(<SignPage pathname={`/sign/${T}`} internal />);
+    await waitFor(() => expect($("#skipKasseBtn")).not.toBeNull());
+    fireEvent.click($("#skipKasseBtn")!);
+    const cancel = screen.getByRole("button", { name: TEXT.cancel });
+    const yes = screen.getByRole("button", { name: TEXT.skipKasseConfirmYes });
+    fireEvent.keyDown(yes, { key: "Tab" });
+    yes.focus();
+    fireEvent.keyDown(yes, { key: "Tab" });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
+    expect(yes).toHaveFocus();
+    fireEvent.keyDown(yes, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click($("#skipKasseBtn")!);
+    fireEvent.click(screen.getByRole("button", { name: TEXT.cancel }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls).not.toContain(`POST /api/signing/${T}/skip-kasse-docs`);
+    expect($("#skipKasse")).not.toBeNull();
   });
   it("no button for a customer alone or for a Selbstzahler", async () => {
     stub("KASSE");

@@ -10,6 +10,7 @@ import { ACCESSORIES, fromRows } from "../src/features/steps/wandverkleidung/rul
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/wandrechner.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, toClassic, withoutClassic } from "./helpers.js";
+import { chosenValue } from "./controls.js";
 
 const KEY = "t-0123456789abcdef01234567";
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
@@ -58,7 +59,7 @@ describe("the wall calculator stores and shows what today's UI does", () => {
     expect(screen.getByTestId("kc-note").textContent).toBe(v.note);
     expect(within(screen.getByRole("group", { name: "Wandsituation" })).getByRole("button", { pressed: true }).textContent).toBe(SIT[v.sit]);
     expect(within(screen.getByRole("group", { name: "Ansicht" })).getByRole("button", { pressed: true }).textContent).toBe(v.view === "room" ? "Raumansicht" : "Nur Paneele");
-    expect(screen.getAllByTestId("kc-wall").map((w) => ({ key: w.dataset.wall, letter: part(w, "letter"), name: part(w, "name"), sub: part(w, "sub"), decor: part(w, "decor"), width: (w.querySelector('input[type="number"]') as HTMLInputElement).value, open: w.dataset.open === "true" }))).toEqual(v.walls);
+    expect(screen.getAllByTestId("kc-wall").map((w) => ({ key: w.dataset.wall, letter: part(w, "letter"), name: part(w, "name"), sub: part(w, "sub"), decor: part(w, "decor"), width: (w.querySelector('input[inputmode="decimal"]') as HTMLInputElement).value, open: w.dataset.open === "true" }))).toEqual(v.walls);
     expect(screen.getAllByTestId("kc-wall").filter((w) => w.querySelector('[data-testid="kc-tiles"]')).map((w) => w.dataset.wall)).toEqual(v.tilesUnder);
     expect(!!screen.queryByRole("button", { name: "Alle Wände gleiches Dekor" })).toBe(v.sameButton);
     expect(Array.from(document.querySelectorAll('[data-testid="kc-tiles"] button[aria-pressed="true"]')).map((b) => (b as HTMLElement).dataset.value)).toEqual(v.tileActive);
@@ -74,7 +75,7 @@ describe("the wall calculator stores and shows what today's UI does", () => {
     expect([screen.queryByTestId("kc-hlabel")?.textContent ?? "", svg.dataset.room === "true", svg.dataset.empty === "true"]).toEqual([d.heightLabel, d.room, d.empty]);
 
     // the rows the walls wrote
-    expect(screen.queryAllByTestId("wv-row").map((r) => ({ title: part(r, "title"), fmt: r.querySelector("select")!.value, qty: part(r, "qty"), open: r.dataset.open === "true" }))).toEqual(v.rows);
+    expect(screen.queryAllByTestId("wv-row").map((r) => ({ title: part(r, "title"), fmt: chosenValue(r.querySelector("[role=combobox]")!), qty: part(r, "qty"), open: r.dataset.open === "true" }))).toEqual(v.rows);
     // the sealing hint: by wall area (main ca43ed48)
     expect(squeeze(part(screen.getByTestId("wv-acc-sealing"), "small"))).toBe(squeeze(v.sealing));
   }, 20000);

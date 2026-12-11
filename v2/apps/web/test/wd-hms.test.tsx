@@ -124,7 +124,8 @@ describe.each(RECORDINGS.map((r) => [r.type, r] as const))("%s stores and shows 
     for (const [label, f] of [[TEXT.perVisit, v.perVisit], [TEXT.perMonth, v.perMonth]] as const) {
       expect(label).toBe(f.label);
       const input = screen.getByLabelText(label) as HTMLInputElement;
-      expect([input.type, input.placeholder, input.min, input.step]).toEqual(["number", f.placeholder, f.min, f.step]);
+      // U-174: a text field with the decimal keypad (keeps a typed comma) instead of type="number" (min 0, step 0.5 today)
+      expect([input.type, input.inputMode, input.placeholder, [f.min, f.step]]).toEqual(["text", "decimal", f.placeholder, ["0", "0.5"]]);
     }
     const note = screen.getByLabelText(v.noteLabel) as HTMLTextAreaElement;
     expect([note.placeholder, NOTE_PLACEHOLDER[t]]).toEqual([v.notePlaceholder, v.notePlaceholder]);

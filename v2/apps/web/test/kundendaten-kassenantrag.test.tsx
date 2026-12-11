@@ -8,6 +8,7 @@ import { checkStep, useOfferStore } from "../src/features/offer/index.js";
 import { checkKundendaten } from "../src/features/steps/kundendaten/required.js";
 import { setCustomerMode } from "../src/shared/lib/customer-mode.js";
 import { BASE, fakeServer, renderApp, showAllSteps, type Reply } from "./helpers.js";
+import { fillOwnField, setMonth } from "./controls.js";
 
 // jsdom draws no pictures: the reducer hands the chosen file on as it is
 vi.mock("../src/shared/lib/photo-reduce.js", () => ({
@@ -397,7 +398,11 @@ describe("Kassenantrag: the answers on the step", () => {
     await toStep();
     await userEvent.type(screen.getByLabelText("Versichertennummer (falls zur Hand)"), "A123456789");
     expect(offer().Kundendaten.kk_versichertennr).toBe("A123456789");
-    expect(screen.getByLabelText("Geburtsdatum (falls zur Hand)").getAttribute("type")).toBe("date");
+    // U-174: our own date field — typed with the numeric keypad, stored JJJJ-MM-TT as before
+    const birth = screen.getByLabelText("Geburtsdatum (falls zur Hand)");
+    expect([birth.getAttribute("type"), birth.getAttribute("inputmode")]).toEqual(["text", "numeric"]);
+    await userEvent.type(birth, "03021940");
+    expect(offer().Kundendaten.kk_geburtsdatum).toBe("1940-02-03");
   });
 
   it("the status line counts and is internal (hidden in the Kundenmodus, the questions stay)", async () => {
@@ -457,12 +462,11 @@ describe("Kassenantrag: Versichertennummer, Geburtsdatum, Pflegegrad seit are ch
     await letEmc2Apply();
     await toStep();
     const field = screen.getByLabelText("Geburtsdatum (falls zur Hand)");
-    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 1}-01-01` } });
-    fireEvent.blur(field);
+    fillOwnField(field, `${new Date().getFullYear() + 1}-01-01`);
     expect(screen.getByTestId("Kundendaten-kk_geburtsdatum-error").textContent).toBe("Das Geburtsdatum darf nicht in der Zukunft liegen.");
     expect(checkStep("Kassenantrag")?.message).toBe("Bitte in „Antrag Pflegekasse“ prüfen: Geburtsdatum");
-    fireEvent.change(field, { target: { value: "1940-02-03" } });
-    fireEvent.blur(field);
+    fillOwnField(field, "1940-02-03");
+    expect(offer().Kundendaten.kk_geburtsdatum).toBe("1940-02-03");
     expect(screen.queryByTestId("Kundendaten-kk_geburtsdatum-error")).toBeNull();
     expect(checkStep("Kassenantrag")).toBeNull();
   });
@@ -472,12 +476,14 @@ describe("Kassenantrag: Versichertennummer, Geburtsdatum, Pflegegrad seit are ch
     await kassenkunde();
     await radio("Kunde hat Pflegegrad?", "Ja");
     const field = await screen.findByLabelText("Pflegegrad seit");
-    fireEvent.change(field, { target: { value: `${new Date().getFullYear() + 2}-11` } });
-    fireEvent.blur(field);
+    const box = field.closest<HTMLElement>("[data-kind=month]")!; // U-174: month tiles + year
+    setMonth(box, `${new Date().getFullYear() + 2}-11`);
+    expect(offer().Kundendaten.kk_pflegegradSeit).toBe(`${new Date().getFullYear() + 2}-11`);
     expect(screen.getByTestId("Kundendaten-kk_pflegegradSeit-error").textContent).toBe("„Pflegegrad seit“ darf nicht in der Zukunft liegen.");
     useOfferStore.getState().patch("Kundendaten" as never, { salutation: "Herr", firstName: "Max", lastName: "Muster", pflegegrad: "2", vermieterGenehmigungErforderlich: "Nein", markupPercent: 50 } as never);
     expect(checkKundendaten()).toEqual({ message: "Bitte in „Kundendaten“ prüfen: Pflegegrad seit", focus: "#Kundendaten-kk_pflegegradSeit" });
-    fireEvent.change(field, { target: { value: "2024-06" } });
+    setMonth(box, "2024-06");
+    expect(offer().Kundendaten.kk_pflegegradSeit).toBe("2024-06");
     expect(checkKundendaten()).toBeNull();
   });
 });

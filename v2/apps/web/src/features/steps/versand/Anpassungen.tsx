@@ -2,7 +2,7 @@
 // rules are overrides.ts. The rows on the page are remembered while the offer is open (an empty
 // row is on the page but not in the offer); the offer stores only what says something.
 import { Lock, Plus, X } from "lucide-react";
-import { Button, Input, Label, TextAreaField, cn } from "../../../shared/ui/index.js";
+import { Button, Input, Label, NumberInput, SelectField, TextAreaField, cn } from "../../../shared/ui/index.js";
 import { Internal } from "../../../shared/ui/internal.js";
 import { useOfferStore, useOfferType, usePrice } from "../../offer/index.js";
 import { NewVersionButton } from "./NeueVersion.js";
@@ -81,11 +81,9 @@ export function Anpassungen() {
             <Group name="price" title="Preis anpassen" add="Preisanpassung hinzufügen" onAdd={() => set({ price: [...rows.price, { target: "services", amount: "" }] })}>
               {rows.price.map((r, i) => (
                 <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" data-testid="oo-row">
-                  <div className="grid gap-1.5"><Label htmlFor={`oo-target-${i}`}>Position</Label>
-                    <select id={`oo-target-${i}`} className={CONTROL} value={r.target} onChange={(e) => set({ price: at(rows.price, i, { ...r, target: e.target.value as Target }) })}>{TARGETS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
-                  </div>
+                  <SelectField label="Position" id={`oo-target-${i}`} value={r.target} options={TARGETS} onChange={(v) => set({ price: at(rows.price, i, { ...r, target: v as Target }) })} />
                   <div className="grid gap-1.5"><Label htmlFor={`oo-amount-${i}`}>Netto</Label>
-                    <Input id={`oo-amount-${i}`} type="number" step="0.01" inputMode="decimal" value={r.amount} placeholder="± € netto" autoFocus={r.amount === ""} aria-describedby={`oo-gross-${i}`} onChange={(e) => set({ price: at(rows.price, i, { ...r, amount: e.target.value }) })} />
+                    <NumberInput id={`oo-amount-${i}`} decimals negative value={r.amount} placeholder="± € netto" autoFocus={r.amount === ""} aria-describedby={`oo-gross-${i}`} onValue={(v) => set({ price: at(rows.price, i, { ...r, amount: v }) })} />
                     <span id={`oo-gross-${i}`} data-part="gross" className={cn("text-[0.9rem] text-muted-foreground", !grossHint(r.amount) && "hidden")}>{grossHint(r.amount)}</span>
                   </div>
                   <Remove what={`Preisanpassung ${i + 1}`} onClick={() => set({ price: without(rows.price, i) })} />

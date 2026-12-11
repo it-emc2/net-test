@@ -1,7 +1,7 @@
 // shadcn/ui Button, sized for touch (48 px) and themed by the CSS variables in styles.css.
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "../lib/cn.js";
 
 export const buttonVariants = cva(
@@ -22,7 +22,7 @@ export const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   /** render the child (e.g. a link) with the button's look */
   asChild?: boolean;
 }

@@ -10,6 +10,7 @@ import { ACCESSORIES, areaOf, articleFormat, chooseLine, decorCode, fromRows, ro
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/wandverkleidung.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, toClassic, withoutClassic } from "./helpers.js";
+import { choiceControl, choose, chosenValue } from "./controls.js";
 
 const KEY = "t-0123456789abcdef01234567";
 const offer = () => useOfferStore.getState().offer as Record<string, any>;
@@ -34,7 +35,7 @@ async function play(steps: (string | number)[][]) {
     else if (kind === "row") await user.click(screen.getAllByTestId("wv-row")[Number(a) - 1]!.querySelector("button")!);
     else if (kind === "decor") await user.click(screen.getByTestId("wv-decors").querySelector(`input[value="${a}"]`)!);
     else if (kind === "custom") { const el = screen.getByLabelText("Dekor-Nummer"); await user.clear(el); await user.type(el, String(a)); }
-    else if (kind === "fmt") await user.selectOptions(screen.getByLabelText(`Format Zeile ${a}`), String(b));
+    else if (kind === "fmt") choose(screen.getByRole("combobox", { name: `Format Zeile ${a}` }), String(b)); // U-174: our own list
     else if (kind === "qty") await user.click(screen.getByRole("button", { name: `Zeile ${a}: ${b === "+" ? "mehr" : "weniger"}` }));
     else if (kind === "row-") await user.click(screen.getByRole("button", { name: `Zeile ${a} entfernen` }));
     else if (kind === "acc") await user.click(screen.getByTestId(`wv-acc-${a}`).querySelector('input[type="checkbox"]')!);
@@ -71,7 +72,7 @@ describe("Wandverkleidung stores and shows what today's UI does", () => {
       expect([(screen.getByRole("checkbox", { name: /^Im Duschbereich bis Höhe/ }) as HTMLInputElement).checked, (screen.getByLabelText("Höhe in cm") as HTMLInputElement).value]).toEqual([v.shower, v.height]);
     }
     if (v.on && v.line === "ww") {
-      expect(screen.queryAllByTestId("wv-row").map((r) => ({ title: text(r, "title"), small: text(r, "note"), fmt: r.querySelector("select")!.value, qty: text(r, "qty"), open: r.dataset.open === "true" }))).toEqual(v.rows);
+      expect(screen.queryAllByTestId("wv-row").map((r) => ({ title: text(r, "title"), small: text(r, "note"), fmt: chosenValue(r.querySelector("[role=combobox]")!), qty: text(r, "qty"), open: r.dataset.open === "true" }))).toEqual(v.rows);
       expect(screen.queryByText("Noch keine Platten. Mit „+ Zeile hinzufügen“ beginnen.")?.textContent ?? "").toBe(v.rowsEmpty);
       expect(!!screen.queryByTestId("wv-decors")).toBe(v.decorsShown);
       if (v.decorsShown) {

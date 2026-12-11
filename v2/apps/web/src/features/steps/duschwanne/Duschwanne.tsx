@@ -263,7 +263,7 @@ function Accessories({ line }: { line: Line }) {
             {a.name === "stelzlager" && on ? (
               <div className="flex items-center gap-2" data-testid="stelzlager-qty">
                 <Button variant="outline" size="icon" aria-label="Weniger" onClick={() => write(stepQty(qty, -1))}><Minus aria-hidden /></Button>
-                <div className="w-20"><Input type="number" min={1} max={99} aria-label="Anzahl Stelzlager" value={qty} onChange={(e) => write({ stelzlagerQty: e.target.value })} /></div>
+                <div className="w-20"><Input type="number" inputMode="numeric" min={1} max={99} aria-label="Anzahl Stelzlager" value={qty} onChange={(e) => write({ stelzlagerQty: e.target.value })} /></div>
                 <Button variant="outline" size="icon" aria-label="Mehr" onClick={() => write(stepQty(qty, 1))}><Plus aria-hidden /></Button>
               </div>
             ) : null}

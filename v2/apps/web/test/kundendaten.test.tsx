@@ -15,6 +15,7 @@ import object from "./fixtures/kundendaten-object.json" with { type: "json" };
 import partner from "./fixtures/kundendaten-partner.json" with { type: "json" };
 import payer from "./fixtures/kundendaten-payer.json" with { type: "json" };
 import { BASE, fakeServer, renderApp } from "./helpers.js";
+import { choiceControl, choose, fillOwnField } from "./controls.js";
 
 // field name → the label a user sees in the React screen
 const LABEL: Record<string, string> = {
@@ -43,8 +44,9 @@ const GROUP: Record<string, string> = {
   wohnumfeldDone: "Wurden Wohnumfeldverbessernde Maßnahmen schon mal durchgeführt?",
   parkenMoeglich: "Parken vor dem Objekt möglich?", zugangWohnung: "Zugang zur Wohnung", badStockwerk: "In welchem Stockwerk befindet sich das Bad?",
 };
-/** is the question of this field on the React page? */
-const onPage = (field: string) => (GROUP[field] ? !!screen.queryByRole("group", { name: GROUP[field] }) : !!screen.queryByLabelText(LABEL[field]!, { exact: true }));
+/** is the question of this field on the React page? (a list of a few answers is chips: a group, U-174) */
+const onPage = (field: string) => (GROUP[field] ? !!screen.queryByRole("group", { name: GROUP[field] })
+  : !!screen.queryByLabelText(LABEL[field]!, { exact: true }) || !!screen.queryByRole("group", { name: LABEL[field]! }));
 const CONTEXT = ["date", "ansprechpartner", "emc2_contact"]; // the day and the user — not input
 const KEY = "t-0123456789abcdef01234567";
 // B3 (U-047): follow-up fields are on the page only after the question is answered "Ja". The recorded
@@ -54,7 +56,7 @@ const INSURANCE = ["kassenkundeName", "kk_krankenkasseAdresse", "kk_pflegegradSe
 let revealed = false;
 async function reveal(user: ReturnType<typeof userEvent.setup>, field: string) {
   if (field === "deployment") return void (await user.click(Array.from(screen.getByRole("group", { name: "Abweichender Einsatzort vorhanden?" }).querySelectorAll("input")).find((i) => i.value === "Ja")!)); // page-only answer
-  if (!INSURANCE.includes(field) || screen.queryByLabelText(LABEL[field]!, { exact: true }) || !screen.queryByRole("group", { name: GROUP.hasPflegegrad! })) return;
+  if (!INSURANCE.includes(field) || onPage(field) || !screen.queryByRole("group", { name: GROUP.hasPflegegrad! })) return;
   revealed = true;
   await user.click(Array.from(screen.getByRole("group", { name: GROUP.hasPflegegrad! }).querySelectorAll("input")).find((i) => i.value === "Ja")!);
 }
@@ -105,7 +107,7 @@ async function play(steps: [string, string, string][], skipped: string[] = []) {
     }
     if (kind === "select" || kind === "text") await reveal(user, field);
     if (kind === "select") {
-      await user.selectOptions(screen.getByLabelText(LABEL[field]!, { exact: true }), value);
+      choose(choiceControl(LABEL[field]!), value); // U-174: our own list / chips instead of <select>
     } else if (kind === "radio") {
       const group = screen.getByRole("group", { name: GROUP[field]! });
       await user.click(Array.from(group.querySelectorAll("input")).find((i) => i.value === value)!);
@@ -114,7 +116,8 @@ async function play(steps: [string, string, string][], skipped: string[] = []) {
       if (box.checked !== (value === "on")) await user.click(box);
     } else {
       const input = screen.getByLabelText(LABEL[field]!, { exact: true }) as HTMLInputElement;
-      if (input.type === "month" || input.type === "date" || input.type === "number") { fireEvent.change(input, { target: { value } }); fireEvent.blur(input); }
+      if (fillOwnField(input, value)) continue; // U-174: our own date / month field, given the stored value
+      if (input.type === "number") { fireEvent.change(input, { target: { value } }); fireEvent.blur(input); }
       else { await user.clear(input); await user.type(input, value); }
     }
   }
@@ -279,15 +282,31 @@ describe.each([
   }, 20000); // the longest recordings type some 40 fields: 3.5 s alone on a fast machine, over the default 5 s on a loaded CI runner
 });
 
+/** DOCUMENTED DEVIATION (UX-CHANGES U-174): an amount typed with a decimal comma (`800,50`) was lost by
+ *  today's number field (stored 0); v2's text field with the decimal keypad keeps it (stored 800.5). */
+function withDecimalComma(steps: [string, string, string][], kd: Record<string, any>, usedText: string) {
+  const typed = new Map<number, string>();
+  for (const [kind, field, value] of steps) {
+    const row = /entry-amount/.test(field) ? /nth-child\((\d+)\)/.exec(field)?.[1] : undefined;
+    if (kind === "css" && row) typed.set(Number(row), value);
+  }
+  const entries = kd.wohnumfeld?.entries as { amount: number; fuerWas: string }[] | undefined;
+  if (!entries || ![...typed.values()].some((v) => v.includes(","))) return { kundendaten: kd, usedText };
+  const fixed = entries.map((e, i) => { const t = typed.get(i + 1); return t?.includes(",") ? { ...e, amount: Number(t.replace(",", ".")) } : e; });
+  const sum = fixed.reduce((s, e) => s + e.amount, 0);
+  return { kundendaten: { ...kd, wohnumfeld: { ...kd.wohnumfeld, amount: sum, entries: fixed } }, usedText: `${sum.toLocaleString("de-DE")} €` };
+}
+
 describe("Kundendaten stores what today's UI stores — Wohnumfeld and the internal list, every offer type", () => {
   it.each(extras.scenarios.map((s) => [`${s.type}: ${s.name}`, s] as const))("%s", async (_name, scenario) => {
     await open(scenario.type);
     await play(scenario.steps as [string, string, string][]);
-    expect(stored()).toEqual(scenario.kundendaten);
+    const { kundendaten: kd, usedText } = withDecimalComma(scenario.steps as [string, string, string][], scenario.kundendaten, scenario.extras.usedText);
+    expect(stored()).toEqual(kd);
     expect(outsideChanges(scenario.type)).toEqual(scenario.outside);
 
     // the same parts are on the page, with the same sum and count
-    const x = scenario.extras;
+    const x = { ...scenario.extras, usedText };
     expect(onPage("wohnumfeldDone")).toBe(x.wohnumfeldQuestion);
     expect(!!screen.queryByRole("group", { name: "Bereits verbrauchte Beträge" })).toBe(x.amountsShown);
     if (x.amountsShown) {
