@@ -4,7 +4,17 @@
     {
       "name": "oc-v2-preview",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["v2/scripts/preview.sh"],
+      "runtimeArgs": [
+        "v2/scripts/preview.sh"
+      ],
+      "port": 3001
+    },
+    {
+      "name": "oc-bitrix-test",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "/Users/emc2admin/emc2-local/bxtest/start.sh"
+      ],
       "port": 3001
     }
   ]
