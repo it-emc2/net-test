@@ -11,6 +11,9 @@
 //    own set, of which a Selbstzahler gets neither Abtretung nor Vollmacht
 //  - the Handlauf-Zeichnung (handlauf-send.ts) is listed when a rail has a plan; it can be taken
 //    out like an enclosed document and put back
+//  - U-175 (owner work order 2026-12-11): a Badumbau offer also carries the sheet „Ablauf des
+//    Badumbaus“ (server: Email/ablauf-badumbau.pdf); taken out and put back like the drawing
+//    (`mailRemoved`, sent as `excludePreset`). Mail only — not by post, not on the signing page
 //  - stored: `mail` { auftragId, to, subject, body } and `auftragId`
 import { DRAWING_ID, drawingName, hasDrawing } from "./handlauf-send.js";
 
@@ -170,13 +173,21 @@ export function excluded(offer: Fields, removed: readonly string[] = []): string
   const unticked = typeOf(offer) === "ah" ? [] : DOC_LINES.map((d) => d.id).filter((id) => !enclosed(offer, id));
   return [...new Set([...unticked, ...removed])];
 }
+/** the id of the sheet „Ablauf des Badumbaus“ (the server's preset id; in `mailRemoved` when taken out) */
+export const ABLAUF_ID = "ablauf_bu";
+export const ABLAUF_NAME = "Ablauf des Badumbaus.pdf";
+/** the sheet belongs to every Badumbau offer mail */
+export const hasAblauf = (offer: Fields): boolean => typeOf(offer) === "bu";
 export function attachments(offer: Fields, removed: readonly string[] = []): Attachment[] {
   const ah = typeOf(offer) === "ah", out = new Set(excluded(offer, removed));
   if (ah && kdOf(offer).payer === "Selbstzahler") { out.add("abtretung_ah"); out.add("vollmacht"); }
   return [{ id: "angebot", name: `${str(offer.offerNumber) || "Angebot"}.pdf`, meta: "Angebots-PDF", fixed: true },
     ...(ah ? AH_PRESETS : PRESETS).filter((p) => !out.has(p.id)).map((p) => ({ id: p.id, name: p.name, meta: "Default", fixed: false })),
-    ...(hasDrawing(offer) && !out.has(DRAWING_ID) ? [{ id: DRAWING_ID, name: drawingName(str(offer.offerNumber)), meta: "Handlauf-Zeichnung", fixed: false }] : [])];
+    ...(hasDrawing(offer) && !out.has(DRAWING_ID) ? [{ id: DRAWING_ID, name: drawingName(str(offer.offerNumber)), meta: "Handlauf-Zeichnung", fixed: false }] : []),
+    ...(hasAblauf(offer) && !out.has(ABLAUF_ID) ? [{ id: ABLAUF_ID, name: ABLAUF_NAME, meta: "Ablauf des Badumbaus (PDF)", fixed: false }] : [])];
 }
+/** the sheet „Ablauf des Badumbaus“ was taken out of this mail and can be put back */
+export const ablaufRemoved = (offer: Fields, removed: readonly string[] = []): boolean => hasAblauf(offer) && removed.includes(ABLAUF_ID);
 /** the drawing was taken out of this mail and can be put back */
 export const drawingRemoved = (offer: Fields, removed: readonly string[] = []): boolean => hasDrawing(offer) && removed.includes(DRAWING_ID);
 export const countText = (n: number): string => (n === 1 ? "1 Datei" : `${n} Dateien`);
