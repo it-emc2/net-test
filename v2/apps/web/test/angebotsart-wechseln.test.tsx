@@ -7,7 +7,6 @@ import { CREATION_ID_RE, type DealVariant } from "@oc/api-contract";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { overviewIntro } from "../src/features/home/overview-rules.js";
 import { useOfferStore } from "../src/features/offer/index.js";
 import { TEXT } from "../src/features/offer/model/second-offer.js";
 import { SWITCH_TEXT, signedOnDeal, switchOutcomeOf, switchedPath } from "../src/features/offer/model/type-switch.js";
@@ -91,10 +90,6 @@ describe("rules", () => {
     expect(variantOfType([a, b, c], "bu")?.variantId).toBe("v1");
     expect(variantOfType([a], "ah")).toBeUndefined();
     expect(typesOf([a, b, c])).toEqual(["bu", "bwt"]);
-  });
-  it("the deal overview names every type of a mixed deal", () => {
-    expect(overviewIntro(DEAL, [variant(), variant({ offerType: "bwt" })], 0)).toBe("Zu Auftrag 4711 gibt es Angebote Badumbau und Badewannentür in 2 Varianten. Tippen Sie auf eine Variante, um sie zu öffnen, oder beginnen Sie eine neue Variante.");
-    expect(overviewIntro(DEAL, [variant(), variant({ offerType: "bwt" }), variant({ offerType: "ah" })], 0)).toMatch(/^Zu Auftrag 4711 gibt es Angebote Badumbau, Badewannentür und Alltagshilfe in 3 Varianten\./);
   });
 });
 
@@ -238,20 +233,23 @@ describe("a deal with variants of different types", () => {
   });
 });
 
-describe("the deal overview (Hauptmenü „Öffnen“ with the deal number)", () => {
+// U-173: the Hauptmenü overview is gone — „Öffnen“ with the deal number opens the variant opened last
+// (of whichever type); the entry „Andere Angebotsart / weiteres Angebot“ stays in the offer header.
+describe("a mixed deal opened from the Hauptmenü („Öffnen“ with the deal number)", () => {
   const HOME = { "GET /api/planning/v2/today": { body: { ok: true, plan: null } }, "GET /api/offers/v2/search*": { body: { rows: [] } }, [`GET /api/offers/v2/by-deal/${DEAL}`]: { body: { rows: [] } } };
   const MIXED = listOf(variant({ isDefault: false, status: "sent", sentAt: "2026-11-20T10:00:00.000Z" }), variant({ variantId: NEWV, name: "Badewannentür", offerType: "bwt", isDefault: true }));
 
-  it("shows both variants with their types; „Weiteres Angebot“ there offers both ways", async () => {
+  it("opens the variant opened last on its type, no overview; the header still offers „Andere Angebotsart / weiteres Angebot“ with both ways", async () => {
     offer({ ...HOME, [`GET /api/deals/${DEAL}/draft`]: draftOf("bwt", NEWV, "Badewannentür") }, MIXED);
-    renderApp("/");
+    const router = renderApp("/");
     await userEvent.type(await screen.findByLabelText("Öffnen"), `${DEAL}{Enter}`);
-    const ov = await screen.findByTestId("deal-overview");
-    expect(within(ov).getByText(/^Zu Auftrag 4711 gibt es Angebote Badumbau und Badewannentür in 2 Varianten/)).toBeInTheDocument();
-    expect(within(ov).getAllByTestId("overview-variant").map((r) => [...r.querySelectorAll('[data-part="badges"] > span')].map((b) => b.textContent).join(" | "))).toEqual(["Badumbau | Gesendet am 20.11.2026", "Badewannentür | Entwurf"]);
-    await userEvent.click(within(ov).getByRole("button", { name: TEXT.button }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(new RegExp(`^/deal/${DEAL}/bwt`)));
+    expect(router.state.location.search).toBe(`?variante=${NEWV}`);
+    expect(screen.queryByTestId("deal-overview")).toBeNull();
+    await userEvent.click(await screen.findByTestId("variant-switch"));
+    await userEvent.click(within(await screen.findByTestId("related-section")).getByRole("button", { name: TEXT.button }));
     await screen.findByTestId("second-offer-dialog");
-    // the source is the variant opened last (Badewannentür): the other four types
+    // the source is the open variant (Badewannentür): the other four types
     expect(within(screen.getByTestId("second-offer-types")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Badumbau", "Handlauf", "Badelift", "Alltagshilfe"]);
     await userEvent.click(within(dialog()).getByRole("button", { name: "Alltagshilfe" }));
     expect(way("same-deal")).toBeEnabled();

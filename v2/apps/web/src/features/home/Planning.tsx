@@ -5,16 +5,18 @@ import { Ban, Car, Coffee, House, Mail, MapPin, Phone, PhoneOff, RefreshCw, Rout
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { CONTACT_DEALS, TODAY_KEY, call, ApiFailure, contactDealsQuery, dealCustomerQuery, todayQuery, type ContactDeal } from "../../shared/api/index.js";
-import { Button, Card, CardTitle, cn } from "../../shared/ui/index.js";
+import { Alert, Button, Card, CardTitle, cn } from "../../shared/ui/index.js";
 import { toast } from "../../shared/ui/toaster.js";
-import type { DealDraftResponse, DealRelation, DealVariant, HomeSearchRow } from "@oc/api-contract";
-import { dealNumberTop, isNewOfferType, isSecondOfferType, type NewOfferType } from "@oc/domain";
-import { customerName, newTempKey, openSecondOffer, prefillNextOffer, relatedKey, relatedOfType, typeTitle, useOfferStore, variantsKey } from "../offer/index.js";
+import type { DealDraftResponse, DealRelation, HomeSearchRow } from "@oc/api-contract";
+import { dealNumberTop, isNewOfferType, isSecondOfferType, type NewOfferType, type SecondOfferType } from "@oc/domain";
+import {
+  SWITCH_TEXT, customerName, keepSwitchPending, newCreationId, newTempKey, openSecondOffer, prefillNextOffer, readSwitchPending, relatedKey, relatedOfType,
+  switchOutcomeOf, switchedPath, typeTitle, useOfferStore, variantsKey, type SecondOfferSource,
+} from "../offer/index.js";
 import { ahZoneMinutes, cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
 import { Modal } from "./Modal.js";
 import { DealStart } from "./HomeSearch.js";
-import { DealOverview } from "./DealOverview.js";
-import { OVERVIEW_TEXT, oldDocuments } from "./overview-rules.js";
+import { OPEN_TEXT, decideOpen, variantPath, type OpenVariant } from "./open-rules.js";
 import { DEAL_DOCS_WAIT_MS, TEXT, autosavedButton, storedFirst, within } from "./search-rules.js";
 
 const DEAL_URL = (id: string) => `https://emczwei.bitrix24.de/crm/deal/details/${encodeURIComponent(id)}/`;
@@ -90,15 +92,14 @@ interface Choice { type: NewOfferType; dealId: string; existing: NewOfferType; v
 
 /** the stored drafts/offers shown before the deal opens (U-063) */
 interface Stored { type: string; rows: HomeSearchRow[]; draft: DealDraftResponse | null }
-/** the deal's variants (U-073): its draft is of the picked type */
-interface Overview { variants: DealVariant[]; rows: HomeSearchRow[] }
-
 /** „Welche Angebotsart möchten Sie öffnen?“ — also what a tap in the week calendar opens.
- *  U-063: a deal with stored drafts/offers lists them first (before a new empty offer, and also when the
- *  deal has an autosaved draft); without any, or when the lookup fails or is slow, as before.
- *  U-073: the deal's draft is of the picked type → its variants, its stored documents of the old app and
- *  „Neue Variante beginnen“ (DealOverview); a draft of ANOTHER type → as before (ADR 027 B). ADR 030: a
- *  deal with a variant of the picked type (variants may differ in type) shows the overview too. */
+ *  U-173 (replaces the overview of U-073): a deal with variants follows ONE decision (open-rules.ts) —
+ *  a variant of the picked type opens directly; another type on a deal where nothing was sent becomes
+ *  a new variant of this deal („Angebotsart wechseln“, no question); where something was sent or
+ *  signed, the confirmation of „Weiteres Angebot — als neuer Deal“. The wanted type under another
+ *  Auftrag of this customer (owner 2026-12-08) is still offered first.
+ *  U-063: otherwise a deal with stored drafts/offers lists them first (before a new empty offer, and
+ *  also when the deal has an autosaved draft); without any, or when a lookup fails or is slow, as before. */
 export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose: () => void }) {
   const start = useStartFromAppointment();
   const qc = useQueryClient();
@@ -116,8 +117,8 @@ export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose:
   useQuery({ ...variantsQuery, enabled: !!deal });
   const [choice, setChoice] = useState<Choice | null>(null);
   const [stored, setStored] = useState<Stored | null>(null);
-  const [overview, setOverview] = useState<Overview | null>(null);
   const [busy, setBusy] = useState("");
+  const [note, setNote] = useState(""); // a refusal of „Angebotsart wechseln“
   /** today's way on: start the offer, or the choice of ADR 027 B when the deal's draft is of another type */
   const proceed = async (t: NewOfferType, d: DealDraftResponse | null) => {
     // no draft yet, or it cannot be asked (offline): as before — the offer frame opens the deal's own offer and says so
@@ -128,6 +129,30 @@ export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose:
     setBusy("");
     setChoice({ type: t, dealId: deal, existing: d.offerType, variantId: d.variantId, customer: customerName((d.payload as Record<string, any>).Kundendaten), related: d.related ?? [], same: same ? { dealId: same.dealId } : undefined });
   };
+  /** the source of a new variant / a new deal: the variant opened last, with the customer of the deal's draft */
+  const sourceOf = (from: OpenVariant, d: DealDraftResponse): SecondOfferSource => ({
+    dealId: deal, type: (isNewOfferType(from.offerType) ? from.offerType : d.offerType) as NewOfferType, variantId: from.variantId,
+    customer: customerName((d.payload as Record<string, any>).Kundendaten), inOffer: false, related: d.related ?? [],
+  });
+  /** U-173: a new variant of type `t` on this deal („Angebotsart wechseln“, ADR 030) without a question; exactly once by its creation id */
+  const switchHere = async (source: SecondOfferSource, t: SecondOfferType) => {
+    // a switch of this deal whose answer was lost on this device: the dialog continues it with the same id
+    if (readSwitchPending(deal)) { setBusy(""); onClose(); openSecondOffer(source, t); return; }
+    const creationId = newCreationId();
+    try {
+      const r = await call("switchOfferType", { params: { dealId: deal }, body: { offerType: t, creationId, ...(source.variantId ? { variantId: source.variantId } : {}) } });
+      void qc.invalidateQueries({ queryKey: variantsKey(deal) });
+      nav(switchedPath(r)); onClose();
+      toast.success(SWITCH_TEXT.switched(r.variantName));
+    } catch (err) {
+      const o = switchOutcomeOf(err);
+      setBusy("");
+      if (o.kind === "final") { setNote(o.message); return; }
+      // the outcome is unknown: kept on the device; the dialog offers „Erneut versuchen“ with the same id
+      keepSwitchPending({ creationId, dealId: deal, offerType: t, message: o.message });
+      onClose(); openSecondOffer(source, t);
+    }
+  };
   const pickType = async (t: string) => {
     if (busy) return;
     if (!deal || !isNewOfferType(t)) { start(entry, t); onClose(); return; }
@@ -136,22 +161,25 @@ export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose:
     docs.catch(() => {}); // a failing lookup only means: as before
     const vars = qc.fetchQuery(variantsQuery).then((r) => r.variants);
     vars.catch(() => {});
+    setNote("");
     const d = await qc.fetchQuery(draftQuery).catch(() => null);
     const [rows, list] = await Promise.all([within(docs, DEAL_DOCS_WAIT_MS), d ? within(vars, DEAL_DOCS_WAIT_MS) : Promise.resolve(null)]);
-    // the deal's offer is of the picked type — its last-opened variant, or (ADR 030: variants may differ in type) any variant
-    const own = !!d && (d.offerType === t || !!list?.some((v) => v.offerType === t));
-    if (own && list?.length) { setBusy(""); setOverview({ variants: list, rows: oldDocuments(rows, list) }); return; }
+    // U-173: the deal's variants known → one decision, no overview
+    const o = d && list?.length ? decideOpen(list, t) : null;
+    if (o?.kind === "open") { nav(variantPath(deal, o.variant)); onClose(); return; }
+    if (d && (o?.kind === "switch" || o?.kind === "new-deal")) {
+      const rel = await qc.fetchQuery(relatedQuery).then((r) => r.related, () => d.related ?? []);
+      const same = relatedOfType(rel.map((r) => ({ ...r, createdAt: String(r.createdAt) })), t);
+      if (same) { setBusy(""); setChoice({ type: t, dealId: deal, existing: d.offerType as NewOfferType, variantId: d.variantId, customer: "", related: [], same: { dealId: same.dealId } }); return; }
+      const source = sourceOf(o.from, d);
+      if (o.kind === "new-deal") { setBusy(""); onClose(); openSecondOffer(source, o.type, { way: "new-deal", lead: OPEN_TEXT.newDealLead(deal, typeTitle(o.type)) }); return; }
+      await switchHere(source, o.type);
+      return;
+    }
     if (rows && storedFirst(rows, String((d?.payload as Record<string, unknown> | undefined)?.offerNumber ?? ""))) { setBusy(""); setStored({ type: t, rows, draft: d }); return; }
     setBusy("");
     await proceed(t, d);
   };
-  if (overview) {
-    return (
-      <Modal title={OVERVIEW_TEXT.title} onClose={onClose} wide>
-        <DealOverview dealId={deal} variants={overview.variants} rows={overview.rows} onBack={() => setOverview(null)} onLeave={onClose} />
-      </Modal>
-    );
-  }
   if (stored && !choice) {
     const t = stored.type as NewOfferType, d = stored.draft;
     const other = !!d && isNewOfferType(d.offerType) && d.offerType !== t;
@@ -196,6 +224,7 @@ export function OfferPicker({ entry, onClose }: { entry: PlanningEntry; onClose:
   return (
     <Modal title="Welche Angebotsart möchten Sie öffnen?" onClose={onClose} wide>
       <p className="m-0 text-muted-foreground">{entry.name || "Unbekannt"} · {entry.address || "Ort unbekannt"}</p>
+      {note ? <div data-testid="picker-note"><Alert kind="error" className="my-0">{note}</Alert></div> : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {TYPES.map(([t, title]) => <Button key={t} variant="outline" size="lg" className="h-auto min-h-20 flex-col" data-offer-key={t} disabled={!!busy} onClick={() => void pickType(t)}>{busy === t ? "Einen Moment …" : title}</Button>)}
       </div>
