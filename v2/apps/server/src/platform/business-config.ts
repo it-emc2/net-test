@@ -87,7 +87,17 @@ export const CONFIG_SCHEMA: ConfigDef[] = [
   {
     key: 'BU_STELZLAGER_DEFAULT_QTY', value: 8,
     label: 'Stelzlager Standardmenge', unit: 'Stk', type: 'integer', section: 'bu', order: 4,
-    description: 'Standard-Anzahl Stelzlager (PLA5282) bei Duschwanne',
+    description: 'Standard-Anzahl Stelzlager (PLA5282) bei Duschwanne (nicht bei Badolux-Duschwannen: dort Unterbau, siehe unten)',
+  },
+  {
+    key: 'BU_BADOLUX_XPS_QTY', value: 2,
+    label: 'Badolux-Unterbau Hartschaumplatten', unit: 'Stk', type: 'integer', section: 'bu', order: 6,
+    description: 'Hartschaumplatten (XPS-KF300-20) je Badolux-Duschwanne — Unterbau statt Stelzlager (Geschäftsleitung 11.12.2026). 0 = nicht berechnet, der Angebotscheck meldet dann „Unterbau fehlt“.',
+  },
+  {
+    key: 'BU_BADOLUX_FOAM_QTY', value: 4,
+    label: 'Badolux-Unterbau 2K-Schaum', unit: 'Stk', type: 'integer', section: 'bu', order: 8,
+    description: 'Dosen 2K-Schaum (SOUDAL-2K-400) je Badolux-Duschwanne — Unterbau statt Stelzlager (Geschäftsleitung 11.12.2026). 0 = nicht berechnet, der Angebotscheck meldet dann „Unterbau fehlt“.',
   },
   {
     key: 'BU_BADOLUX_DISCOUNT', value: 0.25,

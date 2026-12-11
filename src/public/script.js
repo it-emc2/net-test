@@ -12151,7 +12151,7 @@ if (document.readyState === "loading") {
       }
       if (!(area > 0)) return null;
       if (isWvWinwall()) {
-        // winwall: what the ordered wall panels (incl. sets) deliver minus the wall; first row's decor only.
+        // winwall: what the ordered wall panels deliver minus the wall; first row's decor only.
         const decor = wwPrimary();
         if (!decor.code) return null;
         const usable = window.__pricingCore?.winwallLeftoverM2?.(decor.counts, area, window.__wvLeftoverUsable, window.__wvLeftoverMin);
@@ -15092,7 +15092,7 @@ function initSmartTraySearch() {
     lineHint.innerHTML = `
       <div class="tlh-text">
         <strong>Diese Größe gibt es auch als Badolux — ${euroDe(save)} € günstiger.</strong>
-        <span>${escapeHtml(badoluxTrayName(alt))} · ${euroDe(alt.price)} € statt ${euroDe(prem.price)} € (Duschwanne, netto). Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90.</span>
+        <span>${escapeHtml(badoluxTrayName(alt))} · ${euroDe(alt.price)} € statt ${euroDe(prem.price)} € (Duschwanne, netto). Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90, statt der Stelzlager kommt der Unterbau aus Hartschaumplatten und 2K-Schaum.</span>
       </div>
       <button type="button" class="secondary" data-tray-line-switch>Auf Badolux wechseln</button>`;
     lineHint.hidden = false;
@@ -16092,7 +16092,23 @@ function isSlateTrayProductId(pid) {
   return /^SLA/i.test(String(pid || "").trim());
 }
 
+// Badolux tray (catalogue tray DW…, same test as pricing-core hasBadoluxTray): no Stelzlager
+// (management order 2026-12-11). The Stelzlager row gives way to the Unterbau row, which
+// pricing bills with every Badolux tray whatever the Stelzlager box says. The box keeps its
+// state, so a Hassmann tray picked later has its Stelzlager as before.
+function isBadoluxTrayProductId(pid) {
+  return /^DW/i.test(String(pid || "").trim());
+}
+function syncDwBadoluxUnterbau() {
+  const base = isBadoluxTrayProductId(document.getElementById("chosenTrayProductId")?.value);
+  const stelz = document.getElementById("dwStelzlagerAcc");
+  const unterbau = document.getElementById("dwBadoluxUnterbau");
+  if (stelz) stelz.style.display = base ? "none" : "";
+  if (unterbau) unterbau.style.display = base ? "" : "none";
+}
+
 function toggleSlateTrayColorVisibility() {
+  syncDwBadoluxUnterbau();
   const section = document.getElementById("slateTrayColorSection");
   const pid = document.getElementById("chosenTrayProductId")?.value || "";
   if (!section) return;
@@ -16140,10 +16156,14 @@ function renderDwSummary() {
   // Badolux rows show the supplier's Art.-Nr. (PRI70DW06), not our DW015.
   const art = card?.querySelector(".sc-sub")?.textContent.match(/Art\.-Nr\.\s*(\S+)/)?.[1] || pid;
 
-  const items = [...form.querySelectorAll(".dw-acc input[type=checkbox]:checked")].map((cb) => {
+  const base = isBadoluxTrayProductId(pid);
+  const items = [...form.querySelectorAll(".dw-acc input[type=checkbox]")].flatMap((cb) => {
+    // Badolux tray: the Unterbau stands where the Stelzlager stood, ticked or not
+    if (base && cb.name === "stelzlager") return [`<span class="dw-summary__item">${escapeHtml(document.querySelector("#dwBadoluxUnterbau .caption")?.textContent || "")}</span>`];
+    if (!cb.checked) return [];
     const label = cb.closest("label");
     const qty = cb.name === "stelzlager" ? `${document.getElementById("stelzlagerQtyInput")?.value || 8} × ` : "";
-    return `<span class="dw-summary__item"><img src="${escapeHtml(label?.querySelector("img")?.getAttribute("src") || "")}" alt="" />${escapeHtml(qty + (label?.querySelector(".caption")?.textContent || ""))}</span>`;
+    return [`<span class="dw-summary__item"><img src="${escapeHtml(label?.querySelector("img")?.getAttribute("src") || "")}" alt="" />${escapeHtml(qty + (label?.querySelector(".caption")?.textContent || ""))}</span>`];
   });
 
   body.innerHTML = `<div class="dw-summary__hero"><span class="dw-summary__pic${badolux && !isSlateTrayProductId(pid) ? " is-photo" : ""}"><img src="${escapeHtml(img)}" alt="" /></span><div><strong>${escapeHtml(title)}</strong><small>${escapeHtml(sub)} · Art.-Nr. ${escapeHtml(art)}${price ? ` · ${escapeHtml(price)}` : ""}</small></div></div>${

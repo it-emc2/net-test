@@ -58,6 +58,34 @@ const WV_PRICED_COLORS = new Set(["marmor weiß", "kalkstein natur", "aragon sch
 // that is not yet created never yields a line without name and price.
 const SUCCESSOR_FALLBACK = new Map([["TRAGD9060", "AGD9060"]]);
 
+// Unterbau of a Badolux tray (management order 2026-12-11): a Badolux tray needs no
+// Stelzlager any more, it sits on rigid foam boards and 2-component foam. Billed for EVERY
+// Badolux tray, whether the Stelzlager box is ticked or not (it is ticked by default but can
+// be unticked, and no Badolux offer may go out without the base); quantities per tray from
+// the business config. Hassmann/Slate trays and a free item keep the Stelzlager as before.
+// `price`/`name` are only the fallback while the product list lacks the article: a missing
+// product would otherwise bill 0 € without a word (see the resolve step).
+export const BADOLUX_BASE = [
+  { productId: "XPS-KF300-20", qtyKey: "BU_BADOLUX_XPS_QTY", qty: 2, name: "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert", price: 4.24 },
+  { productId: "SOUDAL-2K-400", qtyKey: "BU_BADOLUX_FOAM_QTY", qty: 4, name: "SOUDAL Soudafoam 2K Schnellschaum 400 ml", price: 5.18 },
+];
+export const BADOLUX_BASE_TEXT = "Unterbau aus Hartschaumplatten und 2K-Schaum";
+
+// "The tray is a Badolux tray": the catalogue tray picked on the Duschwanne page has a DW…
+// id — the same test as the Badolux discount, the tray search (only SLA… and DW… are trays)
+// and the supplier Kürzel DW-BX. Deliberately NOT `budgetMode` (the Produktlinie switch):
+// offers from before the switch carry a DW tray without it, a tray of the other line can stay
+// pinned after a switch, and the switch stays on when the tray is switched off.
+export function hasBadoluxTray(dusch) {
+  return /^DW/i.test(String(dusch?.chosenTrayProductId || "").trim());
+}
+
+/** quantity of one base article: the business config, else its default; never negative */
+export function badoluxBaseQty(cfg, b) {
+  const n = Number(cfg?.get?.(b.qtyKey, b.qty));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : b.qty;
+}
+
 function normalizeWvColorKey(color) {
   return String(color || "")
     .trim()
@@ -333,23 +361,24 @@ export function winwallDecor(wv) {
   const code = winwallDecorCode(wv?.wvWwDecor === "custom" ? wv?.wvWwDecorCustom : wv?.wvWwDecor) || "WS203";
   return { code, name: WINWALL_CATALOG[code] || null };
 }
-// `set` = two panels of the same decor; `single` = the format code of one panel.
+// One entry per panel format = one article (decor + code). winwall has NO two-panel set (owner 2026-12-11):
+// every panel is ordered and billed singly. Net purchase prices: management price table 2026-12-11.
 export const WINWALL_FORMATS = [
   { code: "13", widthCm: 100, heightCm: 205, price: 111.47 },
-  { code: "15", widthCm: 100, heightCm: 250, price: 132.35 },
+  { code: "15", widthCm: 100, heightCm: 250, price: 154.1 },
   { code: "16", widthCm: 125, heightCm: 250, price: 173.53 },
-  { code: "17", widthCm: 150, heightCm: 250, price: 217.5 },
+  { code: "17", widthCm: 150, heightCm: 250, price: 246.79 },
 ];
 export const WINWALL_SINGLE_FORMATS = ["13", "15", "16", "17"];
 export const WINWALL_EXTRAS = [
-  { id: "WS80110", name: "winwall Abschlussprofil 2550 mm, Alu eloxiert", price: 16.39 },
-  { id: "WS80111", name: "winwall Inneneckprofil 2550 mm, Alu eloxiert", price: 16.39 },
-  { id: "WS80112", name: "winwall Außeneckprofil 2550 mm, Alu eloxiert", price: 16.39 },
-  { id: "WS80113", name: "winwall Verbindungsprofil 2550 mm, Alu eloxiert", price: 16.39 },
+  { id: "WS80110", name: "winwall Abschlussprofil 2550 mm, Alu eloxiert", price: 22.68 },
+  { id: "WS80111", name: "winwall Inneneckprofil 2550 mm, Alu eloxiert", price: 22.68 },
+  { id: "WS80112", name: "winwall Außeneckprofil 2550 mm, Alu eloxiert", price: 22.68 },
+  { id: "WS80113", name: "winwall Verbindungsprofil 2550 mm, Alu eloxiert", price: 22.68 },
   { id: "WS80102", name: "winwall Silikonkleber Novasil S800 weiß, Kartusche 290 ml", price: 10.5 },
-  // our prices (2026-10-30), the list says 169 / 196: 5 m² = 2 panels 100×250, 6,25 m² = 2 panels 125×250
-  { id: "WS80301", name: "winwall Abdichtungsset 5 m² (DIN 18534-1)", price: 113.5 },
-  { id: "WS80302", name: "winwall Abdichtungsset 6,25 m² (DIN 18534-1)", price: 135.75 },
+  // sealing sets (not panel sets): net prices of the management price table 2026-12-11
+  { id: "WS80301", name: "winwall Abdichtungsset 5 m² (DIN 18534-1)", price: 135.8 },
+  { id: "WS80302", name: "winwall Abdichtungsset 6,25 m² (DIN 18534-1)", price: 166.19 },
   { id: "WS-ZUSCHNITT", name: "winwall Zuschnitt (gerade Schnitte, je Platte)", price: 10 },
   { id: "WS-FRACHT", name: "winwall Lieferkosten je Bestellung", price: 45.5 },
   { id: "WS-FRACHT-GROSS", name: "winwall Lieferkosten Großplatte", price: 85 },
@@ -873,6 +902,11 @@ export default (ProductModel, deps = {}) => {
   // usable cache hit here, try the next source / recompute".
   function cachedResponseFor(existing, payload) {
     if (!existing?.pricing) return null;
+    // A snapshot that still bills Stelzlager for a Badolux tray was priced under the old rule
+    // (management order 2026-12-11): never served, so an unsent draft switches to the Unterbau
+    // on its next calculation. Sent (locked) offers never get here — they keep their price.
+    if (hasBadoluxTray(payload?.duschwanne) &&
+        (existing.pricing?.materials?.lines || []).some((l) => l?.productId === "PLA5282")) return null;
     if (existing.pricingFingerprint === computeFingerprint(payload)) {
       const { _locked, ...cached } = JSON.parse(JSON.stringify(existing.pricing));
       return cached;
@@ -1426,7 +1460,11 @@ function grossToNet(gross, taxRate) {
       !!dusch?.budgetMode || dusch?.budgetMode === "1" || dusch?.budgetMode === 1 || dusch?.budgetMode === true;
     if (dusch.drainSet) add(isStandardLine ? "PR95DW001" : "TRAGD9060", 1);
     if (dusch.smallMaterial) add("KM02", 1);
-    if (dusch.stelzlager) {
+    // Badolux tray: the Unterbau instead of Stelzlager, whatever the Stelzlager box says
+    // (BADOLUX_BASE above). Every other tray: Stelzlager as before.
+    if (hasBadoluxTray(dusch)) {
+      for (const b of BADOLUX_BASE) add(b.productId, badoluxBaseQty(cfg, b), null, null, null, { fallback: b });
+    } else if (dusch.stelzlager) {
       const stelzQty = Math.max(1, parseInt(dusch.stelzlagerQty, 10) || cfg.get('BU_STELZLAGER_DEFAULT_QTY', 8));
       add("PLA5282", stelzQty);
     }
@@ -2566,7 +2604,11 @@ if (offer === "hl") {
     const productDriftLines = [];
 
     const resolved = lines.map((l) => {
-      const prod = productMap.get(l.id) || { price: 0, name: "" };
+      // A product missing from the list bills 0 € under its bare id. A line that carries
+      // a fallback (the Badolux Unterbau) bills that price instead, and says so in the log.
+      const fallback = !productMap.has(l.id) ? l.meta?.fallback : null;
+      if (fallback) console.error(`[pricing] ${l.id} missing in Products — billed at the fallback ${fallback.price} € (create it: v2/scripts/badolux-unterbau-products-2026-12.cjs)`);
+      const prod = productMap.get(l.id) || (fallback ? { price: fallback.price, name: fallback.name } : { price: 0, name: "" });
 
       let unit;
       if (l.perM2Base && prod.price) {

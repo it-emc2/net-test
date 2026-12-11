@@ -27,6 +27,11 @@ const name = (l) => String(l?.label || l?.name || l?.productId || "Position");
 const hasCategory = (ls, cat) =>
   ls.some((l) => String(l?.category || "").toLowerCase() === cat.toLowerCase());
 const idOf = (l) => String(l?.productId || l?.id || "");
+// Unterbau of a Badolux tray — same articles as pricing-core BADOLUX_BASE (this file runs in the browser).
+const BADOLUX_BASE_ARTICLES = [
+  ["XPS-KF300-20", "Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert"],
+  ["SOUDAL-2K-400", "SOUDAL Soudafoam 2K Schnellschaum 400 ml"],
+];
 const inCategory = (l, cat) =>
   !cat || String(l?.category || "").toLowerCase() === cat.toLowerCase();
 
@@ -202,7 +207,7 @@ export const RULES = [
       if (on !== null) return on; // the switch decides whether a tray is in play
       return sel.tasks.has("install_tray") || hasCategory(lines(materials), "Duschwanne");
     },
-    test: ({ sel }) =>
+    test: ({ sel, materials }) =>
       [
         ["TRWDB", "Wannenabdichtband-Set"],
         ["AGD9060", "Ablaufgarnitur"],
@@ -211,8 +216,13 @@ export const RULES = [
       ]
         // Matched by data-product-id: only the Kleinmaterial box carries an
         // id attribute, the other three have none.
-        .filter(([pid]) => !sel.product(pid))
-        .map(([, label]) => `Nicht gewählt: ${label}.`),
+        // Badolux tray (DW…, management order 2026-12-11): no Stelzlager to tick —
+        // its Unterbau must be in the material instead.
+        .flatMap(([pid, label]) =>
+          pid === "PLA5282" && /^DW/i.test(sel.value("chosenTrayProductId"))
+            ? BADOLUX_BASE_ARTICLES.filter(([id]) => !lines(materials).some((l) => idOf(l) === id))
+                .map(([id, name]) => `Unterbau fehlt im Material: ${name} (${id}).`)
+            : sel.product(pid) ? [] : [`Nicht gewählt: ${label}.`]),
   },
   {
     // Wandverkleidung switched on but not usable: Art, Dekor or panels

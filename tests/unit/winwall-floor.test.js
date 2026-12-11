@@ -1,6 +1,6 @@
 /**
  * winwall as "Wandverkleidung als Fußboden" (Fußboden tab, 2026-11): panels per format
- * (pairs as sets), adhesive always the Flächenkleber for the whole floor, leftover math,
+ * (single panels, no sets), adhesive always the Flächenkleber for the whole floor, leftover math,
  * and old offers (no wallCladdingSupplier) stay VIGOUR, priced exactly as before.
  */
 import pricingCore, {
@@ -40,7 +40,7 @@ describe("winwall floor lines", () => {
   test("three 100×250: three singles (no sets), adhesive for the whole area", async () => {
     const l = await floorLines({ ...wwFloor, wallCladdingPanelSize: "15", wallCladdingQty: "3", wallCladdingArea: "7,5" });
     expect(ids(l)).toEqual({ WS20315: 3, R_4260602: 13 }); // 7,5 / 0,6 = 12,5 → 13
-    expect(l.find((x) => x.productId === "WS20315").unitPrice).toBe(132.35);
+    expect(l.find((x) => x.productId === "WS20315").unitPrice).toBe(154.1);
     expect(l.find((x) => x.productId === "WS20315").name).toBe("Aluverbundplatte 1000×2500 mm — Dekor: Marmor weiß (WS 203)");
     expect(l.find((x) => x.productId === "WS20315").label).toMatch(/^- 3 Stk Aluverbundplatte 1000×2500 mm — Dekor: Marmor weiß \(WS 203\)$/);
   });
@@ -74,7 +74,7 @@ describe("old offers stay VIGOUR", () => {
 });
 
 describe("winwallLeftoverM2", () => {
-  test("delivered (sets count as two panels) minus wall, × 0,8", () => {
+  test("delivered panels minus wall, × 0,8", () => {
     // 2 × 100×250 + 1 × 125×250 = 5 + 3,125 = 8,125 m²; wall 6 → 2,125 × 0,8 = 1,70
     expect(winwallLeftoverM2({ 15: 2, 16: 1 }, 6)).toBe(1.7);
     expect(winwallLeftoverM2({ 13: 3 }, 5)).toBe(0.92); // 3 × 2,05 = 6,15 − 5 = 1,15 × 0,8

@@ -38,6 +38,8 @@ const INTERNAL_NON_HASSMANN = new Set([
   "KM02", // Kleinmaterial (internal cost line)
   "AC004", // Kleinmaterial (budget variant)
   "PLA5282", // Stelzlager
+  "XPS-KF300-20", // Hartschaumplatte, Unterbau Badolux-Duschwanne (HausWerk.shop)
+  "SOUDAL-2K-400", // 2K-Schaum, Unterbau Badolux-Duschwanne (HausWerk.shop)
   "R_4260602", // Flächenkleber
   "2000302", // Silikon
 ]);

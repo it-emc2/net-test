@@ -16,9 +16,9 @@ const PRODUCTS: Record<string, Record<string, unknown>> = {
   "2000302": { productId: "2000302", name: "Ramsauer 450 Sanitär 1K Silicon", price: 5.03 },
   WP001: { productId: "WP001", name: "Standard-Dekor Marmor weiß", price: 129, manufacturer: "Badolux" },
   PR101VBM3: { productId: "PR101VBM3", name: "Polymer Kleber Weiß, Kartusche 290 ml", price: 9.72, manufacturer: "Badolux" },
-  WS80113: { productId: "WS80113", name: "winwall Verbindungsprofil 2550 mm, Alu eloxiert", price: 16.39, manufacturer: "winwall" },
-  WS80301: { productId: "WS80301", name: "winwall Abdichtungsset 5 m² (DIN 18534-1)", price: 113.5, manufacturer: "winwall" },
-  WS80302: { productId: "WS80302", name: "winwall Abdichtungsset 6,25 m² (DIN 18534-1)", price: 135.75, manufacturer: "winwall" },
+  WS80113: { productId: "WS80113", name: "winwall Verbindungsprofil 2550 mm, Alu eloxiert", price: 22.68, manufacturer: "winwall" },
+  WS80301: { productId: "WS80301", name: "winwall Abdichtungsset 5 m² (DIN 18534-1)", price: 135.8, manufacturer: "winwall" },
+  WS80302: { productId: "WS80302", name: "winwall Abdichtungsset 6,25 m² (DIN 18534-1)", price: 166.19, manufacturer: "winwall" },
 };
 for (const f of WINWALL_FORMATS) PRODUCTS[`WS229${f.code}`] = { productId: `WS229${f.code}`, name: "winwall", price: f.price, manufacturer: "winwall" };
 const ProductModel = {

@@ -12,7 +12,12 @@
 //  - a change of the size drops the pick; if it fits the new size it is picked again
 //  - accessories are stored by name while ticked; the free item becomes `quickAdd` once it has
 //    a name and a price
+//  - a Badolux tray (catalogue tray DW…, @oc/pricing hasBadoluxTray) has no Stelzlager (management order
+//    2026-12-11): instead of the Stelzlager box the page shows the Unterbau it always comes with, read-only —
+//    pricing bills it for every Badolux tray, whatever the stored `stelzlager` says (that value is kept, so a
+//    Hassmann tray picked later has its Stelzlager as before)
 import type { Tray } from "@oc/api-contract";
+import { hasBadoluxTray } from "@oc/pricing";
 
 type Fields = Record<string, unknown>;
 export type Line = "premium" | "standard";
@@ -33,7 +38,10 @@ export const ACCESSORIES = [
 /** the Standard line shows (and bills) the Siphon Bridge 90 as drain; the stored value is the same */
 export const accessoryText = (a: (typeof ACCESSORIES)[number], line: Line) =>
   a.name === "drainSet" && line === "standard" ? { caption: "Siphon Bridge 90 PR95DW001", small: "Badolux · Ablauf 90 mm" } : { caption: a.caption, small: a.small };
-const ALL_ACCESSORIES: Fields = Object.fromEntries(ACCESSORIES.map((a) => [a.name, a.value]));
+/** a Badolux tray is picked: the Unterbau instead of the Stelzlager (always billed with the tray) */
+export const badoluxBase = (dw: Fields): boolean => hasBadoluxTray(dw);
+export const UNTERBAU = { caption: "Unterbau: 2 Hartschaumplatten und 2K-Schaum", small: "Statt Stelzlager · bei Badolux-Duschwannen immer im Angebot" } as const;
+const ALL_ACCESSORIES: Fields =Object.fromEntries(ACCESSORIES.map((a) => [a.name, a.value]));
 const CUSTOM_EMPTY: Fields = { dwCustomName: "", dwCustomPrice: "", dwCustomQty: "1", dwCustomId: "" };
 /** what is on the page but not stored while the tray is off */
 const PARKED = ["quickAdd", "abdichtSet", "drainSet", "stelzlager", "smallMaterial", "traySuggestion", "chosenTrayProductId", "traySize", ...Object.keys(CUSTOM_EMPTY)] as const;
@@ -125,7 +133,7 @@ export function cheaper(picked: Tray | undefined, standard: readonly Tray[]): { 
   if (!alt || !(save >= 0.01)) return null;
   return {
     tray: alt, text: `Diese Größe gibt es auch als Badolux — ${euro(save)} € günstiger.`,
-    detail: `${badoluxTrayName(alt)} · ${euro(alt.price)} € statt ${euro(picked.price)} € (Duschwanne, netto). Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90.`,
+    detail: `${badoluxTrayName(alt)} · ${euro(alt.price)} € statt ${euro(picked.price)} € (Duschwanne, netto). Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90, statt der Stelzlager kommt der Unterbau aus Hartschaumplatten und 2K-Schaum.`,
   };
 }
 
@@ -192,6 +200,9 @@ export function summary(dw: Fields, tray: Tray | undefined, line: Line): { title
   const sub = [kind, `Art.-Nr. ${tray?.articleNumber || pid}`].join(" · ");
   // the catalogue price on its own: the page hides it in the Kundenmodus (shown as „ · <price>“ after `sub`)
   const price = tray ? priceText(tray) : "";
-  const items = ACCESSORIES.filter((a) => dw[a.name]).map((a) => (a.name === "stelzlager" ? `${dw.stelzlagerQty || 8} × ` : "") + accessoryText(a, line).caption);
+  const base = badoluxBase(dw);
+  const items = ACCESSORIES.flatMap((a) =>
+    a.name === "stelzlager" && base ? [UNTERBAU.caption]
+    : dw[a.name] ? [(a.name === "stelzlager" ? `${dw.stelzlagerQty || 8} × ` : "") + accessoryText(a, line).caption] : []);
   return { title, sub, price, items };
 }

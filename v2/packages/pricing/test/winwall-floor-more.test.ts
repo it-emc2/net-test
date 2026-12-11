@@ -52,8 +52,8 @@ describe.each(Object.entries(engines))("winwall floor, further Dekors (%s engine
     expect(l.find((x: any) => x.productId === "WS22913")).toMatchObject({
       unitPrice: 111.47, name: `Aluverbundplatte 1000×2050 mm — Dekor: ${ws229}`, label: `- 1 Stk Aluverbundplatte 1000×2050 mm — Dekor: ${ws229}`,
     });
-    expect(l.find((x: any) => x.productId === "WS22917")).toMatchObject({ unitPrice: 217.5, name: `Aluverbundplatte 1500×2500 mm — Dekor: ${ws229}` });
-    expect(r2(b.materials.sum - a.materials.sum)).toBe(r2(111.47 + 217.5));
+    expect(l.find((x: any) => x.productId === "WS22917")).toMatchObject({ unitPrice: 246.79, name: `Aluverbundplatte 1500×2500 mm — Dekor: ${ws229}` });
+    expect(r2(b.materials.sum - a.materials.sum)).toBe(r2(111.47 + 246.79));
     const sumLines = (r: any) => r2(r.materials.lines.reduce((s: number, x: any) => s + Number(x.lineTotal ?? x.total ?? 0), 0));
     expect(sumLines(b)).toBe(r2(b.materials.sum));
     expect(supplierCodes(payload(two), b.materials.lines)).toMatchObject({ fb: "WV-WW" });

@@ -56,6 +56,9 @@ const products = [
   { productId: 'KM01', name: 'Kleinmaterial klein', price: 45.00, widthCm: null, heightCm: null, lengthCm: null },
   { productId: 'KM02', name: 'Kleinmaterial groß', price: 150.00, widthCm: null, heightCm: null, lengthCm: null },
   { productId: 'STELZ', name: 'Stelzlager höhenverstellar Set', price: 20.00, widthCm: null, heightCm: null, lengthCm: null },
+  // Unterbau of a Badolux tray instead of Stelzlager (management order 2026-12-11, HausWerk.shop)
+  { productId: 'XPS-KF300-20', name: 'Jackodur KF 300 GL 035 XPS-Platte 20 mm, gefiniert', price: 4.24, widthCm: null, heightCm: null, lengthCm: null },
+  { productId: 'SOUDAL-2K-400', name: 'SOUDAL Soudafoam 2K Schnellschaum 400 ml', price: 5.18, widthCm: null, heightCm: null, lengthCm: null },
   { productId: 'V5FB02', name: 'Fußboden individ.5.0 1500x200mm Lava beige (8 Paneele=2,4m/2) VIGOUR', price: 159.84, widthCm: 20, heightCm: null, lengthCm: 150 },
   { productId: 'AVP-W', name: 'Aluverbundplatte weiß 1500x200mm (8 Paneele=2,4m/2)', price: 126.00, widthCm: 20, heightCm: null, lengthCm: 150 },
   { productId: 'V4FK600', name: 'Flächenkleber 3.0/4.0/5.0 Fußboden und Wandverkleidungspaneele 600ml', price: 16.56, widthCm: null, heightCm: null, lengthCm: null },

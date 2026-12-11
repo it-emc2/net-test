@@ -53,7 +53,8 @@ const SCENARIOS = {
   "size emptied again": [ON, HM, D, ["pick", 1], ["dims", "", ""]],
   "accessories changed": [ON, HM, D, ["pick", 1], ["acc", "abdichtSet"], ["qty", "+"], ["qty", "+"], ["acc", "smallMaterial"]],
   "no Stelzlager": [ON, HM, D, ["pick", 1], ["acc", "stelzlager"]],
-  "Badolux line: accessories": [ON, ["tier", "standard"], D, ["pick", 1], ["qty", "-"]],
+  // a Badolux tray has no Stelzlager quantity any more (Unterbau, management order 2026-12-11): an accessory instead
+  "Badolux line: accessories": [ON, ["tier", "standard"], D, ["pick", 1], ["acc", "smallMaterial"]],
   "cost hint switched off": [ON, HM, ["hint"]],
   "tray picked, then switched off": [ON, HM, D, ["pick", 1], ["off"]],
   "tray picked, switched off and on again": [ON, HM, D, ["pick", 1], ["off"], ON],
@@ -162,7 +163,7 @@ const changed = (base, now) => Object.fromEntries([...new Set([...Object.keys(ba
           notes: [...document.querySelectorAll("#tray-suggestions .tray-fallback, #tray-suggestions .suggestion-pinned-head, #tray-suggestions .suggestion-pinned-note, #tray-suggestions > .meta")].map(txt),
           cheaper: vis(page.querySelector(".tray-line-hint")) ? txt(page.querySelector(".tray-line-hint")) : "",
           colorShown: vis(el("slateTrayColorSection")), color: page.querySelector('input[name="trayColor"]:checked')?.value || "",
-          accessories: [...page.querySelectorAll(".dw-acc")].map((row) => { const i = row.querySelector("input[type=checkbox]"); return { name: i.name, shown: vis(row), checked: i.checked, caption: txt(row.querySelector(".caption")), small: txt(row.querySelector("small")) }; }),
+          accessories: [...page.querySelectorAll(".dw-acc")].map((row) => { const i = row.querySelector("input[type=checkbox]"); return { name: i ? i.name : "unterbau", shown: vis(row), checked: i ? i.checked : null, caption: txt(row.querySelector(".caption")), small: txt(row.querySelector("small")) }; }),
           qty: el("stelzlagerQtyInput").value, qtyShown: vis(el("stelzlagerQtyRow")),
           customShown: vis(el("dw-custom-details")), customOpen: el("dw-custom-details").open, customTitle: txt(el("dw-custom-summary-text")),
           custom: Object.fromEntries(["dwCustomName", "dwCustomPrice", "dwCustomQty", "dwCustomId"].map((id) => [id, el(id).value])),

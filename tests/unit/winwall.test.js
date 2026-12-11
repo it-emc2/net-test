@@ -1,6 +1,6 @@
 /**
  * winwall Wandverkleidung (second supplier, 2026-10): panel plan from the wall
- * widths, sets for pairs, accessories, sealing by area, cutting and freight —
+ * widths, single panels only (winwall has no two-panel set), accessories, sealing by area, cutting and freight —
  * and old offers (no wvSupplier) stay VIGOUR, priced exactly as before.
  */
 import pricingCore, {
@@ -135,7 +135,7 @@ describe("winwall pricing", () => {
     const all = await lines({ wvEnabled: true, wvSupplier: "ww", wvWwDecor: "custom", wvWwDecorCustom: "nw 230", wvWwQty_15: "3", wvWwSealing: "on", wvArea: "4" });
     const by = Object.fromEntries(all.map((l) => [l.productId, l]));
     expect(Object.keys(by).sort()).toEqual(["NW23015", "WS80301"]);
-    expect([by.NW23015.qty, by.NW23015.unitPrice, by.WS80301.unitPrice]).toEqual([3, 132.35, 113.5]);
+    expect([by.NW23015.qty, by.NW23015.unitPrice, by.WS80301.unitPrice]).toEqual([3, 154.1, 135.8]);
   });
   test("adhesive is the VIGOUR Flächenkleber from stock, no separate Silikon", async () => {
     const q = ids(await lines({ wvEnabled: true, wvSupplier: "ww", wvWwDecor: "WS203", wvWwQty_15: "1", wvWw_R_4260602: "on", wvWwQty_R_4260602: "2" }));
