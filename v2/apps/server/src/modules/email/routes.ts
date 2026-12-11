@@ -19,7 +19,7 @@ import { resolveAnsprechpartner } from "../offers/index.js";
 import { buildEmailHtml } from "./template.js";
 import {
   DEFAULT_CONTACT_NAME, buildBitrixEmailComment, buildEmailTextBody, describeOfferChanges, getBitrixTargetFromPayload,
-  getPresetAttachments, safeOfferFilename, sha256,
+  getAblaufAttachment, getPresetAttachments, safeOfferFilename, sha256,
 } from "./builders.js";
 import { NOT_CHOSEN_MESSAGE, isNotChosen, resolveSendVariant, signedElsewhere } from "../deal-drafts/index.js";
 import { ERROR_CODES } from "@oc/api-contract";
@@ -235,7 +235,10 @@ export async function registerEmail(app: FastifyInstance, d: EmailDeps) {
       // ---- attachments ----
       const signatureCid = "emc2-signature-picture";
       const signaturePath = join(d.assetsDir, "signaturepicture.png");
-      const presets = getPresetAttachments(d.assetsDir, excludePreset, isSelbstzahler, offerType);
+      // U-175: the „Ablauf des Badumbaus“ sheet rides with the presets (same record, same filing); a missing file never fails the send
+      const ablauf = getAblaufAttachment(d.assetsDir, excludePreset, offerType);
+      if (ablauf.missing) req.log.warn({ sendId, offerNumber }, "Ablauf des Badumbaus (PDF) not found on the server — mail sent without it");
+      const presets = [...getPresetAttachments(d.assetsDir, excludePreset, isSelbstzahler, offerType), ...(ablauf.attachment ? [ablauf.attachment] : [])];
       const uploads = files.attachments.map((f) => ({ filename: f.filename, content: f.content }));
       if (recordOpen) {
         if (productImageBuf && productImageFilename) await keep("productImages", productImageFilename, productImageBuf);

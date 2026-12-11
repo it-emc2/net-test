@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Button, Check, DropZone, Field, TextAreaField, cn } from "../../../shared/ui/index.js";
 import { useOfferStore, usePrice } from "../../offer/index.js";
 import { DRAWING_ID } from "./handlauf-send.js";
-import { attachments, drawingRemoved, bonusKey, bonusNeuFor, ccDefault, countText, mailChanges, previewHtml, touchedOf, type MailField, type Touched } from "./mail-rules.js";
+import { ABLAUF_ID, ablaufRemoved, attachments, drawingRemoved, bonusKey, bonusNeuFor, ccDefault, countText, mailChanges, previewHtml, touchedOf, type MailField, type Touched } from "./mail-rules.js";
 import { TEXT, addFiles, fileSize, isDocx } from "./send-rules.js";
 
 type Offer = Record<string, unknown>;
@@ -71,6 +71,7 @@ export function Mail() {
           {uploads.map((f, i) => <FileRow key={`u${i}`} name={f.name} meta={`Hinzugefügt · ${fileSize(f.size)}`} onRemove={() => st().remember("mailUploads", uploads.filter((_, j) => j !== i))} />)}
         </ul>
         {drawingRemoved(offer, removed) ? <div><Button variant="secondary" data-testid="zf-mail-drawing-back" onClick={() => st().remember("mailRemoved", removed.filter((id) => id !== DRAWING_ID))}>Handlauf-Zeichnung wieder anhängen</Button></div> : null}
+        {ablaufRemoved(offer, removed) ? <div><Button variant="secondary" data-testid="zf-mail-ablauf-back" onClick={() => st().remember("mailRemoved", removed.filter((id) => id !== ABLAUF_ID))}>Ablauf des Badumbaus wieder anhängen</Button></div> : null}
         <DropZone id="zf-mail-add" data-testid="zf-mail-drop" title="Dateien hier ablegen, einfügen (⌘V) oder auswählen" hint="Gehen als Anhang mit der E-Mail an den Kunden."
           onFiles={(added) => st().remember("mailUploads", addFiles((st().scratch.mailUploads as File[] | undefined) ?? [], added))} />
       </div>
