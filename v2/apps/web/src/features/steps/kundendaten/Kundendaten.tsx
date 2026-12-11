@@ -21,6 +21,7 @@ import { hasContactData, hasDeploymentData, hasInsuranceData, showLandlordAnswer
 import { useAutoRoute } from "../arbeitszeit/auto-route.js";
 import { CallLink } from "./CallLink.js";
 import { CustomerSources } from "./CustomerSources.js";
+import { LeadSourceField } from "./LeadSource.js";
 import { MainContactQuestionHost } from "./MainContact.js";
 import { KasseNameField } from "./Kassenantrag.js";
 import { useKassenantragOn } from "../../../shared/lib/feature-flags.js";
@@ -57,7 +58,12 @@ function Contact() {
   return (
     <Card aria-labelledby="kd-contact">
       <CardTitle id="kd-contact">Kontaktdaten des Kunden</CardTitle>
-      <OfferChoice section={KD} name="salutation" label="Anrede" options={["Frau", "Herr", "Familie"]} required />
+      {/* U-176: „Quelle“ (read only) beside „Anrede“, in the same two columns as the fields below;
+          items-start: the Anrede chips wrapping on a narrow screen never stretch the Quelle box */}
+      <div className="grid items-start gap-3 sm:grid-cols-2" data-testid="kd-salutation-row">
+        <OfferChoice section={KD} name="salutation" label="Anrede" options={["Frau", "Herr", "Familie"]} required />
+        <LeadSourceField />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <OfferText section={KD} name="firstName" label="Vorname" required autoComplete="off" onCommit={toLetter("firstName")} />
         <OfferText section={KD} name="lastName" label="Nachname" required autoComplete="off" onCommit={toLetter("lastName")} />

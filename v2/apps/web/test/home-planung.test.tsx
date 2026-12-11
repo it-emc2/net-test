@@ -6,7 +6,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
-import { chargeOf, departure, entryOf, fullRouteHref, mondayKey, pause, prefill, searchEntries, emptyLabel, todayModel, weekModel, weekRows, type TodayPayload, type WeekPayload } from "../src/features/home/planning-rules.js";
+import { chargeOf, departure, entryOf, fullRouteHref, mondayKey, pause, prefill, searchEntries, emptyLabel, sourceIds, sourceLabel, todayModel, weekModel, weekRows, type TodayPayload, type WeekPayload } from "../src/features/home/planning-rules.js";
 import { BASE, fakeServer, renderApp } from "./helpers.js";
 import { customerOfContact } from "@oc/api-contract";
 import old from "./fixtures/home-planung.json";
@@ -217,5 +217,39 @@ describe("week calendar", () => {
     expect(within(cal).queryByRole("link")).toBeNull();
     await userEvent.click(within(alert).getByRole("button", { name: "Erneut versuchen" }));
     await waitFor(() => expect(srv.calls.filter((c) => c.key.startsWith("GET /api/planning/v2/week"))).toHaveLength(2));
+  });
+});
+
+describe("„Quelle“ from Bitrix on each appointment (U-176)", () => {
+  const SOURCES = { body: { deals: { "70001": { id: "WEB", label: "Website", from: "deal" } }, contacts: { "5002": { id: "UC_7", label: "UC_7", from: "contact" } } } };
+  const asks = (srv: ReturnType<typeof fakeServer>) => srv.calls.filter((c) => c.key.startsWith("GET /api/bitrix/lead-sources"));
+  it("rules: the day's deals, contacts only of appointments without deal; the label or nothing", () => {
+    const { entries } = todayModel(TODAY);
+    expect(sourceIds(entries)).toEqual({ deals: ["70001", "70003"], contacts: ["5002"] });
+    expect(sourceIds([])).toEqual({ deals: [], contacts: [] });
+    expect(sourceLabel(entries[0]!, SOURCES.body as never)).toBe("Website");
+    expect(sourceLabel(entries[1]!, SOURCES.body as never)).toBe("UC_7");
+    expect(sourceLabel(entries[2]!, SOURCES.body as never)).toBe("");
+    expect(sourceLabel(entries[0]!, null)).toBe("");
+  });
+  it("ONE ask for the whole day; the source under the subtitle, muted, the whole text as tooltip; nothing where none", async () => {
+    const srv = fakeServer({ ...HANDLERS(null), "GET /api/bitrix/lead-sources?*": SOURCES });
+    renderApp("/");
+    await waitFor(() => expect(within(card("a1")).getByTestId("appt-source")).toHaveTextContent("Quelle: Website"));
+    expect(within(card("a1")).getByTestId("appt-source")).toHaveAttribute("title", "Quelle: Website");
+    expect(within(card("b2")).getByTestId("appt-source")).toHaveTextContent("Quelle: UC_7"); // a name Bitrix does not know: the raw id
+    expect(within(card("c3")).queryByTestId("appt-source")).toBeNull();
+    expect(within(card("d4")).queryByTestId("appt-source")).toBeNull();
+    expect(asks(srv).map((c) => decodeURIComponent(c.key))).toEqual(["GET /api/bitrix/lead-sources?deals=70001,70003&contacts=5002"]);
+  });
+  it("a failed ask: the list as always, no line, no error, not asked again", async () => {
+    const srv = fakeServer({ ...HANDLERS(null), "GET /api/bitrix/lead-sources?*": FAIL });
+    renderApp("/");
+    await waitFor(() => expect(asks(srv)).toHaveLength(1));
+    await waitFor(() => expect(card("a1")).toBeTruthy());
+    expect(screen.queryAllByTestId("appt-source")).toEqual([]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByTestId("appointment")).toHaveLength(4);
+    expect(asks(srv)).toHaveLength(1);
   });
 });

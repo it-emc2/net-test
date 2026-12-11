@@ -214,3 +214,24 @@ export function emptyLabel(days: WeekDayView[]) {
 }
 /** „3 Termine“, „1 Termin“ for the day label */
 export const termine = (n: number) => `${n} Termin${n !== 1 ? "e" : ""}`;
+
+// U-176: the Bitrix „Quelle“ of each appointment. ONE ask for the whole day (GET /api/bitrix/lead-sources,
+// one Bitrix batch on the server), never per appointment; the deal's source (the server already fell
+// back to the deal's contact), an appointment without deal: its contact's. Nothing known → no line.
+interface SourceMaps { deals: Record<string, { label: string }>; contacts: Record<string, { label: string }> }
+/** the ids to ask for: the deals, and the contacts of appointments without deal (sorted, so the ask stays the same) */
+export function sourceIds(entries: readonly PlanningEntry[]): { deals: string[]; contacts: string[] } {
+  const deals = new Set<string>(), contacts = new Set<string>();
+  for (const e of entries) {
+    if (e.importDealId) deals.add(String(e.importDealId));
+    else if (e.contactId) contacts.add(String(e.contactId));
+  }
+  const sorted = (s: Set<string>) => [...s].filter((id) => /^\d+$/.test(id)).sort().slice(0, 50);
+  return { deals: sorted(deals), contacts: sorted(contacts) };
+}
+/** the label shown on the card, "" for none */
+export function sourceLabel(e: PlanningEntry, maps: SourceMaps | null | undefined): string {
+  if (!maps) return "";
+  const s = e.importDealId ? maps.deals[String(e.importDealId)] : e.contactId ? maps.contacts[String(e.contactId)] : undefined;
+  return s?.label.trim() ?? "";
+}
