@@ -15,7 +15,7 @@ const SIDES = [["l", "links"], ["r", "rechts"]] as const;
 
 /** what the catalog offers per area (catalog.ts: TUBE_GROUPS, FITTING_FAMILIES, OUTSIDE_FINISH) */
 export const AREA_TEXT = {
-  inside: "Stahlrohr mit Dekor, Alu oder Holz · Beschläge in 8 Oberflächen",
+  inside: "Stahlrohr mit Dekor, Alu oder Holz · Beschläge in 9 Oberflächen",
   outside: "Alu- oder Edelstahlrohr · Beschläge Edelstahl",
 } as const;
 
