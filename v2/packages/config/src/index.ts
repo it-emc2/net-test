@@ -136,6 +136,8 @@ const EnvSchema = z.object({
   ROUTE_OSRM_URL: z.string().url().default("https://router.project-osrm.org"),
   /** Shared key for /api/offers/external/* (bau-formular). v2: required — unset means the routes are closed (legacy: open). */
   EXTERNAL_API_KEY: z.string().optional().transform((v) => v || undefined),
+  /** Own key of the read-only accounting API /api/accounting/v1/* (ADR 047). Header only; unset → those routes are closed. Opens nothing else. */
+  ACCOUNTING_API_KEY: z.string().optional().transform((v) => v || undefined),
   /** Magic API (shower product search, read-only). Login credentials only, no production fallback. */
   EXTERNAL_API_BASE: z.string().optional().transform((v) => v || undefined),
   EXTERNAL_API_USER: z.string().optional(),

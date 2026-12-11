@@ -802,3 +802,17 @@ Tests: `apps/web/test/hl-plan.test.ts`, `hl-konfigurator.test.tsx`, `hl-alt.test
 - The attachment counts towards the mail's limit of 10 files.
 
 Tests: `apps/server/test/offer-photos.test.ts`, `handlauf-plan.test.ts`, `offer-identity.test.ts`; `apps/web/test/hl-fotos.test.tsx`, `versand-senden.test.tsx`; `packages/domain/test/handlauf-plan-svg.test.ts`.
+
+## ADR 047 — Read-only accounting interface (owner, 2026-12-11)
+
+**Context.** The accounting agent reads offers out of PDFs. A wrong number there is worse than a missing one.
+
+**Decision.**
+1. Module `accounting`, routes `GET /api/accounting/v1/…` only (list/search, offer, calculation, financing, signed PDF). Nothing is written except the read log `accounting_reads` (who = key name, when, route, number / deal, result); a failing log write only warns.
+2. **Source of truth = the send record.** The newest successful `OfferSend` with frozen pricing; `version_id` = its `sendId`. Fallback: the stored `Offer` with its stored pricing, `version_id` = `offer:<nr>`; `source` names which. No price is ever recomputed from today's products or rates. A stored offer without pricing → `pricing_not_stored`.
+3. **Cents.** Every amount is an integer `Math.round(euros × 100)` of the engine value the document prints. Where a value cannot be given exactly it is `null` with a machine-readable reason — never a guess (hand-edited documents, AH not verifiable against the stored total, no `timeBreakdown`, unknown payment term, Kasse approval and Beihilfe not in the app).
+4. **Types.** BU, BWT, HL, BL from the frozen pricing (golden documents are the test oracle). AH only when the frozen offer recomputes to exactly the total stored at send time; AH calculation / financing and every other type → `unsupported_offer_type`.
+5. **Own key.** `ACCOUNTING_API_KEY` (optional; not set → 503 `not_configured`), header only (`Authorization: Bearer` or `X-API-Key`), constant-time compare, a key in the query string is refused. `EXTERNAL_API_KEY` does not open these routes and this key opens nothing else. Both headers are redacted in the log.
+6. **Final** = signed in the app (send record or completed signing request) and no newer number of the same variant signed. Paper signatures are not recorded → `final: false`.
+
+Spec: `docs/rewrite/ACCOUNTING-API.md`. Tests: `apps/server/test/accounting-api.test.ts`, `accounting-mapping.test.ts`.
