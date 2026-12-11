@@ -19,7 +19,7 @@ import { createSentAwarePricing, sentOfferRecorder } from "./modules/sends/index
 import { registerOfferNumbers } from "./modules/sends/index.js";
 import { registerAdmin } from "./modules/admin/index.js";
 import { registerCustomers } from "./modules/customers/index.js";
-import { registerBitrixRead, registerDealCustomer, registerMainContact } from "./modules/bitrix/index.js";
+import { registerBitrixRead, registerDealCustomer, registerLeadSources, registerMainContact, sourceNameCache } from "./modules/bitrix/index.js";
 import { BitrixClient } from "./integrations/bitrix.js";
 import { BitrixLog, PDF_LOG_APP, PdfLog } from "./platform/models.js";
 import { dealWrites } from "./integrations/bitrix-deal.js";
@@ -150,7 +150,10 @@ export async function registerApi(app: FastifyInstance, deps: ApiDeps) {
   // the public config tells the web app the feature exists (KASSENANTRAG-PLAN §13); absent = off
   await registerAdmin(app, { businessConfig, authSecret: cfg.AUTH_SECRET, secureCookie, publicFlags: cfg.KASSENANTRAG ? { KASSENANTRAG: true } : {} });
   await registerBitrixRead(app, bitrix);
-  const dealCustomer = await registerDealCustomer(app, bitrix);
+  // the Bitrix „Quelle“ (U-176): one copy of the source list for Kundendaten and the Hauptmenü
+  const sourceNames = sourceNameCache();
+  const dealCustomer = await registerDealCustomer(app, bitrix, { sourceNames });
+  await registerLeadSources(app, bitrix, sourceNames);
   await registerMainContact(app, { deals, forgetDealCustomer: (id) => dealCustomer.forget(id) });
   await registerSends(app, { deals });
   // read-only accounting API with its own key (ADR 047); KK_PAYMENT_THRESHOLD only where no signature tells the term

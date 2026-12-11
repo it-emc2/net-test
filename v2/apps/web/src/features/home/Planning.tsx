@@ -13,7 +13,7 @@ import {
   SWITCH_TEXT, customerName, keepSwitchPending, newCreationId, newTempKey, openSecondOffer, prefillNextOffer, readSwitchPending, relatedKey, relatedOfType,
   switchOutcomeOf, switchedPath, typeTitle, useOfferStore, variantsKey, type SecondOfferSource,
 } from "../offer/index.js";
-import { ahZoneMinutes, cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
+import { ahZoneMinutes, cancelled, chargeOf, clock, departure, enrichmentOf, enrichmentOfCustomer, enrichmentPatch, fullRouteHref, pause, phoneHref, prefill, routeHref, searchEntries, slotLabel, sourceIds, sourceLabel, slotNumbers, subtitle, todayModel, typeTone, type PlanningEntry, type TodayPayload } from "./planning-rules.js";
 import { Modal } from "./Modal.js";
 import { DealStart } from "./HomeSearch.js";
 import { OPEN_TEXT, decideOpen, variantPath, type OpenVariant } from "./open-rules.js";
@@ -299,6 +299,25 @@ function Notes({ e }: { e: PlanningEntry }) {
   );
 }
 
+/** U-176: the Bitrix „Quelle“ of the day's appointments, ONE ask for all of them, after the list is
+ *  shown; a failure or a slow answer only means no line (no retry, no error) */
+function useLeadSources(entries: readonly PlanningEntry[]) {
+  const ids = useMemo(() => sourceIds(entries), [entries]);
+  const q = useQuery({
+    queryKey: ["lead-sources", ids.deals.join(","), ids.contacts.join(",")],
+    queryFn: ({ signal }) => call("leadSources", { query: new URLSearchParams({ deals: ids.deals.join(","), contacts: ids.contacts.join(",") }).toString(), signal }),
+    enabled: ids.deals.length + ids.contacts.length > 0,
+    staleTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
+  return q.data;
+}
+
+/** „Quelle: …“ under the subtitle: muted like it, one line, the whole text as tooltip */
+function Source({ label }: { label: string }) {
+  if (!label) return null;
+  return <div data-testid="appt-source" title={`Quelle: ${label}`} className="truncate text-muted-foreground">Quelle: {label}</div>;
+}
+
 export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }) {
   const { q, live } = useToday();
   const [search, setSearch] = useState("");
@@ -309,6 +328,7 @@ export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }
   const shown = useMemo(() => searchEntries(entries, search), [entries, search]);
   // numbered on the whole day, so the search never changes a slot
   const slots = useMemo(() => slotNumbers(entries), [entries]);
+  const sources = useLeadSources(entries);
   const mark = (id: string) => setDone((d) => new Set(d).add(id));
   // a saved draft or offer of the deal hides „Termin hat nicht statt gefunden.“ (own database, once per deal)
   const checked = useRef(new Set<string>());
@@ -389,6 +409,7 @@ export function PlanningToday({ onPick }: { onPick: (e: PlanningEntry) => void }
                   <div className="grid min-w-0 content-start gap-1.5">
                     <div className={cn("text-[1.05rem] font-medium", off ? "text-muted-foreground line-through" : "text-foreground")}>{e.name || "Unbekannt"}</div>
                     <div className="text-muted-foreground">{subtitle(e)}</div>
+                    <Source label={sourceLabel(e, sources)} />
                     <span className="flex items-center gap-2"><MapPin aria-hidden className="size-5 shrink-0" />{e.address || "Ort unbekannt"}</span>
                     <span className="flex items-center gap-2"><Phone aria-hidden className="size-5 shrink-0" />{e.phone || "Keine Telefonnummer"}</span>
                     <span className={cn("flex items-center gap-2", !e.email && "text-muted-foreground")}><Mail aria-hidden className="size-5 shrink-0" />{e.email || "Keine E-Mail"}</span>

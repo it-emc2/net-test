@@ -185,6 +185,14 @@ export const DealPflegeSchema = z.object({
   source: z.enum(["deal", "contact"]).nullable(),
 });
 export type DealPflege = z.infer<typeof DealPflegeSchema>;
+/** the Bitrix „Quelle“ (U-176): the deal's SOURCE_ID, when empty the contact's. label: the name from
+ *  Bitrix's source list, the raw id when the name is unknown; from: whose field it is. Read only. */
+export const LeadSourceSchema = z.object({ id: z.string(), label: z.string(), from: z.enum(["deal", "contact"]) });
+export type LeadSource = z.infer<typeof LeadSourceSchema>;
+/** GET /api/bitrix/lead-sources?deals=…&contacts=… — per deal (its source or its contact's) and per
+ *  contact of an appointment without deal; an id without a source is missing from the map */
+export const LeadSourcesResponseSchema = z.object({ deals: z.record(z.string(), LeadSourceSchema), contacts: z.record(z.string(), LeadSourceSchema) });
+export type LeadSourcesResponse = z.infer<typeof LeadSourcesResponseSchema>;
 export const DealCustomerResponseSchema = z.object({
   dealId: z.string(),
   dealTitle: z.string(),
@@ -195,6 +203,9 @@ export const DealCustomerResponseSchema = z.object({
   /** the care level of deal/contact; always sent by the server — optional only so that an answer
    *  without it (older server, kept answer) still parses: missing = nothing known */
   pflege: DealPflegeSchema.optional(),
+  /** the Bitrix „Quelle“ (U-176); null: neither deal nor contact has one. Optional so that an older
+   *  answer still parses (missing = not known) */
+  leadSource: LeadSourceSchema.nullable().optional(),
   /** how the answer was made: one batch request, or the single calls after a failed batch */
   source: z.enum(["batch", "fallback"]),
   /** when Bitrix was asked (ISO); the server keeps the answer about a minute */
@@ -662,6 +673,8 @@ export const endpoints = {
   bitrixActivitiesToday: { method: "GET", path: "/api/bitrix/activities/today", response: z.looseObject({ byDealId: z.record(z.string(), z.looseObject({})).nullish() }) },
   /** planning panel: the deal with its contact (Anrede, e-mail, phone, address) — fills a new offer from an appointment */
   bitrixDeal: { method: "GET", path: "/api/bitrix/deal/:id", response: z.looseObject({ contact: z.looseObject({}).nullish() }) },
+  /** „Heutige Termine“: the Bitrix „Quelle“ of the day's deals and contacts in one go (U-176); query: deals=1,2&contacts=3 (each ≤ 50 ids) */
+  leadSources: { method: "GET", path: "/api/bitrix/lead-sources", response: LeadSourcesResponseSchema },
   bitrixContact: { method: "GET", path: "/api/bitrix/contact/:id", response: z.looseObject({ result: z.looseObject({}).nullish() }) },
   /** the deals of a Bitrix contact: { deals: [{ id, title }] } */
   bitrixContactDeals: { method: "GET", path: "/api/bitrix/contact/:id/deals", response: z.looseObject({ deals: z.array(z.looseObject({ id: z.string() })).nullish() }) },

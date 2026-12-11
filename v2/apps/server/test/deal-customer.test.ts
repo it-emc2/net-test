@@ -11,7 +11,8 @@ import { buildApp } from "../src/app.js";
 import { createToken } from "../src/platform/auth.js";
 import { connectDb, disconnectDb } from "../src/platform/db.js";
 import { BitrixClient, isRateLimited } from "../src/integrations/bitrix.js";
-import { registerBitrixRead, registerDealCustomer } from "../src/modules/bitrix/index.js";
+import { registerBitrixRead, registerDealCustomer, registerLeadSources, sourceNameCache } from "../src/modules/bitrix/index.js";
+import { idList, leadSourceOf, sourceNamesOf } from "../src/modules/bitrix/lead-source.js";
 import { dealCustomerBatch, fromBatch } from "../src/modules/bitrix/customer.js";
 import { pflegeFromDeal } from "../src/modules/bitrix/read.js";
 import { migrateErrorEventIndexes, sanitise } from "../src/platform/error-events.js";
@@ -46,10 +47,29 @@ const DEALS: Record<string, any> = {
   "4723": { ID: "4723", TITLE: "Deal unbekannt", CONTACT_ID: "7011", UF_CRM_1721202928: "9999" },
   "4724": { ID: "4724", TITLE: "Kontakt Liste", CONTACT_ID: "7012", UF_CRM_1721202928: false },
   "4725": { ID: "4725", TITLE: "Ohne Kontakt, Deal 2", CONTACT_ID: "0", UF_CRM_1721202928: ["2656"] },
+  // U-176 „Quelle“: SOURCE_ID of deal / contact
+  "4730": { ID: "4730", TITLE: "Quelle Deal", CONTACT_ID: "7020", SOURCE_ID: "WEB" },
+  "4731": { ID: "4731", TITLE: "Quelle Kontakt", CONTACT_ID: "7020", SOURCE_ID: "" },
+  "4732": { ID: "4732", TITLE: "Quelle unbekannt", CONTACT_ID: "7001", SOURCE_ID: "UC_NEU1" },
+  "4733": { ID: "4733", TITLE: "Quelle Kontakt 2", CONTACT_ID: "7021" },
 };
+CONTACTS["7020"] = { ID: "7020", NAME: "Quinn", LAST_NAME: "Quelle", ADDRESS: "Weg 3", SOURCE_ID: "CALL" };
+CONTACTS["7021"] = { ID: "7021", NAME: "Rita", LAST_NAME: "Ruf", ADDRESS: "Weg 4", SOURCE_ID: "RECOMMENDATION" };
+/** Bitrix's source list (crm.status.list, ENTITY_ID SOURCE), invented names */
+const SOURCE_LIST = [
+  { ID: "1", ENTITY_ID: "SOURCE", STATUS_ID: "WEB", NAME: "Website" },
+  { ID: "2", ENTITY_ID: "SOURCE", STATUS_ID: "CALL", NAME: "Anruf" },
+  { ID: "3", ENTITY_ID: "SOURCE", STATUS_ID: "RECOMMENDATION", NAME: "Empfehlung durch einen Bestandskunden mit sehr langem Namen" },
+];
 // switches per test
-const mode: { dealFails?: string; contactFailsInBatch?: boolean; limitedTimes?: number; batchRefused?: boolean; batchLimitedInside?: number; malformed?: boolean } = {};
+const mode: { dealFails?: string; contactFailsInBatch?: boolean; limitedTimes?: number; batchRefused?: boolean; batchLimitedInside?: number; malformed?: boolean; statusFails?: boolean; listFails?: boolean; contactListFails?: boolean } = {};
+const idsOf = (p: URLSearchParams) => [...p].filter(([k]) => k.startsWith("filter[@ID]")).map(([, v]) => v);
 const H: Record<string, Handler> = {
+  "crm.status.list": (p) => (mode.statusFails ? { error: "ACCESS_DENIED", error_description: "Access denied" } : { result: SOURCE_LIST.filter((s) => s.ENTITY_ID === p.get("filter[ENTITY_ID]")) }),
+  "crm.deal.list": (p) => (mode.listFails ? { error: "INTERNAL_SERVER_ERROR", error_description: "Internal server error" }
+    : { result: idsOf(p).filter((id) => DEALS[id]).map((id) => ({ ID: id, SOURCE_ID: DEALS[id].SOURCE_ID ?? null, CONTACT_ID: DEALS[id].CONTACT_ID })) }),
+  "crm.contact.list": (p) => (mode.contactListFails ? { error: "INTERNAL_SERVER_ERROR", error_description: "Internal server error" }
+    : { result: idsOf(p).filter((id) => CONTACTS[id]).map((id) => ({ ID: id, SOURCE_ID: CONTACTS[id].SOURCE_ID ?? null })) }),
   "crm.deal.get": (p) => {
     const id = p.get("id") ?? "";
     if (mode.dealFails === id) return { error: "INTERNAL_SERVER_ERROR", error_description: "Internal server error" };
@@ -96,7 +116,9 @@ beforeAll(async () => {
   stub = new BitrixStub(HANDLERS);
   await stub.start();
   const bx = new BitrixClient({ baseUrl: stub.base("v2"), minGapMs: 0, retryDelayMs: 1, logFailure: async () => {} });
-  app = await buildApp(cfg, { register: async (a) => { await registerBitrixRead(a, bx); await registerDealCustomer(a, bx, { now: () => clock }); } });
+  // one copy of the source list for both routes, as in compose.ts
+  const sourceNames = sourceNameCache({ now: () => clock });
+  app = await buildApp(cfg, { register: async (a) => { await registerBitrixRead(a, bx); await registerDealCustomer(a, bx, { now: () => clock, sourceNames }); await registerLeadSources(a, bx, sourceNames); } });
 }, 120000);
 afterAll(async () => { await app?.close(); await stub?.stop(); await disconnectDb(); await mongod?.stop(); });
 beforeEach(async () => {
@@ -116,6 +138,7 @@ describe("GET /api/deals/:dealId/customer — one Bitrix request per deal load",
       customer: { bitrixContactId: "7001", customerNumber: "7001", salutation: "Frau", firstName: "Erika", lastName: "Testkundin", company: "", email: "erika@example.test", phone: "+49 9281 000001", street: "Probeweg 3", city: "Teststadt", postalCode: "95000", state: "Bayern", country: "" },
       vermieter: { erforderlich: true, liegtVor: false },
       pflege: { grad: null, none: false, source: null }, // U-113: neither field answers it
+      leadSource: null, // U-176: neither deal nor contact has a source
     });
     const old = await get("/api/bitrix/deal/4711");
     expect(bitrixRequests()).toEqual(["crm.deal.get", "crm.contact.get"]);
@@ -149,7 +172,7 @@ describe("GET /api/deals/:dealId/customer — one Bitrix request per deal load",
     expect(await events()).toEqual([]);
   });
 
-  it("the batch as sent: four commands, later ones refer to earlier answers, halt=0, POST", async () => {
+  it("the batch as sent: four commands (+ the source list while none is kept, U-176), later ones refer to earlier answers, halt=0, POST", async () => {
     await get("/api/deals/4711/customer");
     const sent = stub.take("v2")[0]!;
     expect(sent.http).toBe("POST");
@@ -160,8 +183,9 @@ describe("GET /api/deals/:dealId/customer — one Bitrix request per deal load",
       "cmd[contact]": "crm.contact.get?id=$result[deal][CONTACT_ID]",
       "cmd[requisite]": "crm.requisite.list?filter[ENTITY_TYPE_ID]=3&filter[ENTITY_ID]=$result[deal][CONTACT_ID]&select[0]=ID&order[ID]=ASC",
       "cmd[address]": "crm.address.list?filter[ENTITY_TYPE_ID]=8&filter[ENTITY_ID]=$result[requisite][0][ID]&select[0]=*",
+      "cmd[sources]": "crm.status.list?filter[ENTITY_ID]=SOURCE",
     });
-    expect(dealCustomerBatch("4711")).toEqual(Object.fromEntries([...p].filter(([k]) => k.startsWith("cmd[")).map(([k, v]) => [k.slice(4, -1), v])));
+    expect(dealCustomerBatch("4711", true)).toEqual(Object.fromEntries([...p].filter(([k]) => k.startsWith("cmd[")).map(([k, v]) => [k.slice(4, -1), v])));
   });
 });
 
@@ -322,5 +346,125 @@ describe("the care level (U-113): the deal's field first, else the contact's", (
     expect(pflegeFromDeal(null, null)).toEqual({ grad: null, none: false, source: null });
     // a deal answer never mixes with the contact's: deal „keine“ beats a contact level
     expect(pflegeFromDeal({ UF_CRM_1721202928: "2652" }, { UF_CRM_1711021204: "1990" })).toEqual({ grad: null, none: true, source: "deal" });
+  });
+});
+
+const cmdsOf = (params: string) => Object.fromEntries([...new URLSearchParams(params)].filter(([k]) => k.startsWith("cmd[")).map(([k, v]) => [k.slice(4, -1), v]));
+
+describe("the Bitrix „Quelle“ in Kundendaten (U-176): no request of its own", () => {
+  it("the deal's source with its Bitrix name; the list rides in the same batch, later loads use the kept copy", async () => {
+    const r = await get("/api/deals/4730/customer");
+    expect(r.json().leadSource).toEqual({ id: "WEB", label: "Website", from: "deal" });
+    const [sent] = stub.take("v2");
+    expect(sent!.method).toBe("batch");
+    expect(cmdsOf(sent!.params).sources).toBe("crm.status.list?filter[ENTITY_ID]=SOURCE");
+    clock += 30 * 60_000; // within the hour: the kept list
+    expect((await get("/api/deals/4731/customer")).json().leadSource).toEqual({ id: "CALL", label: "Anruf", from: "contact" });
+    const [again] = stub.take("v2");
+    expect(cmdsOf(again!.params)).not.toHaveProperty("sources");
+    expect(Object.keys(cmdsOf(again!.params))).toEqual(["deal", "contact", "requisite", "address"]);
+  });
+
+  it("deal without source → the contact's", async () => {
+    expect((await get("/api/deals/4733/customer")).json().leadSource).toEqual({ id: "RECOMMENDATION", label: "Empfehlung durch einen Bestandskunden mit sehr langem Namen", from: "contact" });
+    expect(bitrixRequests()).toEqual(["batch"]);
+  });
+
+  it("an id the list does not know → the raw id", async () => {
+    expect((await get("/api/deals/4732/customer")).json().leadSource).toEqual({ id: "UC_NEU1", label: "UC_NEU1", from: "deal" });
+  });
+
+  it("the list fails inside the batch → the raw id, the customer as always, nothing recorded; the next load asks the list again", async () => {
+    mode.statusFails = true;
+    const r = await get("/api/deals/4730/customer");
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ source: "batch", customer: { firstName: "Quinn" }, leadSource: { id: "WEB", label: "WEB", from: "deal" } });
+    expect(bitrixRequests()).toEqual(["batch"]);
+    await settle();
+    expect(await events()).toEqual([]);
+    mode.statusFails = false;
+    await get("/api/deals/4731/customer");
+    const [next] = stub.take("v2");
+    expect(cmdsOf(next!.params)).toHaveProperty("sources");
+  });
+
+  it("the single calls after a refused batch: the source from the deal, no extra request for the list (raw id while none is kept)", async () => {
+    mode.batchRefused = true;
+    const r = await get("/api/deals/4730/customer");
+    expect(r.json()).toMatchObject({ source: "fallback", leadSource: { id: "WEB", label: "WEB", from: "deal" } });
+    expect(bitrixRequests()).toEqual(["batch", "crm.deal.get", "crm.contact.get"]);
+  });
+
+  it("rules: the mapping of deal, contact and list", () => {
+    const names = sourceNamesOf(SOURCE_LIST)!;
+    expect(leadSourceOf({ SOURCE_ID: "WEB" }, { SOURCE_ID: "CALL" }, names)).toEqual({ id: "WEB", label: "Website", from: "deal" });
+    for (const empty of [null, undefined, "", " ", false]) expect(leadSourceOf({ SOURCE_ID: empty }, { SOURCE_ID: "CALL" }, names)).toEqual({ id: "CALL", label: "Anruf", from: "contact" });
+    expect(leadSourceOf({ SOURCE_ID: "" }, null, names)).toBeNull();
+    expect(leadSourceOf(null, null, names)).toBeNull();
+    expect(leadSourceOf({ SOURCE_ID: "WEB" }, null, null)).toEqual({ id: "WEB", label: "WEB", from: "deal" });
+    expect(sourceNamesOf("kaputt")).toBeNull();
+    expect(sourceNamesOf([{ ENTITY_ID: "STATUS", STATUS_ID: "WEB", NAME: "Falsche Liste" }, { STATUS_ID: "X", NAME: " " }])!.size).toBe(0);
+    expect(idList("12, 12,abc,0,,3")).toEqual(["12", "3"]);
+    expect(idList(Array.from({ length: 60 }, (_, i) => i + 1).join(","))).toHaveLength(50);
+  });
+});
+
+describe("GET /api/bitrix/lead-sources — Heutige Termine (U-176): the whole day in one batch", () => {
+  it("deals (own source or their contact's) and contacts without deal: ONE batch with deals, contacts and the list", async () => {
+    const r = await get("/api/bitrix/lead-sources?deals=4730,4731,4711,9999&contacts=7020,7021,7003");
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({
+      deals: { "4730": { id: "WEB", label: "Website", from: "deal" }, "4731": { id: "CALL", label: "Anruf", from: "contact" } },
+      contacts: { "7020": { id: "CALL", label: "Anruf", from: "contact" }, "7021": { id: "RECOMMENDATION", label: "Empfehlung durch einen Bestandskunden mit sehr langem Namen", from: "contact" } },
+    });
+    const calls = stub.take("v2");
+    // 4711 has no source and its contact 7001 was not in the ask: one more contact list (7001 has none either)
+    expect(calls.map((c) => c.method)).toEqual(["batch", "crm.contact.list"]);
+    expect(idsOf(new URLSearchParams(calls[1]!.params))).toEqual(["7001"]);
+    expect(Object.keys(cmdsOf(calls[0]!.params))).toEqual(["deals", "contacts", "sources"]);
+    expect(cmdsOf(calls[0]!.params).deals).toBe("crm.deal.list?filter[@ID][0]=4730&filter[@ID][1]=4731&filter[@ID][2]=4711&filter[@ID][3]=9999&select[0]=ID&select[1]=SOURCE_ID&select[2]=CONTACT_ID");
+  });
+
+  it("a deal without source whose contact was not asked: one more contact list; within the hour no list in the batch", async () => {
+    await get("/api/bitrix/lead-sources?deals=4730");
+    stub.take("v2");
+    clock += 10 * 60_000;
+    const r = await get("/api/bitrix/lead-sources?deals=4733,4711");
+    expect(r.json()).toEqual({ deals: { "4733": { id: "RECOMMENDATION", label: "Empfehlung durch einen Bestandskunden mit sehr langem Namen", from: "contact" } }, contacts: {} });
+    const calls = stub.take("v2");
+    expect(calls.map((c) => c.method)).toEqual(["batch", "crm.contact.list"]);
+    expect(Object.keys(cmdsOf(calls[0]!.params))).toEqual(["deals"]);
+    expect(idsOf(new URLSearchParams(calls[1]!.params))).toEqual(["7021", "7001"]);
+  });
+
+  it("that second ask fails → those deals show nothing, the others still do", async () => {
+    mode.contactListFails = true;
+    const r = await get("/api/bitrix/lead-sources?deals=4730,4733");
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ deals: { "4730": { id: "WEB", label: "Website", from: "deal" } }, contacts: {} });
+  });
+
+  it("the deal list fails or Bitrix is down → 502 with a code (the Hauptmenü shows nothing); nothing kept", async () => {
+    mode.listFails = true;
+    const r = await get("/api/bitrix/lead-sources?deals=4730");
+    expect(r.statusCode).toBe(502);
+    expect(r.json().error).toMatchObject({ code: "BITRIX_UNAVAILABLE", requestId: expect.any(String) });
+    mode.listFails = false; mode.batchRefused = true;
+    expect((await get("/api/bitrix/lead-sources?deals=4730")).statusCode).toBe(502);
+  });
+
+  it("no ids, or only bad ones → no Bitrix request, empty maps", async () => {
+    for (const q of ["", "?deals=&contacts=", "?deals=abc,0&contacts=x"]) {
+      expect((await get(`/api/bitrix/lead-sources${q}`)).json()).toEqual({ deals: {}, contacts: {} });
+    }
+    expect(bitrixRequests()).toEqual([]);
+  });
+
+  it("the list kept by Kundendaten serves the Hauptmenü too (one copy)", async () => {
+    await get("/api/deals/4711/customer");
+    stub.take("v2");
+    const r = await get("/api/bitrix/lead-sources?deals=4730");
+    expect(r.json().deals["4730"].label).toBe("Website");
+    expect(Object.keys(cmdsOf(stub.take("v2")[0]!.params))).toEqual(["deals"]);
   });
 });
