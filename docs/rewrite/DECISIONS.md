@@ -814,5 +814,6 @@ Tests: `apps/server/test/offer-photos.test.ts`, `handlauf-plan.test.ts`, `offer-
 4. **Types.** BU, BWT, HL, BL from the frozen pricing (golden documents are the test oracle). AH only when the frozen offer recomputes to exactly the total stored at send time; AH calculation / financing and every other type → `unsupported_offer_type`.
 5. **Own key.** `ACCOUNTING_API_KEY` (optional; not set → 503 `not_configured`), header only (`Authorization: Bearer` or `X-API-Key`), constant-time compare, a key in the query string is refused. `EXTERNAL_API_KEY` does not open these routes and this key opens nothing else. Both headers are redacted in the log.
 6. **Final** = signed in the app (send record or completed signing request) and no newer number of the same variant signed. Paper signatures are not recorded → `final: false`.
+7. **MCP** (2026-12-11): `POST /api/accounting/mcp`, Streamable HTTP, stateless, JSON answers, official SDK `@modelcontextprotocol/server` (protocol 2026-07-28 plus 2025-era `initialize` clients); five read-only tools on the same functions as the routes (`queries.ts`), same key guard, one read-log row per tool call; no file tool.
 
-Spec: `docs/rewrite/ACCOUNTING-API.md`. Tests: `apps/server/test/accounting-api.test.ts`, `accounting-mapping.test.ts`.
+Spec: `docs/rewrite/ACCOUNTING-API.md`. Tests: `apps/server/test/accounting-api.test.ts`, `accounting-mapping.test.ts`, `accounting-mcp.test.ts`.

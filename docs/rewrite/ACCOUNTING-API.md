@@ -111,3 +111,35 @@ Below-threshold rule for unsigned Kassenkunde offers uses the **current** `KK_PA
 | `unsupported_offer_type` | 422 (hms, wd, …; AH calculation / financing) |
 | `pricing_not_stored` | 422 (stored offer without price) |
 | `not_configured` | 503 |
+
+## MCP
+
+The same five read operations as MCP tools, for agents that speak MCP. Code: `mcp.ts` (tools) on
+`queries.ts` (the functions the REST routes call too) — same JSON, same refusals, same key.
+
+| Item | Rule |
+|---|---|
+| Endpoint | `POST <app address>/api/accounting/mcp` |
+| Transport | Streamable HTTP, **stateless** (no session id, any machine answers), answers are `application/json` (no SSE) |
+| Protocol | `2026-07-28` (per-request `_meta`, `server/discover`) and 2025-era clients (`initialize`, e.g. `2025-11-25`), both through the official SDK `@modelcontextprotocol/server` |
+| Key | header `Authorization: Bearer <ACCOUNTING_API_KEY>` (or `X-API-Key`) on **every** request; missing / wrong → `401`, key not configured → `503`, both before any MCP handling; a request with an `Origin` header → `403` (server-to-server only) |
+| Not offered | `GET` / `DELETE` → `405`; `subscriptions/listen` → `404` / `-32601` (the tool list never changes); no resources, no prompts, no file download |
+| Read log | one `accounting_reads` row per tool call, route `/api/accounting/mcp#<tool>`, result `ok` or the error code |
+
+**Connect.** Configure the client with the URL `https://<app address>/api/accounting/mcp`, transport
+"Streamable HTTP" (sometimes "HTTP"), and a custom header `Authorization: Bearer <key>` where the key
+is the value of `ACCOUNTING_API_KEY` (taken from the secret store, never written into a prompt or file).
+
+| Tool | Arguments | Same as |
+|---|---|---|
+| `list_offers` | `deal_id` (Bitrix deal number, digits) | `GET /offers?deal_id=` |
+| `search_offers` | `customer` (2–100 chars), optional `from`, `to` (YYYY-MM-DD) | `GET /offers?customer=&from=&to=` |
+| `get_offer` | `offer_number`, optional `version_id`, `require_final` (boolean) | `GET /offers/:offerNumber` |
+| `get_calculation` | `offer_number`, optional `version_id`, `require_final` | `GET /offers/:offerNumber/calculation` |
+| `get_financing` | `offer_number`, optional `version_id`, `require_final` | `GET /offers/:offerNumber/financing` |
+
+Result: the REST answer as `structuredContent` plus the same JSON as one text block. A refusal is a
+tool result with `isError: true` and `{ "error": { "code", "message" } }` in both places (codes as in
+[Errors](#errors), except the HTTP-level `access_denied` / `not_configured`). Unknown arguments →
+`invalid_request`. An unknown tool name is a JSON-RPC error, not a tool result. Signed PDFs stay REST
+links (`documents[].url` of `get_offer`), fetched with the same key.
