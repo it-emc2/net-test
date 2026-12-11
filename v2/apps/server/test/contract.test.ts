@@ -817,6 +817,37 @@ describe("contract: send-offer — same mail, same Bitrix calls, same logs (no r
   const logs = async (coll: string, filter: Record<string, unknown>) =>
     (await db().collection(coll).find(filter, { projection: { _id: 0, createdAt: 0, updatedAt: 0 } }).sort({ _id: 1 }).toArray());
 
+  // Deliberate difference U-175 (owner work order 2026-12-11): v2 adds the sheet „Ablauf des Badumbaus.pdf“
+  // (src/public/assets/Email/ablauf-badumbau.pdf) to every Badumbau offer send — in the mail, the answer's
+  // attachmentNames, the EmailLog and, like the other presets, the Bitrix filing (file + „Anhänge:“ line).
+  // The old app has no such sheet. Checked to be there (exact bytes), then taken out of v2's side so that
+  // everything else must still be identical.
+  const ABLAUF = "Ablauf des Badumbaus.pdf";
+  const ABLAUF_B64 = readFileSync(ROOT + "src/public/assets/Email/ablauf-badumbau.pdf").toString("base64");
+  const ablaufAsLegacy = (o: Awaited<ReturnType<typeof sendBoth>>) => {
+    expect(o.legacy.res.body.attachmentNames ?? []).not.toContain(ABLAUF);
+    expect(o.v2.res.body.attachmentNames).toContain(ABLAUF);
+    o.v2.res.body.attachmentNames = o.v2.res.body.attachmentNames.filter((n: string) => n !== ABLAUF);
+    for (const m of o.v2.mails) {
+      const sheet = m.mail.attachments.filter((a: any) => a.filename === ABLAUF);
+      expect(sheet.map((a: any) => [a.contentType, a.content.toString("base64")])).toEqual([["application/pdf", ABLAUF_B64]]);
+      m.mail.attachments = m.mail.attachments.filter((a: any) => a.filename !== ABLAUF);
+    }
+    // the filing: one FILES entry [name, base64] (later entries move up one index) and the name in the comment
+    let filed = 0;
+    o.v2.calls = o.v2.calls.map((c) => {
+      if (c.method !== "crm.timeline.comment.add") return c;
+      const m = c.params.match(/&fields\[FILES\]\[(\d+)\]\[0\]=Ablauf des Badumbaus\.pdf&fields\[FILES\]\[\1\]\[1\]=([^&]*)/);
+      if (!m) return c;
+      filed++;
+      expect(m[2]!.replace(/ /g, "+")).toBe(ABLAUF_B64); // normCalls turned "+" into " "
+      const at = Number(m[1]);
+      const params = c.params.replace(m[0], "").replace(/fields\[FILES\]\[(\d+)\]/g, (s, i) => (Number(i) > at ? `fields[FILES][${Number(i) - 1}]` : s)).replace(`, ${ABLAUF}`, "");
+      return { ...c, params };
+    });
+    expect(filed).toBe(1);
+  };
+
   it("validation: missing 'to', invalid payload JSON, wrong edited-DOCX extension", async () => {
     for (const f of [{ subject: "x" }, { to: "k@test.local", payload: "{kaputt" },
       { to: "k@test.local", payload: "{}", editedDocx: { filename: "a.pdf", content: "x" } }] as Record<string, Field>[]) {
@@ -836,6 +867,7 @@ describe("contract: send-offer — same mail, same Bitrix calls, same logs (no r
     });
     expect(o.v2.res.status, JSON.stringify(o.v2.res.body).slice(0, 400)).toBe(200);
     expect(o.v2.mails).toHaveLength(1);
+    ablaufAsLegacy(o); // U-175
     expectSameResult(o);
     const view = mailView(o.v2.mails[0], norm);
     // offer number from the payload wins over the form field (legacy rule); vollmacht excluded
@@ -845,7 +877,8 @@ describe("contract: send-offer — same mail, same Bitrix calls, same logs (no r
     expect(o.v2.calls.map((c) => c.method)).toEqual(expect.arrayContaining(["crm.deal.update", "crm.timeline.comment.add"]));
     const el = (await logs("emaillogs", {})).map((e) => ({ ...e, body: norm(e.body) }));
     expect(el).toHaveLength(2);
-    expect(el[1]).toEqual(el[0]);
+    expect(el[1]!.attachmentNames).toContain(ABLAUF); // U-175: v2's log lists the sheet as well
+    expect({ ...el[1], attachmentNames: el[1]!.attachmentNames.filter((n: string) => n !== ABLAUF) }).toEqual(el[0]);
     const sends = await logs("emailsends", { dealId: "9011" });
     expect(sends[0]).toMatchObject({ inFlightUntil: null, offerNumber: expect.any(String) });
   }, 90000);
@@ -869,6 +902,7 @@ describe("contract: send-offer — same mail, same Bitrix calls, same logs (no r
     await db().collection("useractionlogs").deleteMany({ event: "offer_bitrix_only" });
     const o = await sendBoth({ bitrixOnly: "1", subject: "Nur Bitrix", offerNumber: "ANG-T-3", offerType: "bu", payload: JSON.stringify(BU), dealId: "9011", body: "Link: {{SIGN_LINK}}" });
     expect(o.v2.mails).toHaveLength(0);
+    ablaufAsLegacy(o); // U-175: filed with the other presets
     expectSameResult(o);
     const ev = await logs("useractionlogs", { event: "offer_bitrix_only" });
     expect(ev).toHaveLength(2);
@@ -893,6 +927,7 @@ describe("contract: send-offer — same mail, same Bitrix calls, same logs (no r
       editedDocx: { filename: "Angebot bearbeitet.docx", content: "PK-fake-docx" } });
     expect(o.v2.res.status, JSON.stringify(o.v2.res.body).slice(0, 400)).toBe(200);
     expect(o.legacy.res.status).toBe(200);
+    ablaufAsLegacy(o); // U-175: the sheet goes along with a hand-edited offer too
     // intended difference: the customer would sign the standard rendering without the edits
     // (audit signing S-02) → v2 creates no signing request and drops the sentence with the link
     expect(o.v2.res.body).toMatchObject({ ok: true, signingLink: "off-hand-edited" });

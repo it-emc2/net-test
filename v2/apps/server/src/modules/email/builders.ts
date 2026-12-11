@@ -124,3 +124,16 @@ export function getPresetAttachments(assetsDir: string, exclude: Set<string>, is
     .map((p) => ({ filename: p.filename, path: join(assetsDir, "Email", p.filename) }))
     .filter((p) => existsSync(p.path));
 }
+
+/** U-175 (owner work order 2026-12-11): the one-page sheet „Ablauf des Badumbaus“ goes with every
+ *  Badumbau offer mail unless taken out in the Versand step (id in `excludePreset`). Stored as
+ *  `Email/ablauf-badumbau.pdf` next to the other presets; the customer sees the name below. */
+export const ABLAUF_ID = "ablauf_bu";
+export const ABLAUF_FILE = "ablauf-badumbau.pdf";
+export const ABLAUF_NAME = "Ablauf des Badumbaus.pdf";
+/** The sheet for this mail, or why not: `missing` — wanted but not on the server (the mail goes without it). */
+export function getAblaufAttachment(assetsDir: string, exclude: Set<string>, offerType: unknown): { attachment: { filename: string; path: string } | null; missing: boolean } {
+  if (String(offerType || "").trim().toLowerCase() !== "bu" || exclude.has(ABLAUF_ID)) return { attachment: null, missing: false };
+  const path = join(assetsDir, "Email", ABLAUF_FILE);
+  return existsSync(path) ? { attachment: { filename: ABLAUF_NAME, path }, missing: false } : { attachment: null, missing: true };
+}

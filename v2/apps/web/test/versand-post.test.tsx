@@ -126,7 +126,7 @@ function shown() {
   });
 }
 /** the recording, in the words and marks of the React page */
-function expected(v: View) {
+function expected(v: View, type: string) {
   const p = v.post;
   return {
     tab: v.tab, mailShown: v.tab === "mail",
@@ -137,7 +137,8 @@ function expected(v: View) {
       fields: Object.fromEntries(Object.entries(p.fields).map(([k, f]) => [k, { value: f.value.trim(), invalid: k === "deal" && f.invalid && !f.value.trim() }])),
       files: p.files, send: p.send, status: p.status,
     },
-    mailFiles: v.attachments.map((t) => t.name),
+    // U-175 (owner work order 2026-12-11): the mail of a Badumbau offer also lists „Ablauf des Badumbaus“ — the letter does not
+    mailFiles: [...v.attachments.map((t) => t.name), ...(type === "bu" ? ["Ablauf des Badumbaus.pdf"] : [])],
     release: v.release ? { title: v.release.title, text: tight(v.release.text), note: v.release.note, buttons: [...v.release.buttons].sort() } : null,
     live: v.live ? { title: v.live.title, texts: v.live.texts.map(tight), buttons: [...v.live.buttons].sort() } : null,
     ask: v.ask ? { ...v.ask, message: v.ask.message.replace(/(\d\d:\d\d):\d\d/, "$1:00") } : null,
@@ -191,7 +192,7 @@ describe("the letter does what today's UI does", () => {
     await screen.findByTestId("zf-post");
     const user = userEvent.setup({ applyAccept: false });
     for (const p of s.pre) await act(p, user);
-    await waitFor(() => expect(shown()).toEqual(expected(s.view)));
+    await waitFor(() => expect(shown()).toEqual(expected(s.view, s.type)));
     for (const a of s.acts) {
       seen = []; before = structuredClone(offer());
       for (const m of ["error", "success", "warning", "info"] as const) vi.mocked(toast[m]).mockClear();
@@ -204,7 +205,7 @@ describe("the letter does what today's UI does", () => {
         return r;
       });
       await waitFor(() => expect(mask(seen)).toEqual(mask(want)), { timeout: 3000 });
-      await waitFor(() => expect(shown()).toEqual(expected(a.view)));
+      await waitFor(() => expect(shown()).toEqual(expected(a.view, s.type)));
       const toasts = (["error", "success", "warning", "info"] as const).flatMap((m) => vi.mocked(toast[m]).mock.calls.map((c) => [m === "warning" ? "warn" : m, String(c[0]), String((c[1] as Obj | undefined)?.description ?? "")]));
       expect(mask(toasts).sort()).toEqual(mask(a.toasts).sort());
       // stored: today's page writes the Checkliste defaults along with the send state; here only what the send says
