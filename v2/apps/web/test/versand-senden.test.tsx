@@ -146,13 +146,20 @@ function hpNow(hp: View["hp"], price: Obj | undefined): View["hp"] {
   return { ...hp, rows: hp.rows.filter((r) => now.has(r.key)).map((r) => ({ ...r, text: `${now.get(r.key)!.question} Ist das korrekt?` })) };
 }
 /** the recording, with today's words replaced where React says it differently on purpose */
-function expected(v: View, price?: Obj): Partial<View> {
+/** U-175 (owner work order 2026-12-11): a Badumbau mail also lists „Ablauf des Badumbaus“ — after the default attachments, before own files */
+function withAblauf(v: View, type: string): Pick<View, "attachments" | "count"> {
+  if (type !== "bu") return { attachments: v.attachments, count: v.count };
+  const at = v.attachments.findIndex((t) => t.meta.startsWith("Hinzugefügt")), list = [...v.attachments];
+  list.splice(at === -1 ? list.length : at, 0, { name: "Ablauf des Badumbaus.pdf", meta: "Ablauf des Badumbaus (PDF)" });
+  return { attachments: list, count: `${list.length} Dateien` };
+}
+function expected(v: View, price?: Obj, type = ""): Partial<View> {
   const status = !v.status ? null : "log" in v.status ? { log: v.status.log.map(([k, t]) => [k, ours(t)] as Line) } : { type: v.status.type, text: ours(v.status.text) };
   const out: Partial<View> = { step: v.step, hp: hpNow(v.hp, price), ask: v.ask, stage: v.stage ? { ...v.stage, title: unicon(v.stage.title), body: unicon(v.stage.body) } : null };
   if (v.step !== "Zusammenfassung") return out;
   return { ...out, send: { ...v.send, label: v.docx.remove ? v.send.label : v.send.label.replace("Geänderte DOCX senden", "An Kunden senden") } as View["send"], docx: v.docx,
     // U-024: the button "Nur in Bitrix ablegen" and the list "Nur für Bitrix" are gone — not compared
-    attachments: v.attachments, count: v.count, deal: v.deal, note: v.note, status, versand: unicon(v.versand) };
+    ...withAblauf(v, type), deal: v.deal, note: v.note, status, versand: unicon(v.versand) };
 }
 const comparable = (v: Partial<View>) => ({ ...v, ...(v.versand ? { versand: clock(v.versand) } : {}), ...(v.send ? { send: { label: v.send.label, disabled: v.send.disabled } } : {}) });
 
@@ -192,7 +199,7 @@ describe("sending does what today's UI does", () => {
     const user = userEvent.setup({ applyAccept: false });
     // the recorded offer already holds what the steps before stored (ticks, deal number); what is only remembered on the page is done again
     for (const [k, a] of s.pre as [string, string][]) if (k !== "doc") await act(k, a, user);
-    await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(s.view, s.price))));
+    await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(s.view, s.price, s.type))));
     for (const a of s.acts) {
       const [kind, x] = a.act;
       seen = []; before = structuredClone(offer());
@@ -207,7 +214,7 @@ describe("sending does what today's UI does", () => {
         return r;
       });
       await waitFor(() => expect(mask(seen)).toEqual(mask(want)), { timeout: 3000 });
-      await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(a.view, s.price))));
+      await waitFor(() => expect(comparable(shown(router))).toEqual(comparable(expected(a.view, s.price, s.type))));
       const toasts = (["error", "success", "warning", "info"] as const).flatMap((m) => vi.mocked(toast[m]).mock.calls.map((c) => [m === "warning" ? "warn" : m, String(c[0]), String((c[1] as Obj | undefined)?.description ?? "")]));
       expect(mask(toasts).sort()).toEqual(mask(a.toasts).sort());
       // stored: today's page writes the Checkliste defaults along with the send state; here only what the send says
@@ -320,6 +327,21 @@ describe("sending — rules and what goes beyond the recordings", () => {
     // the cart is filed under its dated name, not the server's download name (owner 2026-12-01)
     expect(r.files.bitrixDocs).toEqual(["ANGEBOT_TEST.docx", "Hassmann_Warenkorb_<number>_<stamp>.csv", "Kalkulation_TEST.pdf"]);
     expect([r.fields.includeProductImages, "bitrixOnly" in r.fields, "excludeProductImageIds" in r.fields]).toEqual(["", false, false]);
+  });
+
+  it("U-175: „Ablauf des Badumbaus“ left in the list is not excluded (the server attaches it)", async () => {
+    const user = await ready();
+    await sendAll(user);
+    await screen.findByTestId("zf-sent");
+    expect(JSON.parse(seen.find((x) => x.path === "/api/email/send-offer")!.fields.excludePreset)).not.toContain("ablauf_bu");
+  });
+
+  it("U-175: „Ablauf des Badumbaus“ taken out of the list goes to the server as excluded", async () => {
+    const user = await ready();
+    await user.click(within(screen.getByTestId("zf-mail-files")).getByRole("button", { name: "Ablauf des Badumbaus.pdf entfernen" }));
+    await sendAll(user);
+    await screen.findByTestId("zf-sent");
+    expect(JSON.parse(seen.find((x) => x.path === "/api/email/send-offer")!.fields.excludePreset)).toContain("ablauf_bu");
   });
 
   it("two taps on send start one send", async () => {

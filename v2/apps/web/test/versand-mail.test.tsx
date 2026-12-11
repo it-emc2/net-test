@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
-import { BONUS_LINE, attachments, bodyDefault, bonusKey, bonusNeuFor, bodyHtml, excluded, greetingLine, keptBody, mailChanges, subjectDefault, touchedOf, withBonusLine } from "../src/features/steps/versand/mail-rules.js";
+import { ABLAUF_ID, BONUS_LINE, ablaufRemoved, attachments, bodyDefault, bonusKey, bonusNeuFor, bodyHtml, excluded, greetingLine, keptBody, mailChanges, subjectDefault, touchedOf, withBonusLine } from "../src/features/steps/versand/mail-rules.js";
 import reference from "./fixtures/versand-mail.json" with { type: "json" };
 import { BASE, fakeServer, openMore, renderApp } from "./helpers.js";
 import { choiceControl, choose, chosenValue } from "./controls.js";
@@ -30,6 +30,10 @@ const pick = (p: Obj) => ({ mail: p.mail, auftragId: p.auftragId, docSelection: 
 /** the offer of a scenario; today's UI writes a number of the moment into every text — here it is ONE number */
 const offerOf = (s: Scenario): Obj => { const o: Obj = structuredClone(BASES[s.type]!); for (const [k, v] of Object.entries(s.offer)) { if (v === "<removed>") delete o[k]; else o[k] = structuredClone(v); } return JSON.parse(JSON.stringify(o).replace(NUM, NUMBER)); };
 const offer = () => useOfferStore.getState().offer as unknown as Obj;
+/** Deliberate difference U-175 (owner work order 2026-12-11): a Badumbau mail also lists the sheet
+ *  „Ablauf des Badumbaus“ after the recorded attachments (none of the recordings takes it out). */
+const ABLAUF_ROW = { name: "Ablauf des Badumbaus.pdf", meta: "Ablauf des Badumbaus (PDF)", fixed: false };
+const asNow = (type: string, v: View): View => (type !== "bu" ? v : { ...v, attachments: [...v.attachments, ABLAUF_ROW], count: `${Number.parseInt(v.count, 10) + 1} Dateien` });
 
 beforeEach(() => {
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:test/1");
@@ -71,7 +75,7 @@ describe("the mail form shows and stores what today's UI does", () => {
       await open(s, payload);
       useOfferStore.getState().remember("mailBonusNeuAt", { flag: false, key: bonusKey(offer(), false) });
     } else await open(s);
-    await waitFor(() => expect(shown()).toEqual(s.view));
+    await waitFor(() => expect(shown()).toEqual(asNow(s.type, s.view)));
     const user = userEvent.setup(), before = structuredClone(offer());
     for (const a of s.acts) {
       const [kind, x, f, v] = a.act;
@@ -84,7 +88,7 @@ describe("the mail form shows and stores what today's UI does", () => {
       else if (kind === "ap") choose(choiceControl("Ansprechpartner"), x!); // U-174: our own list / chips
       else if (kind === "stamp") { openMore(); await user.click(screen.getByRole("button", { name: "Angebot: DOCX" })); } // U-024: the studio is in "Mehr Optionen"
       else useOfferStore.getState().patch("Kundendaten" as never, { [f!]: v } as never); // a change made on Kundendaten
-      await waitFor(() => expect(shown()).toEqual(a.view));
+      await waitFor(() => expect(shown()).toEqual(asNow(s.type, a.view)));
       // a text that only got the offer's new number is "unchanged" in the recording (every number reads <number> there)
       const diff = changed(pick(before), pick(offer())), was = mask(pick(before)) as Obj, now = mask(pick(offer())) as Obj;
       for (const k of Object.keys(diff)) if (k !== "offerNumber" && same(was[k], now[k])) delete diff[k];
@@ -144,5 +148,40 @@ describe("the mail form — rules and what goes beyond the recordings", () => {
     expect(attachments({ activeOffer: "ah", Kundendaten: { payer: "Selbstzahler" } }).map((a) => a.id)).toEqual(["angebot", "flyer_ah", "barrierefrei", "agb_ah", "zusatzblatt_ah"]);
     expect(excluded({ activeOffer: "bu", docSelection: { abtretung: false } }, ["vollmacht"])).toEqual(["abtretung", "vollmacht"]);
     expect(excluded({ activeOffer: "ah", docSelection: { abtretung: false } }, ["agb_ah"])).toEqual(["agb_ah"]);
+  });
+
+  it("U-175: Badumbau (Kasse and Selbstzahler) lists „Ablauf des Badumbaus“ by default; removed it is gone and excluded; other types never", () => {
+    const ids = (o: Obj, removed: string[] = []) => attachments(o, removed).map((a) => a.id);
+    for (const payer of ["Kassenkunde", "Selbstzahler"]) {
+      const bu = { activeOffer: "bu", Kundendaten: { payer } };
+      expect(ids(bu)).toContain(ABLAUF_ID);
+      expect(attachments(bu).at(-1)).toEqual({ id: ABLAUF_ID, name: "Ablauf des Badumbaus.pdf", meta: "Ablauf des Badumbaus (PDF)", fixed: false });
+      expect(ids(bu, [ABLAUF_ID])).not.toContain(ABLAUF_ID);
+      expect(excluded(bu, [ABLAUF_ID])).toContain(ABLAUF_ID); // what the send carries as `excludePreset`
+      expect([ablaufRemoved(bu, []), ablaufRemoved(bu, [ABLAUF_ID])]).toEqual([false, true]);
+    }
+    expect(ids({ Kundendaten: {} })).toContain(ABLAUF_ID); // no type stored: Badumbau (as everywhere in the step)
+    for (const type of ["bwt", "ah", "hl", "bl", "hms", "wd"]) {
+      expect(ids({ activeOffer: type, Kundendaten: { payer: "Kassenkunde" } }), type).not.toContain(ABLAUF_ID);
+      expect(ablaufRemoved({ activeOffer: type }, [ABLAUF_ID]), type).toBe(false);
+    }
+  });
+
+  it("U-175: the sheet is taken out with its button, remembered in `mailRemoved`, and put back", async () => {
+    const user = userEvent.setup();
+    await open(kunde);
+    const sec = screen.getByTestId("zf-mail");
+    await waitFor(() => expect(shown().count).toBe("5 Dateien"));
+    expect(screen.queryByTestId("zf-mail-ablauf-back")).toBeNull();
+    await user.click(within(sec).getByRole("button", { name: "Ablauf des Badumbaus.pdf entfernen" }));
+    await waitFor(() => expect(shown().attachments.map((a) => a.name)).not.toContain("Ablauf des Badumbaus.pdf"));
+    expect(shown().count).toBe("4 Dateien");
+    expect(useOfferStore.getState().scratch.mailRemoved).toEqual([ABLAUF_ID]);
+    expect(screen.getByTestId("zf-mail-ablauf-back").textContent).toBe("Ablauf des Badumbaus wieder anhängen");
+    await user.click(screen.getByTestId("zf-mail-ablauf-back"));
+    await waitFor(() => expect(shown().attachments.at(-1)).toEqual(ABLAUF_ROW));
+    expect(shown().count).toBe("5 Dateien");
+    expect(useOfferStore.getState().scratch.mailRemoved).toEqual([]);
+    expect(screen.queryByTestId("zf-mail-ablauf-back")).toBeNull();
   });
 });
