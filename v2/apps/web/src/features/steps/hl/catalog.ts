@@ -6,7 +6,12 @@
 //  - an entry = one product in one family, with the areas (innen / außen) it is offered for and a
 //    label; FF_SL01 (Zuschnitt) is an entry of two tube families but never offered as a tube
 //  - the key of an entry (`family::productId::label`) is what the stored configurator state uses
-//  - fittings for innen come in 8 finishes, read from the product id's 2-digit suffix
+//  - fittings for innen come in 9 finishes, read from the product id's 2-digit suffix
+//  - Edelstahl indoors (U-177, Flexofit 2026-12): the Edelstahl fittings FF_H07 W07 F07 D07 B07 S07
+//    keep their entry „Beschläge Edelstahl außen“ (area außen, key unchanged) and get a SECOND entry
+//    in the matching innen family (area innen), so innen offers them as the finish „Edelstahl
+//    gebürstet“ like every other finish (finish chips, „Weitere Beschläge“, the planner). The
+//    Edelstahl material (E…, KE…, KFS…, A06, S0001: Stützen, Auflagen, Wandanschlüsse) stays außen.
 export interface Product { productId: string; name?: string | null; price?: number | null; [k: string]: unknown }
 export interface Entry { product: Product; family: string; areas: ("inside" | "outside")[]; label: string }
 
@@ -14,8 +19,13 @@ const FINISH_BY_SUFFIX: Record<string, string> = {
   "02": "Schwarz", "03": "Chrom glanz", "04": "Chrom matt", "05": "Messing brüniert", "06": "Weiß",
   "07": "Edelstahl gebürstet", "09": "Messing hochglanz", "10": "Anthrazit", "11": "Nickel gebürstet",
 };
-/** the 8 selectable innen finishes, in display order */
-export const INNEN_FINISHES = ["Schwarz", "Chrom glanz", "Chrom matt", "Messing brüniert", "Weiß", "Messing hochglanz", "Anthrazit", "Nickel gebürstet"] as const;
+/** the 9 selectable innen finishes, in display order („Edelstahl gebürstet“ last: added 2026-12, U-177) */
+export const INNEN_FINISHES = ["Schwarz", "Chrom glanz", "Chrom matt", "Messing brüniert", "Weiß", "Messing hochglanz", "Anthrazit", "Nickel gebürstet", "Edelstahl gebürstet"] as const;
+/** the Edelstahl fittings (suffix 07) → the innen family they are also offered in (U-177) */
+const EDELSTAHL_INNEN: Record<string, string> = {
+  FF_H07: "Handlaufhalter innen", FF_W07: "Wandabschlussbogen innen", FF_F07: "Flexo-Gelenk innen",
+  FF_D07: "Decken-/Wand-/Bodenplatte innen", FF_B07: "90-Grad-Bogen innen", FF_S07: "Sonderabschluss innen",
+};
 /** tube families are priced per metre */
 export const TUBE_FAMILIES = ["Aluminiumrohr 35mm", "Stahlrohr 35mm", "Massivholz"] as const;
 /** fitting families that carry a finish */
@@ -24,6 +34,12 @@ export const OUTSIDE_FITTING_FAMILIES = ["Beschläge Edelstahl außen", "Materia
 /** the tube tabs per area, in order */
 export const TUBE_GROUPS: Record<"inside" | "outside", readonly string[]> = { inside: ["Aluminiumrohr 35mm", "Stahlrohr 35mm", "Massivholz"], outside: ["Aluminiumrohr 35mm"] };
 export const OUTSIDE_FINISH = "Edelstahl gebürstet";
+
+/** internal advice shown where a tube decor is chosen (never stored, never printed) — U-177 */
+export const TUBE_NOTES: Record<string, string> = {
+  FF_53: "Sieht Edelstahl ähnlich, ist aber nicht identisch (Hinweis Flexofit).",
+};
+export const tubeNote = (p: Product | undefined): string => TUBE_NOTES[String(p?.productId || "").toUpperCase()] ?? "";
 
 /** finish of a fitting from its FF_<letters><2 digits> id */
 export function finishOf(p: Product): string {
@@ -77,7 +93,11 @@ export function familyEntriesFor(p: Product): Entry[] {
   else if (/^FF_3/i.test(id)) add("Massivholz", ["inside"]);
   else if (/^FF_(?:5[0-9]|6[0-6]|7[1-7]|8[2-5])$/i.test(id)) add("Aluminiumrohr 35mm", ["inside", "outside"]);
   else if (id === "FF_69") add("Aluminiumrohr 35mm", ["inside", "outside"]);
-  else if (/^FF_H07$|^FF_W07$|^FF_F07$|^FF_D07$|^FF_B07$|^FF_S07$/i.test(id)) add("Beschläge Edelstahl außen", ["outside"]);
+  else if (/^FF_H07$|^FF_W07$|^FF_F07$|^FF_D07$|^FF_B07$|^FF_S07$/i.test(id)) {
+    add("Beschläge Edelstahl außen", ["outside"]);
+    const innen = EDELSTAHL_INNEN[id.toUpperCase()];
+    if (innen) add(innen, ["inside"]);
+  }
   else if (/^FF_E|^FF_KE|^FF_KFS|^FF_A06$|^FF_S0001$/i.test(id)) add("Material Edelstahl außen", ["outside"]);
   else if (/^FF_H/i.test(id)) add("Handlaufhalter innen", ["inside"]);
   else if (/^FF_W/i.test(id)) add("Wandabschlussbogen innen", ["inside"]);
