@@ -14,6 +14,7 @@
 //    equipment unanswered or an existing shower without a reason, the care situation unanswered (who
 //    helps; how often while someone helps — owner 2026-12-04), and
 //    a like-for-like replacement (kassenantrag-rules.ts likeForLike). Absent for every other offer
+import { BADOLUX_BASE, hasBadoluxTray } from "@oc/pricing";
 import { markupView } from "../markup/rules.js";
 import { answersOf, asksFrequency, asksSecondPerson, likeForLike, showerExists, type Answers as KaAnswers } from "../kundendaten/kassenantrag-rules.js";
 import { NONE_TEXT, isNone, type NoneCat } from "../optional/none.js";
@@ -70,6 +71,8 @@ export interface Selection {
   material(category: string): boolean;
   trayEnabled(): boolean;
   accessory(name: string): boolean;
+  /** the catalogue tray is a Badolux tray (DW…): Unterbau instead of Stelzlager (management order 2026-12-11) */
+  badoluxTray(): boolean;
   daLines(): { articleNumber?: string }[];
   daVigour(): boolean;
   daConfigured(): boolean;
@@ -146,7 +149,10 @@ export const RULES: readonly Rule[] = [
     test: () => "Alte Duschwanne wird entfernt, aber keine neue Duschwanne im Angebot." },
   { id: "duschwanne-zubehoer", group: "material", target: "Duschwanne", title: "Zubehör zur Duschwanne vollständig", severity: "rot",
     applies: ({ sel }) => sel.trayEnabled(),
-    test: ({ sel }) => TRAY_ACC.filter(([name]) => !sel.accessory(name)).map(([, label]) => `Nicht gewählt: ${label}.`) },
+    // Badolux tray: no Stelzlager to tick — its Unterbau must be in the material instead
+    test: ({ sel }) => TRAY_ACC.flatMap(([name, label]) =>
+      name === "stelzlager" && sel.badoluxTray() ? BADOLUX_BASE.filter((b) => !sel.priced(b.productId)).map((b) => `Unterbau fehlt im Material: ${b.name} (${b.productId}).`)
+      : sel.accessory(name) ? [] : [`Nicht gewählt: ${label}.`]) },
   { id: "wandverkleidung-vollstaendig", group: "material", target: "Wandverkleidung", title: "Wandverkleidung vollständig", severity: "rot",
     applies: ({ sel }) => sel.ticked("wvEnabled"),
     test: ({ sel, materials }) => {
@@ -274,6 +280,7 @@ export function selectionOf(offer: Fields, price: Price | null | undefined): Sel
     material: (category) => hasCategory(matLines, category),
     trayEnabled: () => dw.trayEnabled === true,
     accessory: (name) => !!dw[name],
+    badoluxTray: () => hasBadoluxTray(dw),
     daLines: () => (da.configEnabled === false ? [] : daStored),
     daVigour: () => daStored.length > 0 && states.some((s) => String(s?.__supplier || "").toUpperCase() !== "BADOLUX"),
     daConfigured: () => daStored.length > 0,

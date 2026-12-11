@@ -14,7 +14,7 @@ import { useOfferField, useOfferStore } from "../../offer/index.js";
 import { arbeitenChanges } from "../arbeiten/rules.js";
 import { SeriesPictures } from "./SeriesPictures.js";
 import {
-  ACCESSORIES, COLORS, LINE_DEFAULTED, LINE_TEXT, accessoryText, changeSize, cheaper, chooseLine, colorImage, customItem, isSlate, lineOf, pickTray, priceText, searches,
+  ACCESSORIES, COLORS, LINE_DEFAULTED, LINE_TEXT, UNTERBAU, accessoryText, badoluxBase, changeSize, cheaper, chooseLine, colorImage, customItem, isSlate, lineOf, pickTray, priceText, searches,
   stepQty, stockText, summary, switchTray, toggleAccessory, trayExtras, trayFootprint, trayImage, trayOn, trayTitle, type Line, type Tray,
 } from "./rules.js";
 
@@ -247,10 +247,20 @@ function Chosen({ line, tray }: { line: Line; tray: Tray | undefined }) {
 function Accessories({ line }: { line: Line }) {
   const dw = useOfferStore((s) => (s.offer as Record<string, any> | null)?.duschwanne as Fields | undefined) ?? {};
   const qty = String(dw.stelzlagerQty ?? "8");
+  const base = badoluxBase(dw);
   return (
     <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
       <legend className="mb-1.5 p-0 font-semibold">Zubehör</legend>
       {ACCESSORIES.map((a) => {
+        // Badolux tray: no Stelzlager to choose — the Unterbau it always comes with, read-only
+        if (a.name === "stelzlager" && base) {
+          return (
+            <div key="unterbau" data-testid="acc-unterbau" className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-primary bg-card px-4 py-2">
+              <Tick aria-hidden className="size-5 shrink-0 text-primary" strokeWidth={3} />
+              <span className="grid"><span data-part="caption" className="font-bold">{UNTERBAU.caption}</span><small data-part="small" className="text-muted-foreground">{UNTERBAU.small}</small></span>
+            </div>
+          );
+        }
         const on = !!dw[a.name];
         const text = accessoryText(a, line);
         return (

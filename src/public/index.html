@@ -4481,7 +4481,14 @@ button.dm-btn-danger:focus-visible {
               <div class="dw-acc dw-tray-only">
                 <label class="image-check" data-product-id="AGD9060"><input type="checkbox" name="drainSet" value="Ablaufgarnitur TRAGD9060" data-product-id="AGD9060" checked /><span class="sec-switch__track" aria-hidden="true"></span><span class="img-wrap"><img src="./assets/6cb23edb7f6d925879e1b66555b46953.jpg" alt="" /></span><span class="dw-acc__text"><span class="caption">Ablaufgarnitur TRAGD9060</span><small id="dwDrainHeading">Rohbauset mit Sifon, BH 60 mm, 90 mm Ablauf</small></span></label>
               </div>
-              <div class="dw-acc dw-tray-only">
+              <!-- Badolux-Duschwanne (DW…, Geschäftsleitung 11.12.2026): keine Stelzlager, statt der
+                   Stelzlager-Zeile steht hier der Unterbau, der mit jeder Badolux-Duschwanne berechnet wird
+                   (pricing-core BADOLUX_BASE). script.js syncDwBadoluxUnterbau schaltet zwischen beiden. -->
+              <div class="dw-acc dw-tray-only" id="dwBadoluxUnterbau" style="display:none" data-testid="acc-unterbau">
+                <span class="dw-acc__text"><span class="caption">Unterbau: 2 Hartschaumplatten und 2K-Schaum</span><small>Statt Stelzlager · bei Badolux-Duschwannen immer im Angebot</small></span>
+                <span class="dw-acc__auto">automatisch</span>
+              </div>
+              <div class="dw-acc dw-tray-only" id="dwStelzlagerAcc">
                 <label class="image-check" data-product-id="PLA5282"><input type="checkbox" data-product-id="PLA5282" name="stelzlager" value="PLA5282" checked /><span class="sec-switch__track" aria-hidden="true"></span><span class="img-wrap"><img src="./assets/66c7f69e3b6da9039473c86f44789340.jpg" alt="" /></span><span class="dw-acc__text"><span class="caption">Stelzlager-Set PLA5282</span><small>Plattenlager Pro, justierbar 64–110 mm</small></span></label>
                 <div id="stelzlagerQtyRow" class="stelzlager-qty-row">
                   <button type="button" class="stelzlager-qty-btn" id="stelzlagerQtyMinus" aria-label="Weniger">−</button>

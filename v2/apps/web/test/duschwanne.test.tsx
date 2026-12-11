@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useOfferStore } from "../src/features/offer/index.js";
 import { arbeitenChanges, chooseKind, toggleTask } from "../src/features/steps/arbeiten/rules.js";
-import { RIVIERA_IMAGE, cheaper, parseDim, searches, shortTrayName, stockText, trayFootprint, trayImage, trayOn } from "../src/features/steps/duschwanne/rules.js";
+import { RIVIERA_IMAGE, UNTERBAU, cheaper, parseDim, searches, shortTrayName, stockText, trayFootprint, trayImage, trayOn } from "../src/features/steps/duschwanne/rules.js";
 import arbeiten from "./fixtures/arbeiten.json" with { type: "json" };
 import reference from "./fixtures/duschwanne.json" with { type: "json" };
 import { BASE, fakeServer, renderApp, type Reply } from "./helpers.js";
@@ -63,10 +63,28 @@ const changed = (base: Record<string, unknown>, now: Record<string, unknown>) =>
  *  (UX-CHANGES U-042, owner 2026-11-19). The button text is the name and the line below it, without a space. */
 const withoutClaims = (t: string) => t.replace(/ ?guenstig/, "").replace(/ ?Vigour · Markenqualitaet/, "");
 const squeeze = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, "");
+/** Badolux tray: Unterbau instead of Stelzlager (management order 2026-12-11, UX-CHANGES U-178) — built in BOTH apps;
+ *  the recording predates it. For a scenario that ends with a Badolux tray (DW…): the Stelzlager row is the read-only
+ *  Unterbau row (no box, no quantity), „Ihre Auswahl“ names the Unterbau where it named „n × Stelzlager-Set“, a
+ *  quantity step is not possible any more (dropped, and with it its stored `stelzlagerQty`). The cheaper-Badolux hint
+ *  says that the Unterbau comes with it. Everything else stays as recorded. */
+type Scenario = (typeof reference.scenarios)[number];
+function withUnterbau(s: Scenario): Scenario {
+  const out = structuredClone(s) as Scenario & { view: Record<string, any>; duschwanne: Record<string, any> };
+  const v = out.view;
+  v.cheaper = String(v.cheaper ?? "").replace("Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90.", "Die Ablaufgarnitur wechselt dabei zur Siphon Bridge 90, statt der Stelzlager kommt der Unterbau aus Hartschaumplatten und 2K-Schaum.");
+  if (!/^DW/i.test(String(out.duschwanne.chosenTrayProductId ?? ""))) return out;
+  out.steps = out.steps.filter(([kind]) => kind !== "qty");
+  if (s.steps.some(([kind]) => kind === "qty")) delete out.duschwanne.stelzlagerQty;
+  v.accessories = v.accessories.map((a: any) => (a.name === "stelzlager" ? { name: "unterbau", shown: true, checked: null, caption: UNTERBAU.caption, small: UNTERBAU.small } : a));
+  v.qtyShown = false;
+  v.summary = String(v.summary).replace(/\d+ × Stelzlager-Set PLA5282/, UNTERBAU.caption);
+  return out;
+}
 const part = (el: Element, name: string) => squeeze(el.querySelector(`[data-part="${name}"]`)?.textContent);
 
 describe("Duschwanne stores and shows what today's UI does", () => {
-  it.each(reference.scenarios.map((s) => [s.name, s] as const))("%s", async (_name, scenario) => {
+  it.each(reference.scenarios.map((s) => [s.name, withUnterbau(s)] as const))("%s", async (_name, scenario) => {
     const { base } = await open();
     await play(scenario.steps);
     await waitFor(() => expect(changed(base.duschwanne, offer().duschwanne)).toEqual(scenario.duschwanne));
@@ -95,7 +113,7 @@ describe("Duschwanne stores and shows what today's UI does", () => {
 
     expect(!!screen.queryByRole("group", { name: "Farbe der Duschwanne Slate" })).toBe(v.colorShown);
     if (v.colorShown) expect((screen.getByRole("group", { name: "Farbe der Duschwanne Slate" }).querySelector("input:checked") as HTMLInputElement).value).toBe(v.color);
-    expect(v.accessories.map((a) => { const row = screen.getByTestId(`acc-${a.name}`); return { name: a.name, shown: true, checked: row.querySelector("input")!.checked, caption: row.querySelector('[data-part="caption"]')!.textContent, small: row.querySelector('[data-part="small"]')!.textContent }; })).toEqual(v.accessories);
+    expect(v.accessories.map((a) => { const row = screen.getByTestId(`acc-${a.name}`); return { name: a.name, shown: true, checked: row.querySelector("input")?.checked ?? null, caption: row.querySelector('[data-part="caption"]')!.textContent, small: row.querySelector('[data-part="small"]')!.textContent }; })).toEqual(v.accessories);
     expect(!!screen.queryByTestId("stelzlager-qty")).toBe(v.qtyShown);
     if (v.qtyShown) expect((screen.getByLabelText("Anzahl Stelzlager") as HTMLInputElement).value).toBe(v.qty);
 

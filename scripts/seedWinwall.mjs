@@ -5,11 +5,11 @@
 // cutting and freight. productId = winwall article number (WS/NW + decor +
 // format), so the winwall cart can order exactly what the offer lists.
 // Inserts missing products; an existing winwall product only gets its price
-// set to the list below when it differs (e.g. WS80301 113,50 €). Nothing is deleted.
+// set to the list below when it differs (e.g. WS80301 135,80 €). Nothing is deleted.
 // Panels and sealing sets are priced from pricing-core in the offer anyway, so
 // a typed "Anderes Dekor" needs no product here.
 //
-// Prices = net dealer prices, winwall Händlerpreisliste 2026 (Stand 03/2026).
+// Prices = net purchase prices, management price table 2026-12-11 (pricing-core WINWALL_FORMATS / WINWALL_EXTRAS).
 //
 // Run: node scripts/seedWinwall.mjs          (dry run)
 //      node scripts/seedWinwall.mjs --write
@@ -26,7 +26,7 @@ for (const d of WINWALL_DECORS) {
     const size = `${f.widthCm} × ${f.heightCm} cm`;
     rows.push({
       productId: `${d.code}${f.code}`,
-      name: `winwall Duschrückwand ${d.name} ${f.set ? `Set 2 × ${size}` : size}`,
+      name: `winwall Duschrückwand ${d.name} ${size}`, // single panels only — winwall has no two-panel set (owner 2026-12-11)
       price: f.price,
       widthCm: f.widthCm,
       heightCm: f.heightCm,

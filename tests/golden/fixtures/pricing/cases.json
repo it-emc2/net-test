@@ -671,16 +671,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -960,7 +980,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 1253.2,
+    "sum": 1260.88,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -972,7 +992,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 1253.2,
+   "productsSubtotal": 1260.88,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -1086,21 +1106,21 @@
      ]
     }
    },
-   "Nettobetrag": 3130.34,
+   "Nettobetrag": 3140.71,
    "markupPct": 0.35,
-   "markup": 438.62,
-   "markupBase": 1253.2,
+   "markup": 441.31,
+   "markupBase": 1260.88,
    "markupExemptIds": [],
-   "vatOnNet": 594.76,
+   "vatOnNet": 596.73,
    "taxRate": 0.19,
-   "total": 3725.1,
-   "netAfterRabatt_and_Bonus": 3130.34,
-   "netAfterRabatt": 3130.34,
+   "total": 3737.44,
+   "netAfterRabatt_and_Bonus": 3140.71,
+   "netAfterRabatt": 3140.71,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 3725.1,
-   "baseVat": 594.76,
-   "base_total": 3725.1,
+   "totalAfterRabatt": 3737.44,
+   "baseVat": 596.73,
+   "base_total": 3737.44,
    "bonusGross": 0,
    "bonusNeuNet": 0,
    "bonusNeuGross": 250,
@@ -1122,7 +1142,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 3725.1,
+   "selfPayAmount": 3737.44,
    "selectedTray": {
     "productId": "DW011",
     "name": "Mineral Duschwanne SMC 80x170",
@@ -1144,7 +1164,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 1253.2,
+    "sum": 1260.88,
     "lines": [
      {
       "productId": "TRWDB",
@@ -1207,16 +1227,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -1678,16 +1718,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -2085,9 +2145,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 1253.2000000000003,
+   "material_afterRabatt_and_aufschlag": 1260.88,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 1691.8200000000002
+   "material_plus_aufschlag": 1702.19
   }
  },
  {
@@ -4529,16 +4589,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -4818,7 +4898,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 3941.3,
+    "sum": 3948.98,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -4830,7 +4910,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 3941.3,
+   "productsSubtotal": 3948.98,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -4934,23 +5014,23 @@
      ]
     }
    },
-   "Nettobetrag": 7895.48,
+   "Nettobetrag": 7905.85,
    "markupPct": 0.35,
-   "markup": 1370.71,
-   "markupBase": 3916.31,
+   "markup": 1373.4,
+   "markupBase": 3923.99,
    "markupExemptIds": [
     "DUSCHKORB01"
    ],
-   "vatOnNet": 1452.24,
+   "vatOnNet": 1454.21,
    "taxRate": 0.19,
-   "total": 9095.62,
-   "netAfterRabatt_and_Bonus": 7643.38,
-   "netAfterRabatt": 7895.48,
+   "total": 9107.96,
+   "netAfterRabatt_and_Bonus": 7653.75,
+   "netAfterRabatt": 7905.85,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 9395.62,
-   "baseVat": 1500.14,
-   "base_total": 9395.62,
+   "totalAfterRabatt": 9407.96,
+   "baseVat": 1502.11,
+   "base_total": 9407.96,
    "bonusGross": 252.1,
    "bonusNeuNet": 252.1,
    "bonusNeuGross": 300,
@@ -4972,7 +5052,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 9095.62,
+   "selfPayAmount": 9107.96,
    "selectedTray": {
     "productId": "DW023",
     "name": "Mineral Duschwanne SMC 100x160",
@@ -4994,7 +5074,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 3640.9700000000003,
+    "sum": 3648.65,
     "lines": [
      {
       "productId": "TRWDB",
@@ -5057,16 +5137,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -5519,16 +5619,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -5916,9 +6036,9 @@
     "services": 0,
     "material": 1500
    },
-   "material_afterRabatt_and_aufschlag": 5189.2,
+   "material_afterRabatt_and_aufschlag": 5196.879999999999,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 6812.01
+   "material_plus_aufschlag": 6822.38
   }
  },
  {
@@ -12940,16 +13060,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -13249,7 +13389,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 3195.88,
+    "sum": 3203.56,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 1,
@@ -13261,7 +13401,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 3195.88,
+   "productsSubtotal": 3203.56,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -13400,21 +13540,21 @@
      ]
     }
    },
-   "Nettobetrag": 5733.6,
+   "Nettobetrag": 5743.97,
    "markupPct": 0.35,
-   "markup": 1105.45,
-   "markupBase": 3158.42,
+   "markup": 1108.14,
+   "markupBase": 3166.1,
    "markupExemptIds": [],
-   "vatOnNet": 1034.37,
+   "vatOnNet": 1036.34,
    "taxRate": 0.19,
-   "total": 6478.41,
-   "netAfterRabatt_and_Bonus": 5444.04,
-   "netAfterRabatt": 5733.6,
+   "total": 6490.75,
+   "netAfterRabatt_and_Bonus": 5454.41,
+   "netAfterRabatt": 5743.97,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 6822.98,
-   "baseVat": 1089.38,
-   "base_total": 6822.98,
+   "totalAfterRabatt": 6835.32,
+   "baseVat": 1091.35,
+   "base_total": 6835.32,
    "bonusGross": 289.56,
    "bonusNeuNet": 252.1,
    "bonusNeuGross": 300,
@@ -13436,7 +13576,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 6478.41,
+   "selfPayAmount": 6490.75,
    "selectedTray": {
     "productId": "DW021",
     "name": "Mineral Duschwanne SMC 100x120",
@@ -13458,7 +13598,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 2556.82,
+    "sum": 2564.5,
     "lines": [
      {
       "productId": "TRWDB",
@@ -13521,16 +13661,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -14038,16 +14198,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -14490,9 +14670,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 2906.3199999999997,
+   "material_afterRabatt_and_aufschlag": 2914,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 4263.87
+   "material_plus_aufschlag": 4274.24
   }
  },
  {
@@ -69405,16 +69585,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -69694,7 +69894,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 1253.2,
+    "sum": 1260.88,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -69706,7 +69906,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 1253.2,
+   "productsSubtotal": 1260.88,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -69820,21 +70020,21 @@
      ]
     }
    },
-   "Nettobetrag": 3130.34,
+   "Nettobetrag": 3140.71,
    "markupPct": 0.35,
-   "markup": 438.62,
-   "markupBase": 1253.2,
+   "markup": 441.31,
+   "markupBase": 1260.88,
    "markupExemptIds": [],
-   "vatOnNet": 594.76,
+   "vatOnNet": 596.73,
    "taxRate": 0.19,
-   "total": 3725.1,
-   "netAfterRabatt_and_Bonus": 3130.34,
-   "netAfterRabatt": 3130.34,
+   "total": 3737.44,
+   "netAfterRabatt_and_Bonus": 3140.71,
+   "netAfterRabatt": 3140.71,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 3725.1,
-   "baseVat": 594.76,
-   "base_total": 3725.1,
+   "totalAfterRabatt": 3737.44,
+   "baseVat": 596.73,
+   "base_total": 3737.44,
    "bonusGross": 0,
    "bonusNeuNet": 0,
    "bonusNeuGross": 250,
@@ -69856,7 +70056,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 3725.1,
+   "selfPayAmount": 3737.44,
    "selectedTray": {
     "productId": "DW011",
     "name": "Mineral Duschwanne SMC 80x170",
@@ -69878,7 +70078,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 1253.2,
+    "sum": 1260.88,
     "lines": [
      {
       "productId": "TRWDB",
@@ -69941,16 +70141,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -70412,16 +70632,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -70819,9 +71059,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 1253.2000000000003,
+   "material_afterRabatt_and_aufschlag": 1260.88,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 1691.8200000000002
+   "material_plus_aufschlag": 1702.19
   }
  },
  {
@@ -71489,16 +71729,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -71778,7 +72038,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 1253.2,
+    "sum": 1260.88,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -71790,7 +72050,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 1253.2,
+   "productsSubtotal": 1260.88,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -71904,21 +72164,21 @@
      ]
     }
    },
-   "Nettobetrag": 3130.34,
+   "Nettobetrag": 3140.71,
    "markupPct": 0.35,
-   "markup": 438.62,
-   "markupBase": 1253.2,
+   "markup": 441.31,
+   "markupBase": 1260.88,
    "markupExemptIds": [],
-   "vatOnNet": 594.76,
+   "vatOnNet": 596.73,
    "taxRate": 0.19,
-   "total": 3725.1,
-   "netAfterRabatt_and_Bonus": 3130.34,
-   "netAfterRabatt": 3130.34,
+   "total": 3737.44,
+   "netAfterRabatt_and_Bonus": 3140.71,
+   "netAfterRabatt": 3140.71,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 3725.1,
-   "baseVat": 594.76,
-   "base_total": 3725.1,
+   "totalAfterRabatt": 3737.44,
+   "baseVat": 596.73,
+   "base_total": 3737.44,
    "bonusGross": 0,
    "bonusNeuNet": 0,
    "bonusNeuGross": 250,
@@ -71940,7 +72200,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 3725.1,
+   "selfPayAmount": 3737.44,
    "selectedTray": {
     "productId": "DW011",
     "name": "Mineral Duschwanne SMC 80x170",
@@ -71962,7 +72222,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 1253.2,
+    "sum": 1260.88,
     "lines": [
      {
       "productId": "TRWDB",
@@ -72025,16 +72285,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -72496,16 +72776,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -72903,9 +73203,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 1253.2000000000003,
+   "material_afterRabatt_and_aufschlag": 1260.88,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 1691.8200000000002
+   "material_plus_aufschlag": 1702.19
   }
  },
  {
@@ -73573,16 +73873,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -73862,7 +74182,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 1253.2,
+    "sum": 1260.88,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -73874,7 +74194,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 1253.2,
+   "productsSubtotal": 1260.88,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -73988,21 +74308,21 @@
      ]
     }
    },
-   "Nettobetrag": 3130.34,
+   "Nettobetrag": 3140.71,
    "markupPct": 0.35,
-   "markup": 438.62,
-   "markupBase": 1253.2,
+   "markup": 441.31,
+   "markupBase": 1260.88,
    "markupExemptIds": [],
-   "vatOnNet": 594.76,
+   "vatOnNet": 596.73,
    "taxRate": 0.19,
-   "total": 3725.1,
-   "netAfterRabatt_and_Bonus": 3130.34,
-   "netAfterRabatt": 3130.34,
+   "total": 3737.44,
+   "netAfterRabatt_and_Bonus": 3140.71,
+   "netAfterRabatt": 3140.71,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 3725.1,
-   "baseVat": 594.76,
-   "base_total": 3725.1,
+   "totalAfterRabatt": 3737.44,
+   "baseVat": 596.73,
+   "base_total": 3737.44,
    "bonusGross": 0,
    "bonusNeuNet": 0,
    "bonusNeuGross": 250,
@@ -74024,7 +74344,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 3725.1,
+   "selfPayAmount": 3737.44,
    "selectedTray": {
     "productId": "DW011",
     "name": "Mineral Duschwanne SMC 80x170",
@@ -74046,7 +74366,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 1253.2,
+    "sum": 1260.88,
     "lines": [
      {
       "productId": "TRWDB",
@@ -74109,16 +74429,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -74580,16 +74920,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -74987,9 +75347,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 1253.2000000000003,
+   "material_afterRabatt_and_aufschlag": 1260.88,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 1691.8200000000002
+   "material_plus_aufschlag": 1702.19
   }
  },
  {
@@ -75657,16 +76017,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -75946,7 +76326,7 @@
       "category": "Duschwanne"
      }
     ],
-    "sum": 1253.2,
+    "sum": 1260.88,
     "vigorPriceDrift": null,
     "grabCounts": {
      "cl30": 0,
@@ -75958,7 +76338,7 @@
      "refUnit": null
     }
    },
-   "productsSubtotal": 1253.2,
+   "productsSubtotal": 1260.88,
    "services": {
     "title": "Auszuführende Arbeiten",
     "lines": [
@@ -76072,21 +76452,21 @@
      ]
     }
    },
-   "Nettobetrag": 3130.34,
+   "Nettobetrag": 3140.71,
    "markupPct": 0.35,
-   "markup": 438.62,
-   "markupBase": 1253.2,
+   "markup": 441.31,
+   "markupBase": 1260.88,
    "markupExemptIds": [],
-   "vatOnNet": 594.76,
+   "vatOnNet": 596.73,
    "taxRate": 0.19,
-   "total": 3725.1,
-   "netAfterRabatt_and_Bonus": 3130.34,
-   "netAfterRabatt": 3130.34,
+   "total": 3737.44,
+   "netAfterRabatt_and_Bonus": 3140.71,
+   "netAfterRabatt": 3140.71,
    "materialDiscountPct": 0,
    "rabattAmount": 0,
-   "totalAfterRabatt": 3725.1,
-   "baseVat": 594.76,
-   "base_total": 3725.1,
+   "totalAfterRabatt": 3737.44,
+   "baseVat": 596.73,
+   "base_total": 3737.44,
    "bonusGross": 0,
    "bonusNeuNet": 0,
    "bonusNeuGross": 250,
@@ -76108,7 +76488,7 @@
    "subsidyAmount": 0,
    "prior": 0,
    "subsidyAmount_max": 0,
-   "selfPayAmount": 3725.1,
+   "selfPayAmount": 3737.44,
    "selectedTray": {
     "productId": "DW011",
     "name": "Mineral Duschwanne SMC 80x170",
@@ -76130,7 +76510,7 @@
    },
    "materialsDisplayUI": {
     "title": "Material für Badumbau",
-    "sum": 1253.2,
+    "sum": 1260.88,
     "lines": [
      {
       "productId": "TRWDB",
@@ -76193,16 +76573,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -76664,16 +77064,36 @@
       "category": "Kleinmaterial"
      },
      {
-      "productId": "PLA5282",
-      "name": "Stelzlager Pro justierbar 64–110 mm",
+      "productId": "XPS-KF300-20",
+      "name": "Hartschaumplatte XPS 20 mm",
       "color": null,
-      "qty": 8,
+      "qty": 2,
       "unit": null,
-      "unitPrice": 2.69,
-      "lineTotal": 21.52,
-      "label": "- 1 Set Stelzlager Pro justierbar 64–110 mm",
+      "unitPrice": 4.24,
+      "lineTotal": 8.48,
+      "label": "- 2 Stk Hartschaumplatte XPS 20 mm",
       "labelLines": [
-       "- 1 Set Stelzlager Pro justierbar 64–110 mm"
+       "- 2 Stk Hartschaumplatte XPS 20 mm"
+      ],
+      "source": null,
+      "finish": null,
+      "currentNet": null,
+      "hassmannArticle": null,
+      "hassmannQty": null,
+      "docxHide": false,
+      "category": "Kleinmaterial"
+     },
+     {
+      "productId": "SOUDAL-2K-400",
+      "name": "2K-Montageschaum 400 ml",
+      "color": null,
+      "qty": 4,
+      "unit": null,
+      "unitPrice": 5.18,
+      "lineTotal": 20.72,
+      "label": "- 4 Stk 2K-Montageschaum 400 ml",
+      "labelLines": [
+       "- 4 Stk 2K-Montageschaum 400 ml"
       ],
       "source": null,
       "finish": null,
@@ -77071,9 +77491,9 @@
     "services": 0,
     "material": 0
    },
-   "material_afterRabatt_and_aufschlag": 1253.2000000000003,
+   "material_afterRabatt_and_aufschlag": 1260.88,
    "bwtIncludedDisplayUI": [],
-   "material_plus_aufschlag": 1691.8200000000002
+   "material_plus_aufschlag": 1702.19
   }
  },
  {
