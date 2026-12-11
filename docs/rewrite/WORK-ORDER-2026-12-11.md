@@ -18,7 +18,7 @@ Owner additions 2026-12-11: the „Quelle“ (point 2) sits beside „Anrede“ 
 
 Order: 1 → 5 → 2 → 3 → 4. Points 1–3 are small and independent (one PR each). Point 5 (added 2026-12-11, marked by the owner as really important) is medium and comes second. Point 4 is large and gets its own decision record and several PRs.
 
-## 2. The five points
+## 2. The points (five on 2026-12-11, point 6 added the same day)
 
 ### Point 1 — Hauptmenü: open the offer directly, no variant dialog
 
@@ -97,6 +97,21 @@ Proposed:
 What cannot be replaced by a web app: the keyboard itself, the camera / photo picker, and the share sheet. These stay Apple's.
 
 Done when: no `type="date"`, `type="month"` or `<select>` is left in the field screens and the signing page (a test fails if one is added again); every date field accepts the typed forms above; checked on an iPad Pro 11" in portrait, not only in tests.
+
+### Point 6 — Handlauf: Flexofit price list of 01.12.2026 and their answer (added 2026-12-11)
+
+Source: Flexofit's mail and „Netto-Einkaufspreisliste … Stand 01.12.2026“ (owner, 2026-12-11). Compared read-only with the 136 Flexofit articles the app holds (last changed 2026-05-28).
+
+| Part | What | State |
+|---|---|---|
+| 6a Prices | 132 articles in the list, all known to the app. 54 unchanged, **78 dearer by 0,50 € to 2,50 €**: all Stahlrohr decors except 22, Handlaufhalter / Wandabschlussbogen / Flexo-Gelenk innen, all Aluminiumrohr decors except 82, E27. Unchanged: Platte, T-Bogen, 90-Grad-Bogen, Sonderabschluss, Massivholz, Plexiglas, Edelstahl except E27, Zuschnitt | The prices live in the live database (products, source „flexofit“), not in code. **Changing them is a write to the live database and changes what customers are offered: one explicit go**, then one script that sets exactly these 78 prices and prints before / after. Sent offers keep their price |
+| 6b Not in the list any more | Four articles the app still offers: 15 (Stahlrohr Eiche gekalkt), 32 and 33 (Massivholz Ahorn, Mahagoni), E01 (Edelstahlstütze betonieren 120 cm) | Owner decides: hide them or ask Flexofit. Nothing is deleted |
+| 6c Edelstahl indoors | Flexofit: Edelstahl tube and fittings may be used indoors. Today the Edelstahl tube (69) is offered innen and außen, the Edelstahl fittings (H07, W07, F07, D07, B07, S07) and the Edelstahl material only außen | Build: offer „Edelstahl gebürstet“ as a finish indoors too. Code only |
+| 6d Aluminiumoptik | „Looks similar, not the same as Edelstahl“ | Build: one line of advice at decor 53. Internal text, not printed |
+| 6e Viertelgewendelte Treppe | Flexofit: one to two extra joints depending on the course of the stairs; they want to explain it by phone (Monday 14.12., 8–14 h) | **Waits for that call.** The planner's joint rule is an assumption (ADR, `handlauf-plan/assumptions.ts`); it is changed once the rule is known |
+| 6f Shipping | Packing and shipping 25,50 / 42 / 55 / 100 € by weight and length | To check when building: whether the app charges shipping for Handlauf and with which figures |
+
+Done when: 6c and 6d merged; 6a applied after the go and read back; 6b and 6e answered by the owner.
 
 ## 3. Questions — answered 2026-12-11: the default in bold applies to each
 
